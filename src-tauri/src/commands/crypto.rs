@@ -1,6 +1,4 @@
-//! `crypto:*` → `crypto_*`. Electron's `safeStorage` answer is `null` on every
-//! failure; `august_runtime::secrets` returns a typed error, mapped back to
-//! that `null` here so the renderer's fallback is unchanged.
+//! Commands to encrypt and decrypt secrets. Any failure is `null`, and the app then falls back.
 
 /// `enc:v1:<base64>` or `null` when the secret is empty / the OS refused.
 #[tauri::command]

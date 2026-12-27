@@ -1,10 +1,9 @@
-//! The live AMT detector must reproduce the rule the Clock A backtest measured.
+//! The live AMT detector must follow the rule the backtest measured.
 //!
-//! `fixtures/quant/amt_parity.json` holds real 30m windows (2020-2024) with the signal
-//! `amt_full_2step_signals` in `quant/amt_backtest.py` gives on the last bar. With
-//! `tf_trigger = 30m` the confirming bar is that last bar and the anomaly bar is the
-//! one before it, which is exactly the backtest's alignment. The symbol is BTC so the
-//! separate BTC filter for alt longs does not apply (the fixture is generated without it).
+//! `fixtures/quant/amt_parity.json` has real 30m candles (2020-2024) and the signal that
+//! `amt_full_2step_signals` in `quant/amt_backtest.py` gives on the last bar. With `tf_trigger =
+//! 30m` the last bar confirms and the one before it is the anomaly bar, as in the backtest. The
+//! coin is BTC, so the BTC filter for alts does not apply.
 
 use august_core::amt::{detect, AmtInput};
 use august_core::market::Kline;

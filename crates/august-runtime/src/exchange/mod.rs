@@ -1,9 +1,8 @@
-//! Real exchange execution backend (Bitget v2, Binance USDT-M Futures, OKX v5).
+//! Real orders on Bitget v2, Binance USDT-M futures and OKX v5.
 //!
-//! Owner ruling (2026-12-25): the trader approves EVERY real order inside the
-//! app; no agent sends or approves one. Credentials stay inside the Rust DPAPI
-//! vault (`<appData>/exchange-vault.json`) and every order requires a single-use
-//! 60-second confirmation token minted by `preview_order`.
+//! The owner's rule: the trader approves every real order in the app. No agent sends or approves
+//! one. The keys stay in this encrypted vault (`<appData>/exchange-vault.json`), and an order needs
+//! a token from `preview_order` that works once, for 60 seconds.
 
 mod binance_history;
 mod binance_leftovers;

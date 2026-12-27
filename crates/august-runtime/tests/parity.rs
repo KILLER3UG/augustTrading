@@ -1,16 +1,5 @@
-//! Cross-module parity tests for the Rust backend.
-//!
-//! These drive the real modules together rather than re-testing each one in
-//! isolation: the SSE parser over provider-style wires, the guarded client
-//! against a local axum server, the file store through a tempfile directory and
-//! the SSRF classification in the same flows.
-//!
-//! Expectations are ported from `tests/waveBStateAndSecurity.test.ts`,
-//! `tests/waveC1DataAndSafety.test.ts` and `tests/streamingPipeline.test.ts`
-//! where the Rust API exposes the same behaviour. The browser-side SSE parser
-//! (which peels ` thinking` tags) is not the Rust port: `august_core::sse` is a
-//! port of `electron/sseParser.cjs`, so only the Electron-parser expectations
-//! are pinned here.
+//! Tests of several backend modules together: the stream reader on provider answers, the guarded
+//! client against a local server, the file store in a temporary folder, and the address checks.
 
 use std::net::SocketAddr;
 
@@ -44,8 +33,8 @@ async fn loop_redirect() -> Redirect {
     Redirect::temporary("/loop")
 }
 
-/// A provider-style chat-completions stream: reasoning, a content-parts array,
-/// a tool call split across frames, usage, and `[DONE]`.
+/// A chat-completions stream with reasoning, content in parts, a tool call split over two events,
+/// usage and `[DONE]`.
 async fn chat_stream() -> impl IntoResponse {
     let frames = [
         json!({"choices": [{"delta": {"reasoning": "Need the tape. ", "content": "Thinking. "}}]}),
@@ -109,9 +98,8 @@ fn lookup(host: &str) -> Vec<String> {
     }
 }
 
-/// Port of the wave B SSRF expectations: address classification and the
-/// resolved-URL guard (a NAME resolving inward is refused; a literal local
-/// model server survives only with the loopback opt-in).
+/// Address checks: a name that points inward is refused, and a local model server passes only with
+/// the loopback option.
 #[test]
 fn policy_parity_matches_the_wave_b_ssrf_expectations() {
     for ip in [
@@ -174,8 +162,8 @@ fn resolved_lookup(host: &str) -> Vec<String> {
     }
 }
 
-/// Port of the wave C1 forged-tool case: the shared policy refuses CGNAT,
-/// benchmarking and trailing-dot localhost once the address is resolved.
+/// Shared and benchmark address ranges, and `localhost.` with a dot, are refused once the address
+/// is looked up.
 #[test]
 fn policy_parity_refuses_forged_tool_targets_once_resolved() {
     for ip in ["100.64.0.1", "198.18.0.1"] {
@@ -194,8 +182,7 @@ fn policy_parity_refuses_forged_tool_targets_once_resolved() {
 
 // ─── Store parity ─────────────────────────────────────────────────────────
 
-/// Port of the wave C1 `getAllKeys` expectation: the file store lists its keys
-/// and an escaped spelling still finds the stored key.
+/// The store lists its keys, and a key with escaped characters is found again.
 #[test]
 fn store_parity_lists_preferences_by_prefix() {
     let dir = tempfile::tempdir().unwrap();
@@ -451,8 +438,8 @@ async fn guarded_client_loopback_needs_the_opt_in() {
 async fn guarded_client_revalidates_every_redirect_hop() {
     let addr = spawn_app().await;
 
-    // Every hop is re-validated: the opt-in covers the initial loopback
-    // address, never the link-local metadata endpoint it redirects to.
+    // Each redirect is checked again: the permission is for the first address, never for the
+    // metadata address.
     let error = client(true, 1024)
         .get(&format!("http://{addr}/to-private"))
         .await

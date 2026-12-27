@@ -1,52 +1,20 @@
-//! Port of `src/services/learning/turnRecall/` — pure deterministic
-//! pre-turn memory recall (zero LLM calls, zero network, zero DOM/storage).
+//! Picks the memories and past failures that go into a prompt. Twin of
+//! `src/services/learning/turnRecall/`: change both. The tests replay
+//! `tests/fixtures/memory_recall.json`, which `scripts/export-rust-parity-fixtures.ts` writes from
+//! the TypeScript.
 //!
-//! Two exported selectors:
-//!  - `select_pre_turn_memories`: score MEMORY.md bullets and profile-memory
-//!    entries against the active symbol, UTC session and market regime, keep the
-//!    top `maxItems` (default 3, capped at 8) and wrap them in
-//!    `<recalled_memory>`;
-//!  - `select_failure_episodes`: score explicit decline reasons and immediate
-//!    stop-outs (`mfeR < 0.3` and `outcomeR < 0`) against the same context,
-//!    keep the top `maxItems` (default 2, capped at 4) and wrap them in
-//!    `<failure_warnings>`.
+//! - `select_pre_turn_memories` scores MEMORY.md bullets and profile memories against the coin,
+//!   session and regime (default 3, at most 8), inside `<recalled_memory>`.
+//! - `select_failure_episodes` does the same for declined trades and immediate stop-outs, `mfeR <
+//!   0.3` and `outcomeR < 0` (default 2, at most 4), inside `<failure_warnings>`.
 //!
-//! The TypeScript module stays authoritative until parity is proven:
-//! `crates/august-core/tests/fixtures/memory_recall.json` is generated FROM it
-//! by `scripts/export-rust-parity-fixtures.ts`, and the tests below replay
-//! every case.
+//! Where JavaScript behaves differently:
 //!
-//! JavaScript semantics handled explicitly:
-//!  - string `.length`, `.slice` and truncation budgets are UTF-16 code
-//!    units (`utf16_len`, `utf16_slice_lossy`), so an emoji counts 2 and a
-//!    cut can land inside a surrogate pair. A JS string can hold the orphan
-//!    half; a Rust `String` cannot, so an orphan surrogate becomes U+FFFD
-//!    (the fixtures pin cuts that land on a boundary, plus the helper tests);
-//!  - `\s`, `trim` and `trimEnd` use the ECMAScript WhiteSpace +
-//!    LineTerminator set (`is_js_whitespace`), not Rust's
-//!    `char::is_whitespace` (which includes U+0085 NEL and excludes U+FEFF);
-//!  - `\b` is the ASCII word boundary over `[A-Za-z0-9_]` and the
-//!    `(^|[^a-z0-9])…([^a-z0-9]|$)` guards are ASCII alphanumeric, so both are
-//!    literal scans with explicit boundaries instead of Unicode-aware regex;
-//!  - `Array.prototype.sort` is stable (ES2019); Rust's `sort_by` is stable
-//!    too, and a fixture pins a comparator-0 tie;
-//!  - `String.prototype.localeCompare` is ICU collation and depends on the
-//!    runtime locale. The port compares UTF-16 code units (`utf16_cmp`) so
-//!    it is deterministic; the fixtures only pin pairs where collation and
-//!    code-unit order agree (ASCII dates, ids and digits);
-//!  - `Number.prototype.toFixed` is `js_to_fixed`: V8 rounds the exact
-//!    binary value and sends exact ties away from zero (the spec text says
-//!    "larger n", but the Node/V8 run that recorded the fixtures prints
-//!    `(-1.125).toFixed(2) === "-1.13"`); `Math.round`'s helper differs and is
-//!    not reused here;
-//!  - `new Date(ms).toISOString()` is `iso_from_epoch_ms`: TimeClip
-//!    truncates toward zero and rejects `|ms| > 8.64e15`; the TS call throws
-//!    RangeError there, the port returns an empty string;
-//!  - `JSON.stringify` key order is irrelevant here: serde reads and writes
-//!    objects by field name, and the fixture compares typed values.
-//!
-//! `toLowerCase`/`toUpperCase` use Rust's Unicode case mapping, the same
-//! default (locale-independent) mapping JavaScript applies.
+//! - Lengths and cuts count UTF-16 units. A cut inside a character gives U+FFFD here.
+//! - Whitespace is JavaScript's set (`is_js_whitespace`), and word boundaries are ASCII.
+//! - `localeCompare` depends on the computer's language. Here, text sorts by UTF-16 unit.
+//! - `toFixed` rounds the exact binary value, halves away from zero (`js_to_fixed`).
+//! - A date that JavaScript refuses becomes an empty text.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -57,9 +25,7 @@ use crate::math::js_number_to_string;
 
 // ── input / output shapes ──────────────────────────────────────────────────
 
-/// One profile-memory row. The TS interface types most fields as required
-/// strings, but the selector reads them through `?? ''` / `?.`, so absent or
-/// null reads as empty here too.
+/// One profile memory. A field that is absent or null reads as empty.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MemoryRecallProfileEntry {
@@ -187,9 +153,8 @@ pub struct FailureEpisodeRecallResult {
 
 // ── JavaScript string primitives ──────────────────────────────────────────
 
-/// ECMAScript `WhiteSpace` + `LineTerminator`: what `\s`, `trim` and
-/// `trimEnd` match. Deliberately not `char::is_whitespace`: JS does not
-/// treat U+0085 NEL as whitespace, and it does treat U+FEFF as one.
+/// JavaScript's whitespace: what `\s` and `trim` match. Unlike `char::is_whitespace` it has U+FEFF
+/// and lacks U+0085.
 fn is_js_whitespace(c: char) -> bool {
     matches!(
         c,
@@ -249,17 +214,14 @@ fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `s.slice(0, end)` in UTF-16 code units. A cut inside a surrogate pair
-/// yields U+FFFD where JS keeps the lone half (a Rust `String` is valid
-/// UTF-8 and cannot hold one).
+/// `s.slice(0, end)` in UTF-16 units. A cut inside a character gives U+FFFD, because a Rust
+/// `String` cannot hold half of one.
 fn utf16_slice_lossy(s: &str, end: usize) -> String {
     let units: Vec<u16> = s.encode_utf16().take(end).collect();
     String::from_utf16_lossy(&units)
 }
 
-/// JavaScript `<` on strings: lexicographic by UTF-16 code unit. (Rust's
-/// `str` order is by UTF-8 bytes, which is code-point order and differs for
-/// a supplementary character against a BMP one above U+E000.)
+/// JavaScript's `<` on strings: by UTF-16 unit, which differs from Rust's order above U+FFFF.
 fn utf16_cmp(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
@@ -270,10 +232,8 @@ fn is_ascii_alnum(c: char) -> bool {
     c.is_ascii_alphanumeric()
 }
 
-/// Does `needle` occur in `haystack` with both ends satisfying `is_word`?
-/// A literal scan over every char boundary reproduces the regex engine's
-/// overlapping search; the JS patterns are case-insensitive but both sides
-/// are already lowercased.
+/// Whether `needle` occurs with both ends accepted by `is_word`. Both texts must be lowercase
+/// already.
 fn contains_at_boundary(haystack: &str, needle: &str, is_word: fn(char) -> bool) -> bool {
     if needle.is_empty() {
         return false;
@@ -297,8 +257,8 @@ fn contains_at_boundary(haystack: &str, needle: &str, is_word: fn(char) -> bool)
     false
 }
 
-/// `(^|[^a-z0-9])needle([^a-z0-9]|$)` with the `i` flag: the guard class is
-/// ASCII alphanumeric only (underscore is NOT a guard here).
+/// Whether `needle` occurs with no ASCII letter or digit on either side. An underscore may touch
+/// it.
 fn contains_word_or_token(haystack_lower: &str, needle_lower: &str) -> bool {
     contains_at_boundary(haystack_lower, needle_lower, is_ascii_alnum)
 }
@@ -330,9 +290,8 @@ fn has_autopsy_cue(lower: &str) -> bool {
 
 // ── context normalisers ──────────────────────────────────────────────────
 
-/// `normalizeSymbolTokens`: the compact uppercase symbol plus its base
-/// asset when it ends in a known quote/contract suffix, lowercased, deduped,
-/// and dropped below two characters.
+/// The symbol in capitals plus its base coin when it ends in a known suffix, then lowercased,
+/// without repeats or one-letter tokens.
 fn normalize_symbol_tokens(raw: Option<&str>) -> Vec<String> {
     let Some(raw) = raw else {
         return Vec::new();
@@ -359,9 +318,7 @@ fn normalize_symbol_tokens(raw: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// `normalizeSessionTokens`: fold case, whitespace, `_` and `-`, then map
-/// the known UTC sessions to their spellings; anything else keeps its raw
-/// trimmed lowercase form.
+/// The spellings of a known UTC session. Any other text is only trimmed and lowercased.
 fn normalize_session_tokens(raw: Option<&str>) -> Vec<String> {
     let Some(raw) = raw else {
         return Vec::new();
@@ -416,8 +373,7 @@ struct MemoryBlockItem {
     body: String,
 }
 
-/// `ENTRY_HEAD_RE = /^##\s+\[(\d{4}-\d{2}-\d{2})\]\s*$/` applied to a trimmed
-/// line. Hand-parsed because JS `\s` and `\d` are not Rust regex's.
+/// `/^##\s+\[(\d{4}-\d{2}-\d{2})\]\s*$/` on a trimmed line, with JavaScript's `\s` and `\d`.
 fn parse_entry_head(line: &str) -> Option<String> {
     let trimmed = js_trim(line);
     let rest = trimmed.strip_prefix("##")?;
@@ -443,9 +399,7 @@ fn parse_entry_head(line: &str) -> Option<String> {
     Some(date.to_string())
 }
 
-/// `BULLET_LINE_RE = /^\s*[-*]\s+(.+)$/`: leading JS whitespace, a marker,
-/// at least one JS whitespace, then a non-empty tail with no line terminator
-/// (the JS `.` excludes them and `$` is end-of-input). Returns the capture.
+/// `/^\s*[-*]\s+(.+)$/` with JavaScript's `\s`. Returns the text of the bullet.
 fn parse_bullet(line: &str) -> Option<&str> {
     let mut chars = line.char_indices().peekable();
     while chars.peek().is_some_and(|(_, c)| is_js_whitespace(*c)) {
@@ -569,8 +523,7 @@ fn parse_memory_md_blocks(memory_md: &str) -> Vec<MemoryBlockItem> {
 
 // ── snippet clipping ─────────────────────────────────────────────────────
 
-/// `clipSnippet`: flatten whitespace, keep `maxLen` UTF-16 units, otherwise
-/// cut at `maxLen - 1`, trim the end and append an ellipsis.
+/// One line of at most `max_len` UTF-16 units, with an ellipsis when it was cut.
 fn clip_snippet(text: &str, max_len: usize) -> String {
     let flat = js_trim(&collapse_js_whitespace(text)).to_string();
     let len = utf16_len(&flat);
@@ -588,11 +541,8 @@ fn clip_snippet(text: &str, max_len: usize) -> String {
 
 // ── numbers and dates ────────────────────────────────────────────────────
 
-/// `Number.prototype.toFixed` as V8 computes it: round the exact binary
-/// value to `digits` decimals, exact ties away from zero. Rust's
-/// `format!("{:.n}", x)` rounds ties to even, so the decision is made on the
-/// exact 1100-digit expansion instead (a finite f64 never needs more than
-/// 1074 fraction digits).
+/// `toFixed` as V8 does it: the exact binary value, halves away from zero. `format!` rounds halves
+/// to even, so this works on all digits of the number.
 fn js_to_fixed(value: f64, digits: usize) -> String {
     if !value.is_finite() || value.abs() >= 1e21 {
         return js_number_to_string(value);
@@ -637,8 +587,7 @@ fn js_to_fixed(value: f64, digits: usize) -> String {
     }
 }
 
-/// Days since 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's
-/// `civil_from_days`), astronomical year numbering (year 0 exists).
+/// Days since 1970-01-01 to a date (Howard Hinnant's `civil_from_days`). Year 0 exists.
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
@@ -652,9 +601,8 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m as u32, d as u32)
 }
 
-/// `new Date(ms).toISOString()`. TimeClip truncates toward zero and rejects
-/// `|ms| > 8.64e15`; the TS call throws RangeError there, the port returns
-/// `""` (an unrepresentable date is not a crash in a pure selector).
+/// `new Date(ms).toISOString()`. Fractions are cut toward zero. Beyond 8.64e15 ms JavaScript
+/// throws, and this returns `""`.
 fn iso_from_epoch_ms(ms: f64) -> String {
     if !ms.is_finite() || ms.abs() > 8.64e15 {
         return String::new();
@@ -703,8 +651,7 @@ fn js_max(a: f64, b: f64) -> f64 {
     }
 }
 
-/// `Array.prototype.slice`'s ToIntegerOrInfinity on the already-clamped
-/// budget: NaN is 0, fractions truncate, negatives are 0.
+/// `slice`'s conversion of the budget: NaN and negatives are 0, fractions are cut.
 fn to_slice_index(value: f64) -> usize {
     if value.is_nan() {
         return 0;
@@ -730,9 +677,8 @@ struct Candidate {
     updated_at: String,
 }
 
-/// `selectPreTurnMemories`: up to `maxItems` (default 3, cap 8) context
-/// matches from MEMORY.md and profile entries, ranked by score, then newer
-/// `updatedAt`, then id.
+/// Up to `maxItems` matches from MEMORY.md and the profile, by score, then newest `updatedAt`, then
+/// id.
 pub fn select_pre_turn_memories(input: &PreTurnMemoryRecallInput) -> PreTurnMemoryRecallResult {
     let max_items = js_max(0.0, js_min(8.0, input.max_items.unwrap_or(3.0)));
     if max_items == 0.0 {
@@ -892,9 +838,8 @@ fn is_unstated_decline(reason: &str) -> bool {
     lower.ends_with("without a stated reason.") || lower.ends_with("without a stated reason")
 }
 
-/// `selectFailureEpisodes`: up to `maxItems` (default 2, cap 4) explicit
-/// declines and immediate stop-outs matching the context, ranked by score,
-/// then newer `at`, then id.
+/// Up to `maxItems` declined trades and immediate stop-outs that match, by score, then newest `at`,
+/// then id.
 pub fn select_failure_episodes(input: &FailureEpisodeRecallInput) -> FailureEpisodeRecallResult {
     let max_items = js_max(0.0, js_min(4.0, input.max_items.unwrap_or(2.0)));
     if max_items == 0.0 {

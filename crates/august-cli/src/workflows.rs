@@ -1,17 +1,14 @@
-//! Multi-tool desk workflows shared by `august-cli` and `august-mcp`.
-//!
-//! Running the read-only gather in parallel over one session turns 5 sequential
-//! round trips into 1, and attaches a deterministic pre-flight Evidence Summary
-//! so callers see immediately whether a base rate (`>= 5` samples) and every
-//! required step succeeded before running `trade_math` or `emit_signal`.
+//! Desk workflows of several tools, shared by `august-cli` and `august-mcp`. The read-only steps
+//! run in parallel, and the result says which steps succeeded and whether the base rate has enough
+//! samples.
 
 use serde_json::{json, Value};
 
 use crate::rpc::Desk;
 use crate::{par_map, DESK_WORKERS};
 
-/// Minimum sample size for a valid base rate (matches `MIN_RATE_SAMPLE` in
-/// `src/services/learning/pastTrades/setupRecord.ts` and `mcpPrompts.golden.json`).
+/// The fewest samples a base rate needs. Same value as `MIN_RATE_SAMPLE` in
+/// `src/services/learning/pastTrades/setupRecord.ts` and in `mcpPrompts.golden.json`.
 pub const MIN_BASE_RATE_SAMPLES: u64 = 5;
 
 /// One tool's exit code: 2 for HELD, 1 for a refusal or failure, 0 for ok.
@@ -121,16 +118,15 @@ impl EvidenceSummary {
     }
 }
 
-/// The JSON a desk tool answered with. The desk wraps it as a JSON-encoded
-/// string inside `content`, and cached tools (`setup_replay`, etc.) prepend a
-/// `[DESK CACHE — ...]\n` note, so a non-JSON preamble is stripped.
+/// The JSON a desk tool answered with. The desk sends it as a string inside `content`, and cached
+/// tools put a `[DESK CACHE …]` line before it, which is removed here.
 fn tool_json(step: &StepOutcome) -> Option<Value> {
     let text = step.result.get("content")?.as_str()?;
     serde_json::from_str(text).ok().or_else(|| serde_json::from_str(&text[text.find('{')?..]).ok())
 }
 
-/// What `swing_structure` said on each timeframe, longest first, and whether
-/// the trends agree. `null` when the run read only one.
+/// What `swing_structure` said on each timeframe, longest first, and whether the trends agree.
+/// `null` when only one was read.
 pub fn timeframe_reads(steps: &[StepOutcome]) -> Value {
     let reads: Vec<Value> = steps
         .iter()
@@ -165,8 +161,7 @@ pub fn timeframe_lines(steps: &[StepOutcome]) -> Vec<String> {
     lines
 }
 
-/// Inspect a `setup_base_rate` or `setup_replay` tool result to extract
-/// availability, sample count, and any unavailability reason without guessing.
+/// Read whether a base rate is available, its sample count and the reason when it is not.
 fn inspect_base_rate(step: Option<&StepOutcome>) -> (bool, Option<u64>, Option<String>) {
     let Some(step) = step else {
         return (false, None, Some("base-rate step missing".into()));
@@ -304,15 +299,11 @@ fn run_parallel_steps<D: Desk>(
         .collect()
 }
 
-/// Run August's 5-step read-only analysis gather concurrently and attach the
-/// deterministic pre-flight Evidence Summary.
+/// Run the five read-only steps of August's analysis at once and add the evidence summary.
 ///
-/// When `setup` is provided (e.g. `"trend_pullback"`), step 5 runs
-/// `setup_replay` for that setup; otherwise step 5 runs `setup_base_rate` for
-/// the symbol's coin.
-///
-/// Structure and zones are read once per timeframe. `intervals` is longest
-/// first; the replay runs on the last, the one an entry is timed on.
+/// Step 5 is `setup_replay` when `setup` is given (e.g. `"trend_pullback"`), else `setup_base_rate`
+/// for the coin. `intervals` is longest first. The replay uses the last one, because entries are
+/// timed on it.
 pub fn run_analyze<D: Desk>(
     desk: &D,
     symbol: &str,

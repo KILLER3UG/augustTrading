@@ -1,16 +1,8 @@
-//! Port of `electron/providerTransport.cjs` (plus the Ollama pull handlers
-//! that lived beside it in `electron/main.cjs`).
+//! Requests to AI providers: the model list, chats in four API formats, streamed answers,
+//! cancelling by request id, and downloading a local model.
 //!
-//! This module owns the provider wire: model discovery, request shaping for
-//! the four API formats, the streamed SSE consumer, cancellation keyed by
-//! request id, and the local-model pull. The HTTP hop itself is
-//! [`august_runtime::net::GuardedClient`]; the URL/thinking policy is
-//! [`august_core::policy`]; the SSE delta parser is [`august_core::sse`].
-//!
-//! The semantics follow the JavaScript exactly (defaults, error strings and
-//! edge cases included). Two constants live here because the Rust policy
-//! module does not export them: the Anthropic API version and the Ollama tags
-//! path.
+//! [`august_runtime::net::GuardedClient`] sends them, [`august_core::policy`] decides on addresses
+//! and thinking fields, and [`august_core::sse`] reads the stream.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -62,7 +54,7 @@ pub struct JsonSchema {
     pub schema: Value,
 }
 
-/// One provider chat request, the Rust shape of the renderer's bridge object.
+/// One chat request as the app sends it.
 #[derive(Debug, Clone, Default)]
 pub struct ProviderRequest {
     pub request_id: Option<String>,
@@ -100,7 +92,7 @@ pub struct TokenUsage {
     pub total_tokens: i64,
 }
 
-/// A native tool call in the renderer's shape.
+/// A tool call as the app expects it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ToolCall {
     pub id: String,
@@ -283,10 +275,9 @@ fn encode_uri_component(value: &str) -> String {
     out
 }
 
-/// The whole list on one page: a refresh removes the models a provider no
-/// longer lists, so it must not mistake page one for everything. Google sends 50
-/// and Anthropic 20 unless asked (1000 is the ceiling of both). Same rule as
-/// `src/utils/modelListRequest.ts`.
+/// The addresses to try for a model list, with all models on one page. A refresh removes models
+/// that are not in the list, so page one must not pass for the whole. Google sends 50 and Anthropic
+/// 20 unless asked, and both allow 1000. Same rule as `src/utils/modelListRequest.ts`.
 fn get_discovery_candidate_urls(base_url: &str, is_gemini: bool, api_key: &str) -> Vec<String> {
     if is_gemini {
         return vec![format!(
@@ -400,8 +391,7 @@ pub async fn send_discover_request(
     Ok(last)
 }
 
-/// Whether this request opts into streaming: the renderer asked for it, it is
-/// not a JSON-mode call, and the format has a streamable wire.
+/// Whether to stream: the app asked for it, it is not a JSON-only call, and the format can.
 pub fn stream_requested(request: &ProviderRequest) -> bool {
     request.stream
         && !request.json_mode
@@ -480,10 +470,8 @@ pub fn provider_request_details(request: &ProviderRequest) -> Result<RequestDeta
             if let Some(tools) = &request.tools {
                 if !tools.is_empty() {
                     body.insert("tools".to_string(), Value::Array(tools.clone()));
-                    // Forward the trader's choice verbatim: a plain string
-                    // ("auto", "none", a named tool) or the object form
-                    // ({ type: "function", function: { name } }). An empty
-                    // string is "unset", exactly as the JS treated it.
+                    // Send the choice as it is: a text ("auto", "none", a tool's name) or `{ type:
+                    // "function", function: { name } }`. An empty text means not set.
                     let choice = request
                         .tool_choice
                         .clone()
@@ -733,8 +721,7 @@ pub fn provider_request_details(request: &ProviderRequest) -> Result<RequestDeta
         }
     }
 
-    // Merge the renderer's effort-tier wire fields into whatever shape the
-    // format built. Absent means no change.
+    // Add the app's extra fields for the thinking effort, if there are any.
     if let Some(patch) = &request.reasoning_patch {
         for (key, value) in patch {
             body.insert(key.clone(), value.clone());
@@ -1111,9 +1098,7 @@ fn incomplete_reason(raw: &str) -> Option<String> {
 
 // ─── Streaming ─────────────────────────────────────────────────────────────
 
-/// Incremental UTF-8 decoder: holds an incomplete trailing sequence until the
-/// next chunk (or the final flush), matching `TextDecoder` with
-/// `{stream:true}`.
+/// UTF-8 decoder that keeps an incomplete character until the next chunk or the end.
 #[derive(Debug, Default)]
 struct Utf8StreamDecoder {
     pending: Vec<u8>,

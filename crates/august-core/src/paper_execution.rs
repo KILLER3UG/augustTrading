@@ -1,29 +1,12 @@
-//! Port of `src/services/tracking/paperExecution.ts` — the simulated fill
-//! model and stats-isolation gate of the Paper Execution Lane.
+//! What a simulated fill costs, and which trades count as simulated. Twin of
+//! `src/services/tracking/paperExecution.ts`: change both. The tests replay
+//! `tests/fixtures/paper_execution.json`, which `scripts/export-rust-parity-fixtures.ts` writes
+//! from the TypeScript.
 //!
-//! August places no real orders, holds no exchange keys and touches no live
-//! account. This module only prices a SIMULATED fill: adverse gap-open
-//! handling, half-spread + slippage + fee friction, and net R with an
-//! explicit round-trip cost. The TypeScript module stays authoritative until
-//! parity is proven: `crates/august-core/tests/fixtures/paper_execution.json`
-//! is generated FROM it by `scripts/export-rust-parity-fixtures.ts`, and the
-//! tests below replay every case.
+//! A fill includes gaps, half the spread, slippage and fees. Net R includes the costs of both
+//! sides.
 //!
-//! Ported surface: assumption normalisation and formatting, the simulation
-//! stats gate (`isSimulatedTrade`, `filterTradesBySimulationMode`,
-//! `countSimulatedTrades`), the exclusion notice, entry/exit fill pricing and
-//! net R. TS callers: `positionTracker`, `journalTracking`, `signalService`.
-//!
-//! JavaScript semantics handled explicitly:
-//!  - `Math.round` is [`js_round`] (half toward +∞), never `f64::round`
-//!    (half away from zero) — the fixture pins a negative half;
-//!  - `Number(n.toPrecision(6))` is a six-significant-digit format + parse;
-//!  - `typeof x === 'number' && Number.isFinite(x) && x > 0` is
-//!    `Option<f64>::filter`: absent, null, NaN, ±∞ and non-positive all fail;
-//!  - `Math.max(0, Math.trunc(n))` PROPAGATES NaN, which Rust's `f64::max`
-//!    does not, so the notice handles NaN before clamping;
-//!  - template-literal numbers go through the shared `String(n)` formatter;
-//!  - numbers are `f64` throughout, mirroring JavaScript's single number type.
+//! Rounding is JavaScript's: [`js_round`] sends halves up, and a NaN stays NaN.
 
 use serde::{Deserialize, Serialize};
 
@@ -64,9 +47,7 @@ pub struct PaperFillAssumptions {
     pub gap_fill_mode: GapFillMode,
 }
 
-/// The untrusted partial shape `normalizePaperFillAssumptions` accepts.
-/// Non-number junk is a boundary concern (it fails deserialization); `None`
-/// and non-finite/negative values fall back to the defaults, as in TS.
+/// Settings as they arrive. A missing, negative or non-finite value gets the default.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PaperFillAssumptionsInput {
@@ -129,8 +110,7 @@ pub enum SimulationStatsMode {
     All,
 }
 
-/// The two flags the gate reads from a trade or journal row. Implement it on
-/// the row type; `None` is an absent flag (or a null `analysis`).
+/// The two marks that make a trade simulated. `None` is a missing mark.
 pub trait SimulatedTrade {
     /// `trade.simulated`
     fn simulated_flag(&self) -> Option<bool>;
@@ -176,8 +156,7 @@ pub fn count_simulated_trades<T: SimulatedTrade>(trades: Option<&[T]>) -> usize 
         .count()
 }
 
-/// `Simulated excluded (N)`; a negative or fractional count is clamped to a
-/// whole number, and NaN stays NaN like `Math.max(0, Math.trunc(NaN))`.
+/// `Simulated excluded (N)`. The count becomes a whole number of zero or more, and NaN stays NaN.
 pub fn paper_stats_exclusion_notice(simulated_count: f64) -> String {
     let count = if simulated_count.is_nan() {
         f64::NAN
@@ -228,9 +207,8 @@ pub struct PaperFillResult {
     pub summary: String,
 }
 
-/// `paperExecution`'s `roundPrice`: two decimals at |n| >= 100, four at
-/// |n| >= 1, otherwise six significant digits. A non-finite input reads 0.
-/// Shared with `paper.rs` (its stop-fill line): one implementation.
+/// Price rounding: two decimals from 100, four from 1, else six significant digits. A non-finite
+/// price is 0.
 pub(crate) fn round_price(n: f64) -> f64 {
     if !n.is_finite() {
         return 0.0;
@@ -245,9 +223,7 @@ pub(crate) fn round_price(n: f64) -> f64 {
     }
 }
 
-/// `Number(n.toPrecision(6))`: six significant decimal digits, correctly
-/// rounded. Formatting the mantissa with five fraction digits is the same
-/// rounding the spec defines; parsing returns it to an f64.
+/// `Number(n.toPrecision(6))`: six significant digits.
 fn to_precision_6(n: f64) -> f64 {
     if n == 0.0 {
         return 0.0;
@@ -324,11 +300,11 @@ pub fn compute_paper_entry_fill(input: &PaperEntryFillInput) -> PaperFillResult 
     }
 }
 
-/// Exit fill:
-/// - stop and manual exits cross the spread, suffer slippage, and fill at the
-///   bar open when it gaps adversely through the stop level;
-/// - target exits fill at the target (or a better gap open) with no spread or
-///   slippage.
+/// The input of an exit fill.
+///
+/// - A stop or manual exit pays spread and slippage, and fills at the open after a gap past the
+///   stop.
+/// - A target fills at its price, or at a better open, without spread or slippage.
 #[derive(Debug, Clone, Copy)]
 pub struct PaperExitFillInput {
     pub direction: PaperDirection,

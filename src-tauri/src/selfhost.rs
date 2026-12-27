@@ -1,27 +1,18 @@
-//! Self-hosting for the installed app (`AUGUSTTRADING_CLONE_URL`, O-165).
+//! Lets the installed app run from its own copy of the source code.
 //!
-//! The owner names a repository with the `AUGUSTTRADING_CLONE_URL` environment
-//! variable. `repo_setup` (or the first boot that finds no checkout) clones it
-//! into `<appData>/harness-src`, installs and builds it, and the main window
-//! then serves that checkout's `dist/` in place of the installer's embedded
-//! build. The model never chooses the URL: the tool takes no arguments and the
-//! URL is read from the environment here.
+//! The owner sets `AUGUSTTRADING_CLONE_URL`. `repo_setup` (or the first start) downloads that
+//! repository to `<appData>/harness-src`, installs and builds it, and the window then shows its
+//! `dist/`. A model can never choose the URL.
 //!
-//! STATE. `<appData>/harness-state.json` records which URL was cloned, whether
-//! the last build finished, and the app version that built it. It lives
-//! OUTSIDE the checkout, so an edit through the repo tools cannot forge it.
+//! `<appData>/harness-state.json` holds the URL, whether the last build finished, and which app
+//! version made it. It is outside the checkout, so the repo commands cannot change it.
 //!
-//! UPDATES. The updater replaces the installed bundle, never the clone. A
-//! checkout built by another app version is not served: the window falls back
-//! to the bundled build, while the clone and its edits stay untouched and the
-//! repo tools still resolve it. The owner brings the checkout to the new
-//! version (e.g. `git pull` in `harness-src`) and runs `repo_setup` again,
-//! which rebuilds it and stamps the running version. The app never pulls,
-//! resets or deletes the clone itself.
+//! After an app update the window goes back to the built-in pages, because another version built
+//! the checkout. The checkout itself is never pulled, reset or deleted. The owner updates it (`git
+//! pull`) and runs `repo_setup` again.
 //!
-//! SERVING. [`SelfHostedAssets`] wraps the embedded assets, so the checkout's
-//! build is served on the same `tauri://` origin: IPC, the CSP and the
-//! webview's storage do not change when the window switches builds.
+//! [`SelfHostedAssets`] shows either build at the same address, so commands and storage keep
+//! working.
 
 use std::borrow::Cow;
 use std::fs;
@@ -73,8 +64,8 @@ pub struct SelfHostRecord {
     pub built_at: Option<u64>,
 }
 
-/// The record, or `None` when it is absent or unreadable. A malformed record
-/// is treated as absent: nothing is served from a checkout it cannot vouch for.
+/// The saved state, or `None` when it is missing or broken. Then nothing is shown from the
+/// checkout.
 pub fn read_record(data_dir: &Path) -> Option<SelfHostRecord> {
     let text = fs::read_to_string(state_path(data_dir)).ok()?;
     serde_json::from_str(&text).ok()
@@ -98,8 +89,7 @@ pub fn clone_url_from_env() -> Option<String> {
         .filter(|url| !url.is_empty())
 }
 
-/// Refuse a URL git could read as an option or a command transport. The
-/// owner sets it, but it still reaches a process argument list.
+/// Refuse a URL that git could take for an option or a command.
 pub fn validate_clone_url(url: &str) -> Result<(), String> {
     if url.starts_with('-') {
         return Err("AUGUSTTRADING_CLONE_URL must not start with '-'".into());
@@ -162,10 +152,8 @@ pub fn serving_dist(data_dir: &Path, running: &str) -> Result<PathBuf, BundledRe
     Ok(dist)
 }
 
-/// The checkout the repo tools work on, by precedence: the owner's
-/// `AUGUSTTRADING_REPO`, else (installed app only) a recorded self-hosted
-/// clone. Dev never falls back to the clone: the dev app shares the installed
-/// app's data directory, and a dev run must not edit the installed checkout.
+/// The checkout of the repo commands: `AUGUSTTRADING_REPO`, else the installed app's own copy. A
+/// development run never uses that copy, although it shares the data folder.
 pub fn resolve_checkout(env_repo: Option<PathBuf>, is_dev: bool, data_dir: Option<&Path>) -> Option<PathBuf> {
     if env_repo.is_some() {
         return env_repo;
@@ -224,8 +212,7 @@ pub fn plan_setup(is_dev: bool, clone_url: Option<&str>, view: &CheckoutView, ru
         return Err("AUGUSTTRADING_CLONE_URL is not set on this machine — the owner must name the repository to clone".into());
     };
     validate_clone_url(url)?;
-    // A record whose clone never landed (no folder) does not pin the URL: the
-    // owner may correct a wrong one after a failed clone.
+    // When the download failed and there is no folder, the owner may correct the URL.
     if let Some(record) = view.record.as_ref().filter(|_| view.occupied) {
         if record.clone_url != url {
             return Err(format!(
@@ -247,9 +234,8 @@ pub fn plan_setup(is_dev: bool, clone_url: Option<&str>, view: &CheckoutView, ru
     Ok(SetupPlan::Clone)
 }
 
-/// The file under `dist` for an asset key such as `/assets/index-abc.js`, or
-/// `None` when the key could leave `dist` (`..`, a drive prefix, a root) or
-/// names no file.
+/// The file under `dist` for an address such as `/assets/index-abc.js`. `None` when it would leave
+/// `dist` or names no file.
 pub fn asset_file(dist: &Path, key: &str) -> Option<PathBuf> {
     let rel = key.replace('\\', "/");
     let rel = rel.trim_start_matches('/');
@@ -271,10 +257,9 @@ pub fn asset_file(dist: &Path, key: &str) -> Option<PathBuf> {
 /// job. `None` serves the embedded build.
 pub type ServingDist = Arc<RwLock<Option<PathBuf>>>;
 
-/// The embedded assets, or the self-hosted checkout's `dist/` when one is set.
-/// While a checkout is served it is served alone: a file it lacks falls back
-/// to its own `index.html` (Tauri's lookup), never to an embedded chunk whose
-/// hashes belong to another build.
+/// The built-in pages, or the checkout's `dist/` when one is set. The two are never mixed: a file
+/// missing in the checkout becomes its `index.html`, because the built-in files belong to another
+/// build.
 pub struct SelfHostedAssets<R: Runtime> {
     bundled: Box<dyn Assets<R>>,
     serving: ServingDist,
@@ -326,8 +311,7 @@ impl<R: Runtime> Assets<R> for NoAssets {
     }
 }
 
-/// The public progress of the setup job (`repo-setup:progress` events, and the
-/// `setup` field of `repo_info` / `repo_setup`).
+/// The progress of the setup job, for the `repo-setup:progress` events and the `setup` field.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetupProgress {
@@ -346,8 +330,7 @@ pub struct SetupProgress {
     pub failure_reported: bool,
 }
 
-/// The `repo_apply` background job (typecheck in dev, build when self-hosted).
-/// Same public shape as the setup job; `step` names the npm script.
+/// The job of `repo_apply`. `step` is the name of the npm script.
 #[derive(Debug, Clone, Default)]
 pub struct ApplyJob {
     pub progress: SetupProgress,
@@ -422,8 +405,8 @@ impl SelfHost {
         self.progress.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Claim the one setup slot. `Err` carries the job already running: the
-    /// boot auto-start and a model call never run two installs into one folder.
+    /// Take the one setup slot. `Err` has the job that is running, so two installs never share a
+    /// folder.
     pub fn try_begin(&self, now: u64) -> Result<SetupProgress, SetupProgress> {
         let mut progress = self.progress.lock().unwrap_or_else(|e| e.into_inner());
         if progress.running {
@@ -433,9 +416,8 @@ impl SelfHost {
         Ok(progress.clone())
     }
 
-    /// The last job's failure, once: a caller polling `repo_setup` after the
-    /// job failed reads the failure instead of silently starting it again.
-    /// The call after that retries.
+    /// The failure of the last job, once. The next `repo_setup` call reports it, and the one after
+    /// that tries again.
     pub fn take_unreported_failure(&self) -> Option<SetupProgress> {
         let mut progress = self.progress.lock().unwrap_or_else(|e| e.into_inner());
         if progress.running || progress.ok != Some(false) || progress.failure_reported {
@@ -452,8 +434,8 @@ impl SelfHost {
         progress.clone()
     }
 
-    /// Re-read the record and point the asset provider at the checkout's
-    /// `dist/` when it may be served, else at the embedded build.
+    /// Read the state again and choose what the window shows: the checkout's `dist/` when allowed,
+    /// else the built-in pages.
     pub fn refresh_serving(&self, running: &str) -> Result<PathBuf, BundledReason> {
         let decision = serving_dist(&self.data_dir, running);
         *self.serving.write().unwrap_or_else(|e| e.into_inner()) = decision.as_ref().ok().cloned();

@@ -1,13 +1,10 @@
-//! Work that needs no running desk: the quant cores (through the same wire
-//! adapter the desktop app's `quant_*` commands use) and READ-ONLY store
-//! reads.
+//! Work that needs no running desk: the quant cores and read-only store reads.
 //!
-//! The store is the trader's whole local state, provider configs included.
-//! Two guards keep a credential from ever leaving through here:
-//! 1. a key that names a credential is refused outright (list hides it, read
-//!    refuses it with the reason);
-//! 2. any JSON value that IS read has every credential-named field redacted,
-//!    so a key with a harmless name cannot carry one out either.
+//! The store holds everything the trader saved, provider settings included. Two guards keep keys
+//! and passwords from leaving through here:
+//!
+//! 1. A store key that names a credential is refused, and hidden from the list.
+//! 2. In any other JSON value, the fields that name a credential are redacted.
 
 use std::path::Path;
 
@@ -20,8 +17,7 @@ use august_runtime::store::Store;
 
 // ─── public market fetch (keyless, desk may be closed) ──────────────────────
 
-/// `august market <SYMBOL>`: keyless public Binance USDT-M Futures candles +
-/// mark price + funding rate via `august_runtime::market_fetch`.
+/// `august market <SYMBOL>`: public Binance USDT-M candles, mark price and funding rate.
 pub fn market(symbol: &str, interval: &str, bars: usize) -> Result<Value, String> {
     market_fetch::fetch_public_market_blocking(symbol, interval, bars)
 }
@@ -37,8 +33,8 @@ pub fn replay(candles: Value, setup: &str, symbol: &str, interval: &str, directi
     quant_wire::quant_setup_replay(candles, input)
 }
 
-/// `august quant csv-import`: a dry-run parse of an exchange fills export.
-/// Nothing is written — the journal is the app's, not the shell's.
+/// `august quant csv-import`: a dry run over an exchange fills export. Nothing is written, because
+/// only the app writes the journal.
 pub fn csv_import(text: &str) -> Value {
     quant_wire::quant_csv_import(text.to_owned(), None)
 }
@@ -54,8 +50,7 @@ fn last_value(series: &Value) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// `august quant indicators`: the latest value of each chart indicator over a
-/// candle file (full series stay inside the app; a shell wants the read).
+/// `august quant indicators`: the latest value of each chart indicator over a candle file.
 pub fn indicators(candles: Value) -> Result<Value, String> {
     let rows = candles.as_array().ok_or("candles: expected a JSON array of {time, open, high, low, close, volume}")?;
     if rows.is_empty() {
@@ -83,8 +78,8 @@ pub fn indicators(candles: Value) -> Result<Value, String> {
     }))
 }
 
-/// `august quant resolve-signal`: `{signal, coarse, drill?, now?}` → the
-/// terminal draft, or `null` while the signal is still open.
+/// `august quant resolve-signal`: takes `{signal, coarse, drill?, now?}` and returns the outcome,
+/// or `null` while the signal is still open.
 pub fn resolve_signal(input: Value) -> Result<Value, String> {
     let signal = input.get("signal").cloned().ok_or("input: missing \"signal\"")?;
     let coarse = input.get("coarse").cloned().ok_or("input: missing \"coarse\" candles")?;
@@ -113,9 +108,9 @@ fn parse_klines(candles: Option<Value>) -> Result<Vec<Kline>, String> {
     Ok(out)
 }
 
-/// `august quant trade-math`: offline deterministic R:R, taker fee drag,
-/// break-even win rate, unified O-170 sizing (`riskAmountUsd` or `riskPercent`
-/// of equity), and isolated-margin liquidation estimate via `august_core`.
+/// `august quant trade-math`: risk to reward, fee drag, break-even win rate, position size (from
+/// `riskAmountUsd`, or `riskPercent` of equity) and an estimated liquidation price at isolated
+/// margin.
 #[allow(clippy::too_many_arguments)]
 pub fn trade_math(
     direction: &str,
@@ -190,9 +185,8 @@ pub fn trade_math(
 
 // ─── store (read-only) ──────────────────────────────────────────────────────
 
-/// Fragments that mark a key or field as a credential. Matched
-/// case-insensitively with `-`/`_`/`.` folded away, so `apiKey`, `api_key`
-/// and `API-KEY` are one name.
+/// Word parts that mark a key or field as a credential. Case, `-`, `_` and `.` are ignored, so
+/// `apiKey`, `api_key` and `API-KEY` are the same.
 const SECRET_MARKERS: [&str; 9] = [
     "providerconfigs",
     "credential",
@@ -253,8 +247,8 @@ pub fn store_list(root: &Path, prefix: &str) -> Result<Value, String> {
     Ok(json!({ "root": root.display().to_string(), "prefix": prefix, "keys": keys, "hidden": hidden.len() }))
 }
 
-/// `august store read <key>`: the stored value (parsed when it is JSON), with
-/// credential keys refused and credential fields redacted.
+/// `august store read <key>`: the stored value. Credential keys are refused and credential fields
+/// redacted.
 pub fn store_read(root: &Path, key: &str) -> Result<Value, String> {
     if is_secret_name(key) {
         return Err(refusal(key));

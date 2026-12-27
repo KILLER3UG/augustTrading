@@ -1,20 +1,13 @@
-//! Port of `src/utils/riskReward.ts`, plus the ordering gate it reads
-//! (`src/utils/levelOrder.ts` › `sanitizeLevelOrdering`, kept private here).
+//! Planned risk to reward, and the check that a plan's levels are in the right order. Twin of
+//! `src/utils/riskReward.ts` and `src/utils/levelOrder.ts`: change both.
 //!
-//! Planned R:R is defined once: the distance to the take-profit CLOSEST to
-//! entry, over the distance to the stop. It is deliberately independent of
-//! target array order. The direction-aware variant refuses a plan whose
-//! levels contradict its stated direction instead of repairing it.
-//!
-//! `unknown` inputs (a level that may be a string, an object, `null` or NaN at
-//! the JSON boundary) are modelled as `Option<f64>`: `None` is what the TS
-//! `finiteOrNull` collapses every non-number / non-finite value to.
+//! The ratio uses the target nearest the entry, whatever the order of the list. A level is `None`
+//! when it is missing or not a finite number.
 
 use std::cmp::Ordering;
 
-/// The owner's approved taker fee, in basis points per side
-/// (`src/utils/netRiskReward.ts` › `FEE_TAKER_BPS`). One source for the
-/// market, signal, replay and paper cost models.
+/// Taker fee in basis points per side, set by the owner. Same value as `FEE_TAKER_BPS` in
+/// `src/utils/netRiskReward.ts`.
 pub const FEE_TAKER_BPS: f64 = 5.0;
 
 /// The direction a signed plan is stated in.
@@ -44,8 +37,7 @@ pub struct RiskRewardDistances {
     pub ratio: f64,
 }
 
-/// Every direction the ordering gate can be asked about. `Neutral` passes
-/// through untouched (there is no side to sign the levels with).
+/// A plan's direction. `Neutral` levels are never checked, because they have no side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LevelOrderDirection {
     Long,
@@ -63,8 +55,8 @@ impl LevelOrderDirection {
     }
 }
 
-/// The ordering gate's verdict: the input ordering was valid (`ok`), the
-/// repaired stop and take-profits, and one message per repair performed.
+/// The result: whether the levels were in order (`ok`), the repaired levels, and one message per
+/// repair.
 #[derive(Debug, Clone, PartialEq)]
 struct LevelOrdering {
     ok: bool,
@@ -78,12 +70,10 @@ fn finite(value: Option<f64>) -> Option<f64> {
     value.filter(|v| v.is_finite())
 }
 
-/// `Math.round`: half-way values go toward positive infinity (Rust's
-/// `f64::round` goes away from zero, which differs for negative halves).
-/// The one implementation: every other module imports this.
+/// `Math.round`: halves go up, while Rust's `f64::round` sends them away from zero.
 ///
-/// Compare the fractional part instead of flooring `x + 0.5`: the addition
-/// itself rounds, and `0.49999999999999994 + 0.5` would become exactly 1.
+/// It compares the fraction instead of adding 0.5, because that sum rounds too:
+/// `0.49999999999999994 + 0.5` is exactly 1.
 pub(crate) fn js_round(x: f64) -> f64 {
     if !x.is_finite() {
         return x;
@@ -96,9 +86,7 @@ pub(crate) fn js_round(x: f64) -> f64 {
     }
 }
 
-/// `String(number)` for the ranges the fix messages can carry: plain decimal
-/// inside `[1e-6, 1e21)`, JS-style exponential outside it. Shared with the
-/// paper modules, whose audited lines interpolate numbers the same way.
+/// `String(number)`: plain digits in `[1e-6, 1e21)`, JavaScript's exponent form outside it.
 pub(crate) fn js_number_to_string(value: f64) -> String {
     if value.is_nan() {
         return "NaN".to_string();
@@ -124,8 +112,8 @@ pub(crate) fn js_number_to_string(value: f64) -> String {
     format!("{}", value)
 }
 
-/// `Number.prototype.toFixed`, for finite values and digits under 21. JS
-/// rounds the exact binary value, ties toward the larger magnitude.
+/// `toFixed` for finite values and fewer than 21 digits. Rounds the exact binary value, halves away
+/// from zero.
 fn to_fixed(value: f64, digits: usize) -> String {
     if !value.is_finite() || value.abs() >= 1e21 {
         return js_number_to_string(value);
@@ -160,9 +148,8 @@ pub fn first_target_distance(entry: f64, take_profits: &[Option<f64>]) -> Option
     best
 }
 
-/// The take-profit NEAREST the entry, or `None` when none is usable. A target
-/// sitting exactly on the entry is zero reward, so it is not a target. On a
-/// distance tie the first listed target wins.
+/// The target nearest the entry, or `None`. A target on the entry does not count. On a tie the
+/// first one wins.
 pub fn nearest_target_price(entry: f64, take_profits: &[Option<f64>]) -> Option<f64> {
     let mut best: Option<f64> = None;
     let mut best_distance = f64::INFINITY;
@@ -209,8 +196,8 @@ pub fn targets_by_distance(entry: Option<f64>, take_profits: &[Option<f64>]) -> 
     out
 }
 
-/// Planned reward:risk, rounded to 2 decimals. `0` — never NaN, never
-/// negative — when the levels are missing, equal, or have no usable target.
+/// Planned reward to risk, with 2 decimals. `0` when the levels are missing, equal or without a
+/// usable target.
 pub fn planned_risk_reward(
     entry: Option<f64>,
     stop_loss: Option<f64>,
@@ -229,11 +216,8 @@ pub fn planned_risk_reward(
     js_round((reward / risk) * 100.0) / 100.0
 }
 
-/// The DIRECTION-AWARE form of the planned R:R: the same nearest-target
-/// selection and the same rounding as [`planned_risk_reward`], plus the sign
-/// checks the validation gate needs. `inverted` is true when the stop or the
-/// nearest target sits on the wrong side of the entry; such a plan is
-/// refused (`ratio` 0), not repaired.
+/// As [`planned_risk_reward`], but it also checks the sides. `inverted` is true, and the ratio 0,
+/// when the stop or the nearest target is on the wrong side of the entry.
 pub fn planned_risk_reward_signed(
     entry: f64,
     stop_loss: f64,
@@ -260,8 +244,7 @@ pub fn planned_risk_reward_signed(
     let target = nearest_target_price(entry, &usable.iter().copied().map(Some).collect::<Vec<_>>());
     let is_long = direction == PlannedRiskDirection::Long;
 
-    // Signed distances: a negative risk means the STOP is on the wrong side
-    // of the entry; a negative reward means the nearest TARGET is.
+    // Signed distances: negative means the level is on the wrong side of the entry.
     let risk = if is_long { entry - stop } else { stop - entry };
     let reward = match target {
         None => 0.0,
@@ -324,8 +307,7 @@ pub fn risk_reward_distances(
     }
 }
 
-/// The one display shape for a planned ratio: `2.4:1`, reward first, always
-/// over one unit of risk. `digits` belongs to the surface.
+/// A planned ratio as text: `2.4:1`, reward first.
 pub fn fmt_risk_reward(ratio: f64, digits: usize) -> String {
     if ratio.is_finite() {
         format!("{}:1", to_fixed(ratio, digits))
@@ -350,9 +332,8 @@ fn round_level(value: f64) -> f64 {
     format!("{:.10}", value).parse::<f64>().unwrap_or(value)
 }
 
-/// The ordering gate (`src/utils/levelOrder.ts` › `sanitizeLevelOrdering`):
-/// validate and, where repairable, mirror SL/TPs across the entry and re-sort
-/// the TP ladder. Never mutates the caller's levels.
+/// Check the order of the levels, mirror the ones on the wrong side across the entry, and sort the
+/// targets.
 fn sanitize_level_ordering(
     direction: LevelOrderDirection,
     entry: Option<f64>,
@@ -492,10 +473,8 @@ fn sanitize_level_ordering(
     }
 }
 
-/// The ordering refusal, if any: `Some(fixes)` when a plan's SL/TP ordering
-/// contradicts its direction. The outcome engine refuses to score such a plan
-/// (INVALID) instead of handing out a phantom same-candle win; `fixes` is the
-/// human-readable repair list the refusal carries.
+/// The problems when a plan's levels contradict its direction. The outcome engine then does not
+/// score it.
 pub(crate) fn level_ordering_fixes(
     direction: PlannedRiskDirection,
     entry: Option<f64>,

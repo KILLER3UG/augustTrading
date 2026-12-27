@@ -1,11 +1,9 @@
-//! Port of `electron/agentBridge.cjs`: the loopback HTTP endpoint an external
-//! agent uses to reach the desk.
+//! The local HTTP endpoint through which an outside agent reaches the desk. It runs only while the
+//! trader has "Agent access" on.
 //!
-//! The endpoint exists only while the trader has "Agent access" switched on.
-//! It binds 127.0.0.1, accepts a POST to `/rpc` with a bearer token, refuses a
-//! browser `Origin`, a foreign `Host` and a non-loopback peer, caps the body at
-//! 1 MiB and the in-flight requests at 8, and forwards each authenticated
-//! request to the desk host, correlating the answer by request id.
+//! It listens on 127.0.0.1 and accepts a POST to `/rpc` with a bearer token. A browser `Origin`,
+//! another `Host` and a caller from another computer are refused. A body is at most 1 MiB, and at
+//! most 8 requests run at once. Each request goes to the app window, which answers by request id.
 
 use std::collections::HashMap;
 use std::io;
@@ -34,8 +32,8 @@ const MAX_BODY: usize = 1024 * 1024;
 const MAX_IN_FLIGHT: usize = 8;
 const ASK_TIMEOUT: Duration = Duration::from_secs(200);
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
-/// The signal skill outside agents load (`agentClient/skills/august-signal`):
-/// installed beside the client so the settings card can point at it.
+/// The signal skill for outside agents (`agentClient/skills/august-signal`), installed beside the
+/// client so that Settings can show its path.
 pub const SIGNAL_SKILL_FILE: &str = "skills/august-signal/SKILL.md";
 
 /// The native client binaries (`crates/august-cli`), named for this platform.
@@ -72,8 +70,7 @@ pub enum AgentScope {
     Full,
 }
 
-/// The stored bridge settings (`agent-bridge.json`), normalised the way the JS
-/// `readConfig` normalises them.
+/// The settings from `agent-bridge.json`, with defaults for what is missing.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BridgeConfig {
     pub enabled: bool,
@@ -82,8 +79,8 @@ pub struct BridgeConfig {
     pub token: Option<String>,
 }
 
-/// One forwarded request: what the desk host receives, with the scope stamped
-/// from the config file (the agent cannot ask for more).
+/// One request as the app window gets it. The scope comes from the config file, so an agent cannot
+/// ask for more.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BridgeRequest {
     pub id: String,
@@ -115,8 +112,7 @@ pub struct ConfigureOptions {
     pub rotate: bool,
 }
 
-/// The desk side of the bridge: the app window that answers forwarded
-/// requests. `send_request` hands a request to the UI, which answers through
+/// The app window's side. `send_request` hands over a request, and the window answers through
 /// [`AgentBridge::respond`].
 pub trait BridgeHost: Send + Sync {
     fn is_ready(&self) -> bool;
@@ -212,8 +208,8 @@ impl AgentBridge {
         }
     }
 
-    /// Where the client files (MCP server + CLI) are copied from on start.
-    /// Without a source, `start` leaves the client directory alone.
+    /// Where to copy the client programs from on start. Without it, `start` leaves the client
+    /// folder alone.
     pub fn with_client_source(mut self, dir: impl Into<PathBuf>) -> Self {
         self.client_source = Some(dir.into());
         self
@@ -223,9 +219,8 @@ impl AgentBridge {
         &self.config_path
     }
 
-    /// The stored settings, read synchronously from `agent-bridge.json` (a
-    /// missing or broken file reads as the default: disabled). For a caller
-    /// that cannot await, such as the shell's window-close handler.
+    /// The settings from `agent-bridge.json`, read at once for callers that cannot await. A missing
+    /// or broken file means off.
     pub fn config(&self) -> BridgeConfig {
         read_config(&self.config_path)
     }
@@ -396,8 +391,8 @@ impl AgentBridge {
         ))
     }
 
-    /// Copy the skill and the client programs beside the config. One that cannot
-    /// be written does not hold back the others; the first refusal is returned.
+    /// Copy the skill and the client programs beside the config. One that fails does not stop the
+    /// others. Returns the first error.
     fn install_client(&self) -> io::Result<()> {
         let Some(source) = &self.client_source else {
             return Ok(());
@@ -568,8 +563,8 @@ async fn handle(State(endpoint): State<Arc<Endpoint>>, request: Request) -> Resp
 }
 
 async fn refuse(body: Body, status: StatusCode, payload: Value) -> Response {
-    // A refusal still drains the body: closing on unread bytes resets the
-    // socket and the client sees ECONNRESET instead of the reason.
+    // Read the rest of the body even when refusing. Closing early resets the connection, and the
+    // client would not see the reason.
     let _ = to_bytes(body, MAX_BODY).await;
     send(status, payload)
 }
@@ -703,9 +698,9 @@ mod tests {
 
     const TOKEN: &str = "0123456789abcdef0123456789abcdef";
 
-    /// A refused loopback connect can take seconds on Windows; a listener
-    /// answers in microseconds, so checking all candidate ports concurrently
-    /// with a short timeout catches any leaked listener in ~50ms instead of 4s.
+    /// Whether something listens on this port. A refused connection can take seconds on Windows,
+    /// while a listener answers at once, so the timeout is short and all ports are checked
+    /// together.
     async fn is_listening(port: u16) -> bool {
         tokio::time::timeout(
             Duration::from_millis(50),
@@ -715,8 +710,8 @@ mod tests {
         .is_ok_and(|res| res.is_ok())
     }
 
-    /// The first of `PORT_TRIES` free ports. They lie below the range the system hands out for port 0, or a server of
-    /// another test could land on one and look like a listener of this bridge.
+    /// The first of `PORT_TRIES` free ports. They are below the range the system uses for port 0,
+    /// so another test's server cannot land on one.
     fn free_port() -> u16 {
         static NEXT: AtomicU16 = AtomicU16::new(20_000);
         loop {

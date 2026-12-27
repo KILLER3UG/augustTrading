@@ -1,32 +1,17 @@
-//! The ONE path rule for the repo bridge: may this repo-relative path be
-//! touched? Ported from `shared/repoSandbox.cjs` (the Electron rule), and
-//! stricter where Windows needs it.
+//! Decides which files the repo commands may touch. Every `repo_list`, `repo_read` and `repo_write`
+//! path goes through [`resolve_repo_path`]. A path must stay inside the active checkout.
 //!
-//! The model may read and edit August's own source only inside the active
-//! checkout (`AUGUSTTRADING_REPO` in dev, the self-hosted clone in the
-//! installed app). Every `repo_list` / `repo_read` / `repo_write` path goes
-//! through [`resolve_repo_path`], so the commands never hand-roll a
-//! containment check that a `..`, a drive letter or a link slips past.
+//! Refused inside it:
 //!
-//! Denied on purpose:
-//! - dependency and build trees (writing them is not editing the app), the
-//!   git database and checkpoint storage;
+//! - installed packages, build output, the git database and the saved copies;
 //! - environment files;
-//! - the build manifest (`package.json` carries npm lifecycle hooks, the
-//!   lockfile decides what `npm install` fetches, `.npmrc` can redirect the
-//!   registry): an editable manifest turns "edit the source" into "run a
-//!   command", a privilege the product never promised;
-//! - toolchain configuration the build EXECUTES or that steers resolution
-//!   (`*.config.{js,ts,…}`, `tsconfig*.json`): `vite build` runs
-//!   `vite.config.ts` as code;
-//! - binary assets (the bridge carries UTF-8 text, so a write would corrupt
-//!   them).
+//! - `package.json`, the lockfile and `.npmrc`, because they can make npm run a command;
+//! - `*.config.{js,ts,…}` and `tsconfig*.json`, because the build runs or follows them;
+//! - binary files, because the commands carry only text.
 //!
-//! Windows additions over the Node rule: a segment with `:` (an alternate
-//! data stream or a drive), a trailing dot or space (Win32 strips them, so
-//! `package.json.` IS `package.json`), a control character, or a reserved
-//! device name (`NUL`, `CON`, `COM1`, …) is refused outright, and segment
-//! names are matched case-insensitively.
+//! Windows has other spellings of a name. A part with `:`, a dot or space at its end
+//! (`package.json.` is `package.json`), a control character or a device name (`NUL`, `COM1`) is
+//! refused. Capitals make no difference.
 
 use std::fs;
 use std::io;
@@ -86,11 +71,8 @@ pub fn resolve_repo_path(root: &Path, rel: &str) -> Result<RepoPath, String> {
     let root_abs = lexical_absolute(root);
     let abs = parts.iter().fold(root_abs.clone(), |acc, part| acc.join(part));
 
-    // Resolved containment: a link (or a Windows junction) INSIDE the repo
-    // that points outside it is invisible to the lexical check, so the target
-    // is resolved too. Fail CLOSED when the root itself does not resolve: a
-    // dangling link or a raced delete is exactly the case that becomes a way
-    // out.
+    // A link inside the checkout can point outside it, so check the real path too. When the
+    // checkout itself can't be resolved, refuse.
     let real_root = fs::canonicalize(&root_abs).map_err(|_| "the repo root does not resolve on disk".to_owned())?;
     let real = realpath_with_tail(&abs).map_err(|error| format!("path could not be resolved: {error}"))?;
     let real_rel = match real.strip_prefix(&real_root) {
@@ -105,9 +87,8 @@ pub fn resolve_repo_path(root: &Path, rel: &str) -> Result<RepoPath, String> {
         })
         .collect();
 
-    // The deny list is matched on BOTH the path as written and the path as
-    // it resolves: a linked `node_modules` is invisible to the first, and a
-    // link named `notes.txt` that lands on a config file to the second.
+    // Check the refused names on the path as written and on the real one. A link can hide the name
+    // either way.
     let all_segments = parts.iter().map(|p| p.to_string()).chain(real_parts.iter().cloned());
     for segment in all_segments {
         let lower = segment.to_ascii_lowercase();
@@ -145,8 +126,7 @@ fn denied_file_name(name: &str) -> Option<&'static str> {
     None
 }
 
-/// `*.config.{js,jsx,ts,tsx,cjs,mjs,cts,mts,…}` or `tsconfig*.json`
-/// (the Node rule's `/([^/]*\.config\.[cm]?[jt]sx?|tsconfig[^/]*\.json)$/i`).
+/// Whether the file is `*.config.{js,jsx,ts,tsx,cjs,mjs,cts,mts}` or `tsconfig*.json`.
 fn is_toolchain_config(lower: &str) -> bool {
     if lower.starts_with("tsconfig") && lower.ends_with(".json") {
         return true;
@@ -202,9 +182,8 @@ fn lexical_absolute(path: &Path) -> PathBuf {
     out
 }
 
-/// The real path of `abs` with its links resolved, for the deepest part of it
-/// that exists yet; the rest is kept as written (a file about to be written is
-/// normal). Errors other than "not there yet" fail the call.
+/// The real path of `abs`. The part that does not exist yet is kept as written, because a new file
+/// is normal. Any other error fails.
 fn realpath_with_tail(abs: &Path) -> io::Result<PathBuf> {
     let mut current = abs.to_path_buf();
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
@@ -327,9 +306,8 @@ mod tests {
         assert!(denied(&root, "src/app.ts").contains("does not resolve"));
     }
 
-    /// A directory link inside the repo that points outside it: the lexical
-    /// path looks contained, the resolved one is not. Windows uses a junction
-    /// (no privilege needed); a host that cannot make one skips the case.
+    /// A folder link that points outside the checkout. Windows uses a junction. Where none can be
+    /// made, the test is skipped.
     #[test]
     fn a_link_inside_the_repo_that_points_outside_is_refused() {
         let root = scratch("link");

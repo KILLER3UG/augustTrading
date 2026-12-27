@@ -1,5 +1,4 @@
-//! `store:*` → `store_*`. Port of the IPC transport around
-//! `electron/storeFs.cjs`; the file rules live in `august_runtime::store`.
+//! Commands for the saved data. The file rules are in `august_runtime::store`.
 
 use serde_json::{json, Value};
 use tauri::State;

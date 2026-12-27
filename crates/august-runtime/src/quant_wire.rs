@@ -1,14 +1,8 @@
-//! The quant wire: each function is a thin adapter over `august_core`,
-//! converting camelCase JSON (the renderer's shapes) to the core types and the
-//! core reads back to the JSON the TypeScript functions returned.
+//! Turns the app's JSON into the types of `august_core`, and the results back. The desktop commands
+//! and the command line both use it, so they give the same numbers. Nothing is calculated here.
 //!
-//! ONE adapter for every caller: the Tauri `quant_*` commands wrap these, and
-//! the native `august-cli` / `august-mcp` offline tools call them directly, so
-//! a desk read and a shell read can never disagree.
-//!
-//! Nothing here re-implements a calculation. A missing or malformed argument
-//! is a `String` error; a legitimate "no read" (an open signal, a degenerate
-//! profile) is JSON `null`, the same value the TS function returns.
+//! A missing or broken argument is a `String` error. "No result" (an open signal, an empty profile)
+//! is `null`.
 
 use std::collections::HashSet;
 
@@ -22,8 +16,7 @@ use august_core::market::{self, Kline};
 use august_core::replay::{self, ReplayDirection, SetupReplayInput, SetupReplayResult};
 use august_core::signals::{self, SignalBracket, SignalCandle};
 
-/// One candle as the renderer sends it (`types/message.Kline`): camelCase
-/// `takerBuyVolume`, optional for rows cached before the CVD detector.
+/// One candle as the app sends it. `takerBuyVolume` is optional, because old saved candles lack it.
 #[derive(Debug, Clone, Copy, Deserialize)]
 struct WireKline {
     time: f64,
@@ -180,10 +173,8 @@ pub fn quant_setup_replay(candles: Value, input: Value) -> Result<Value, String>
     Ok(replay_json(replay::run_setup_replay(&candles, &input)))
 }
 
-/// `parseExchangeFillsCsv(text, existingTradeLog)`: a dry-run import that
-/// persists nothing. The core row type is write-only, so the existing journal
-/// crosses the wire as the ids it owns; rows already there are moved from
-/// `rows` into `duplicateCount`, exactly as the core's own dedupe would.
+/// Read an exchange export without saving anything. The journal arrives as its ids, and rows that
+/// are already in it move from `rows` to `duplicateCount`.
 pub fn quant_csv_import(text: String, existing_ids: Option<Vec<String>>) -> Value {
     let mut result = csv_import::parse_exchange_fills_csv(&text, &[]);
     if let Some(ids) = existing_ids {
@@ -215,8 +206,8 @@ pub fn quant_resolve_signal(
     Ok(draft.map_or(Value::Null, |draft| serde_json::to_value(draft).unwrap_or(Value::Null)))
 }
 
-/// `baseRateFor(signal, candles)`: what the same bracket did at every entry on
-/// this tape, or null when the tape or the bracket cannot support a sample.
+/// What the same stop and target distances did from every bar, or `null` when the candles are not
+/// enough.
 pub fn quant_base_rate(signal: Value, candles: Value) -> Result<Value, String> {
     let signal: SignalBracket =
         serde_json::from_value(signal).map_err(|error| format!("signal: {error}"))?;
@@ -225,8 +216,7 @@ pub fn quant_base_rate(signal: Value, candles: Value) -> Result<Value, String> {
     Ok(read.map_or(Value::Null, |read| serde_json::to_value(read).unwrap_or(Value::Null)))
 }
 
-/// `buildVolumeProfile(candles, { bins })`: the tool-grade profile, or null for
-/// fewer than five candles / a degenerate range / no volume.
+/// The volume profile, or `null` with fewer than five candles, a flat price or no volume.
 pub fn quant_volume_profile(candles: Value, bins: Option<usize>) -> Result<Value, String> {
     let candles = klines(candles)?;
     let read = market::build_volume_profile(&candles, market::VolumeProfileOptions { bins });
@@ -652,9 +642,8 @@ mod tests {
             .unwrap_or_else(|| panic!("fixture case {name} missing"))
     }
 
-    /// JSON-level equality: JS has one number type, so `0` and `0.0` are the
-    /// same value after the renderer parses the payload. Rust keeps them
-    /// distinct in `serde_json::Number`, so compare through `f64`.
+    /// For comparing JSON as JavaScript would: `0` and `0.0` are the same there, but not in
+    /// `serde_json`.
     fn canonical(value: &Value) -> Value {
         match value {
             Value::Number(number) => {

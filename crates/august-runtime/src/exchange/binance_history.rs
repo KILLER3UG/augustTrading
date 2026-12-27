@@ -1,8 +1,9 @@
-//! Closed trades on Binance. Binance has no list of closed positions, only single fills, so the fills are put
-//! back together here: a position runs from flat to flat, however many targets it closed at.
+//! Closed trades on Binance.
 //!
-//! The walk goes backwards from the size held now, so every flat point is known even when the oldest fills are
-//! missing. A position whose opening was not found is left out, because its result would be wrong.
+//! Binance lists only single fills, so they are put together here: a trade runs from flat to flat,
+//! however many targets it closed at. The walk goes back from the size held now, so it stays right
+//! when the oldest fills are missing. A trade whose opening was not found is left out, because its
+//! result would be wrong.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -207,8 +208,8 @@ async fn read_fills<A: BinanceApi>(
     Ok(by_side(&fills))
 }
 
-/// Adds each funding payment to the trade that was open then. Binance does not say which side it was for, so a
-/// payment that fits two trades is left out.
+/// Add each funding payment to the trade that was open then. Binance does not say which side it was
+/// for, so one that fits two trades is left out.
 fn add_funding(trades: &mut [ExchangeClosedFill], rows: &Value) {
     for row in rows.as_array().into_iter().flatten() {
         let Some(at) = row.get("time").and_then(Value::as_u64) else { continue };

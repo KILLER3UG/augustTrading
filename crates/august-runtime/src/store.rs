@@ -1,20 +1,14 @@
-//! Port of `electron/storeFs.cjs` — the desktop's file backend for the stores
-//! that outgrew a browser.
+//! Saves the app's data as files.
 //!
-//! The rules the JS keeps, kept here:
-//!  - A key is a PATH: every segment must be a plain name (no `.`/`..`, no
-//!    separators inside a segment, bounded depth), so a store can never escape
-//!    its root.
-//!  - Writes are ATOMIC: bytes land in `<file>.tmp` and are fsynced, the
-//!    previous version is copied to `<file>.bak`, then the temp file is renamed
-//!    over the target. A crash mid-write leaves the old bytes intact.
-//!  - A value has a size ceiling ([`MAX_VALUE_BYTES`]).
-//!  - Reads never fail for a missing file — that is a first run, not an error.
+//! - A key is a path of plain names (no `..`, limited depth), so it cannot leave the store folder.
+//! - A write goes to `<file>.tmp`, the old version to `<file>.bak`, then the new file gets its
+//!   name. A crash leaves the old file whole.
+//! - A value is at most [`MAX_VALUE_BYTES`].
+//! - A missing file is a first run, not an error.
+//! - Windows device names (`CON`, `NUL`, `COM1`) are refused.
 //!
-//! On top of the JS, a segment that is a Windows reserved device name (`CON`,
-//! `NUL`, `COM1`, …) is refused: on this platform such a path addresses a
-//! device, not a file under the root. [`file_key_for`] mirrors the renderer's
-//! `fileKeyFor` escaping (`src/services/infrastructure/storeBackend.ts`).
+//! [`file_key_for`] must give the same names as `fileKeyFor` in
+//! `src/services/infrastructure/storeBackend.ts`.
 
 use std::fmt;
 use std::fs;
@@ -32,7 +26,7 @@ pub const MAX_DEPTH: usize = 6;
 const MAX_KEY_CHARS: usize = 400;
 const MAX_SEGMENT_CHARS: usize = 120;
 
-/// A failed store operation, carrying the JS module's exact message.
+/// A failed store operation, with the text the app shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreError {
     message: String,
@@ -45,7 +39,7 @@ impl StoreError {
         }
     }
 
-    /// The error text, matching the JS `{ ok: false, error }` payload.
+    /// The error text.
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -59,8 +53,7 @@ impl fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
-/// `a/b-c/d` → `['a','b-c','d']`, or `None` when any segment is not a plain
-/// name. Mirrors `keySegments` in `electron/storeFs.cjs`.
+/// `a/b-c/d` as `['a','b-c','d']`, or `None` when a part is not a plain name.
 pub fn key_segments(key: &str) -> Option<Vec<&str>> {
     let trimmed = key.trim();
     if trimmed.is_empty() || trimmed.chars().count() > MAX_KEY_CHARS {
@@ -92,9 +85,8 @@ pub fn key_segments(key: &str) -> Option<Vec<&str>> {
     Some(out)
 }
 
-/// Absolute path for a key, or `None` when the key is unacceptable OR the
-/// result would fall outside the root (belt and braces after the segment
-/// check). Mirrors `pathForKey`.
+/// The full path of a key, or `None` when the key is not allowed or the path would leave the store
+/// folder.
 pub fn path_for_key(root: &Path, key: &str) -> Option<PathBuf> {
     let parts = key_segments(key)?;
     let root_resolved = absolute(root);
@@ -110,10 +102,8 @@ pub fn path_for_key(root: &Path, key: &str) -> Option<PathBuf> {
     Some(abs)
 }
 
-/// The renderer's one escaping rule, from `fileKeyFor` in
-/// `src/services/infrastructure/storeBackend.ts`: every character outside
-/// `[A-Za-z0-9._-]` becomes `-<hex>`. Iterating UTF-16 code units matches the
-/// JS regex, which also splits astral characters into two escapes.
+/// The file name of a key: every character outside `[A-Za-z0-9._-]` becomes `-<hex>`. It works on
+/// UTF-16 units, as `fileKeyFor` in the app does, so an emoji becomes two of them.
 pub fn file_key_for(key: &str) -> String {
     let mut out = String::from("prefs/");
     for unit in key.encode_utf16() {
@@ -141,20 +131,17 @@ impl Store {
         Self { root: root.into() }
     }
 
-    /// The escaped-key rule, exposed on the store as the JS object does.
+    /// The file name of a key.
     pub fn key_segments(key: &str) -> Option<Vec<&str>> {
         crate::store::key_segments(key)
     }
 
-    /// The stored bytes, or `None` when this key has never been written.
-    /// Fails only for a key that is unacceptable or a file that exists and
-    /// cannot be read — the caller must be able to tell "first run" from
-    /// "your data is unreadable".
+    /// The saved text, or `None` when there is none. A file that exists but can't be read is an
+    /// error, so that nobody takes it for a first run.
     pub fn read(&self, key: &str) -> Result<Option<String>, StoreError> {
         let file = path_for_key(&self.root, key).ok_or_else(invalid_key)?;
         match fs::read(&file) {
-            // Node's `readFileSync(file, 'utf8')` replaces malformed bytes
-            // instead of throwing, so lossy decoding is the faithful port.
+            // Broken characters are replaced, not refused.
             Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
             Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(err) => Err(StoreError::new(format!(
@@ -183,9 +170,8 @@ impl Store {
                 handle.write_all(value.as_bytes())?;
                 handle.sync_all()?;
             }
-            // Keep the previous version before replacing it. A failed backup
-            // is not a reason to drop the new write, but it is a reason to
-            // say so rather than pretend.
+            // Keep the old version first. If that fails, the new one is still written, and the
+            // failure is reported.
             match fs::copy(&file, with_suffix(&file, ".bak")) {
                 Ok(_) => {}
                 Err(err) if err.kind() == io::ErrorKind::NotFound => {}
@@ -209,11 +195,8 @@ impl Store {
         }
     }
 
-    /// Delete a key. A missing file is already the desired state.
-    ///
-    /// The `.<file>.bak` sibling is removed best-effort: once the key is gone,
-    /// a leftover backup is stale bytes that the next write would happily
-    /// resurrect as the "previous version".
+    /// Delete a key; a missing one is fine. The `.bak` goes too, or the next write could treat it
+    /// as the last version.
     pub fn remove(&self, key: &str) -> Result<(), StoreError> {
         let file = path_for_key(&self.root, key).ok_or_else(invalid_key)?;
         match fs::remove_file(&file) {
@@ -232,9 +215,8 @@ impl Store {
         }
     }
 
-    /// Every key currently in the store whose name starts with `prefix`,
-    /// decoded back from the files on disk. Unreadable directories are an
-    /// empty store, exactly as the JS walk treats them.
+    /// Every key that starts with `prefix`, read back from the file names. A folder that can't be
+    /// read counts as empty.
     pub fn list(&self, prefix: &str) -> Vec<String> {
         let mut out = Vec::new();
         let mut parts = Vec::new();
@@ -284,15 +266,12 @@ fn walk(dir: &Path, prefix: &str, parts: &mut Vec<String>, out: &mut Vec<String>
     }
 }
 
-/// Backoff before each retry of a rename that hit a transient Windows lock.
-/// The live target is never deleted until every one of these has failed.
+/// Waits between tries of a rename that Windows blocked. The live file is not deleted before all of
+/// them have failed.
 const RENAME_BACKOFF_MS: [u64; 3] = [10, 25, 50];
 
-/// Node's rename replaces an existing file on both platforms, but a locked
-/// target (an antivirus scan, a backup agent) can still refuse. Retry with a
-/// short backoff first: a lock that clears in a few milliseconds must never
-/// cost the live file. Only after the retries does the old fallback run —
-/// delete the target, then rename.
+/// Rename over an existing file. An antivirus or backup program can block it for a moment, so it
+/// tries again a few times. Only then does it delete the old file and rename.
 pub(crate) fn rename_replace(from: &Path, to: &Path) -> io::Result<()> {
     let mut last = match fs::rename(from, to) {
         Ok(()) => return Ok(()),
@@ -322,8 +301,7 @@ fn is_transient_lock(err: &io::Error) -> bool {
         || matches!(err.raw_os_error(), Some(5) | Some(32) | Some(33))
 }
 
-/// The `err.code` string the JS reports, for the common cases. Anything else
-/// is `unknown`, which is what the JS falls back to as well.
+/// The short code of a common error (Node's `err.code`), else `unknown`.
 pub(crate) fn error_code(err: &io::Error) -> String {
     match err.kind() {
         io::ErrorKind::NotFound => "ENOENT".into(),
@@ -343,8 +321,7 @@ pub(crate) fn with_suffix(file: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Windows device names address a device wherever they appear, so a segment
-/// with one of these stems is refused. `CON.txt` is still `CON`.
+/// Whether Windows treats this name as a device. `CON.txt` is still `CON`.
 fn is_reserved_device_name(segment: &str) -> bool {
     let stem = segment.split('.').next().unwrap_or(segment);
     let name = stem.trim_end_matches([' ', '.']).to_ascii_uppercase();
@@ -357,8 +334,7 @@ fn is_reserved_device_name(segment: &str) -> bool {
         && matches!(bytes[3], b'1'..=b'9')
 }
 
-/// `path.resolve`: make the path absolute against the working directory and
-/// fold away `.`/`..` without touching the filesystem.
+/// The absolute path without `.` and `..`, without reading the disk.
 fn absolute(path: &Path) -> PathBuf {
     let joined = if path.is_absolute() {
         path.to_path_buf()

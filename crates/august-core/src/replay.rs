@@ -1,27 +1,17 @@
-//! Port of the TypeScript replay core (`src/services/market/setupReplayCore.ts`).
+//! Tests a chart setup on past candles. Twin of `src/services/market/setupReplayCore.ts`: change
+//! both.
 //!
-//! `run_setup_replay` is a pure, deterministic historical OHLCV pattern
-//! micro-backtester. Its anti-bias invariants are the TS module's, kept
-//! literally:
+//! The rules that keep the result honest:
 //!
-//! 1. STRICT ZERO LOOKAHEAD: bar `i` sees only `candles[0..=i]` and the
-//!    incremental Wilder ATR up to `i`.
-//! 2. REALISTIC ENTRY: a trigger on closed bar `i` enters at `candles[i+1].open`.
-//! 3. CONSERVATIVE INTRABAR RESOLUTION: when a bar touches both stop and
-//!    target, the trade ALWAYS resolves as a loss (`stop` first).
-//! 4. NON-OVERLAPPING TRADES: at most one open trade; the scan advances past
-//!    the exit bar before the next trigger.
-//! 5. FEE DRAG: the round-trip taker cost in R is subtracted from every
-//!    closed trade's `net_r`.
+//! 1. Bar `i` sees only the bars up to `i`.
+//! 2. A trigger on bar `i` enters at the open of bar `i+1`.
+//! 3. When a bar touches both stop and target, it is a loss.
+//! 4. One trade at a time. The search goes on after the exit bar.
+//! 5. Every trade pays the taker fees of both sides.
 //!
-//! The detector chain the TS module composes lives here as private helpers
-//! (`playbooksCore`, `regimeCore`, `swingStructureCore`, `wyckoffCore`,
-//! `orderFlowCore`, `vwapCore`, `zonesCore`, `smcStructure`, `netRiskReward`,
-//! `signalAccuracy`, `sessionConvention`). They keep the DECISION logic the
-//! replay reads; presentation-only fields (evidence strings, bands, zone
-//! labels, the value-area rotation / failed-extension contexts the replay
-//! never supplies) are not carried, so nothing here can drift the replay
-//! result.
+//! The detectors below are the parts of `playbooksCore`, `regimeCore`, `swingStructureCore`,
+//! `wyckoffCore`, `orderFlowCore`, `vwapCore`, `zonesCore` and `smcStructure` that decide a
+//! trigger. Texts and zones for the screen are left out.
 
 use crate::market::{current_atr, round_trip_cost_r, to_precision, Kline};
 use crate::math::{js_round, FEE_TAKER_BPS};
@@ -611,8 +601,7 @@ impl<'a> PlaybookContext<'a> {
     }
 }
 
-/// Evaluate ONLY the requested detector strictly on `prefix`
-/// (`evaluateSetupAtPrefix`). Never reads a candle after the last of `prefix`.
+/// Run only the requested detector on the bars of `prefix`.
 fn evaluate_setup_at_prefix(setup: ReplaySetupName, prefix: &[Kline], atr: f64) -> Option<PlaybookMatch> {
     // NaN-aware guard: NaN must fail the positivity check (TS parity).
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
@@ -642,8 +631,7 @@ fn evaluate_setup_at_prefix(setup: ReplaySetupName, prefix: &[Kline], atr: f64) 
                 return None;
             }
             let slice = if prefix.len() > 50 { &prefix[prefix.len() - 50..] } else { prefix };
-            // `read_wyckoff` drops its trailing candle, so appending a copy of
-            // `last_bar` evaluates bar `i` itself without touching `i + 1`.
+            // `read_wyckoff` drops its last candle, so add a copy of the last bar.
             let mut padded: Vec<Kline> = slice.to_vec();
             padded.push(last_bar);
             let wy = read_wyckoff(&padded, atr)?;
@@ -683,8 +671,8 @@ fn evaluate_setup_at_prefix(setup: ReplaySetupName, prefix: &[Kline], atr: f64) 
             if pool_levels.is_empty() || ctx.structure.is_none() {
                 return None;
             }
-            // `detect_sweep_reversals` drops its trailing candle, so pad one extra
-            // element and require confirmation strictly on `last_bar`.
+            // `detect_sweep_reversals` drops its last candle too. The confirmation must be on
+            // `last_bar` itself.
             let mut padded: Vec<Kline> = slice.to_vec();
             padded.push(last_bar);
             let sweeps: Vec<SweepReversal> = detect_sweep_reversals(&padded, &pool_levels, Some(atr))
@@ -745,9 +733,8 @@ fn evaluate_setup_at_prefix(setup: ReplaySetupName, prefix: &[Kline], atr: f64) 
 
 // ─── playbooksCore (the branches the replay supplies context for) ──────────
 
-/// `scan_playbooks`: the wyckoff, sweep, absorption, trend-pullback, turtle
-/// soup and VWAP-reclaim branches. The value-area rotation and failed-IB
-/// branches are absent because the replay never supplies their context.
+/// The setups a replay can test. Value-area rotation and failed initial balance need data that a
+/// replay does not have.
 fn scan_playbooks(ctx: &PlaybookContext) -> Vec<PlaybookMatch> {
     let mut matches = Vec::new();
     let candles = ctx.candles;
@@ -926,10 +913,8 @@ fn regime_read(candles: &[Kline]) -> Option<RegimeRead> {
     Some(RegimeRead { direction, direction_strength: r4(last_adx) })
 }
 
-/// The last Wilder ADX value (`regimeCore.adxSeries` tail), computed in one
-/// streaming pass with no allocations. The arithmetic and its order are the
-/// series version's: smooth the raw +DM/−DM/TR with Wilder's accumulator, form
-/// DX, then Wilder-smooth DX into ADX.
+/// The last Wilder ADX value in one pass, without building the series. Same operations in the same
+/// order as `regimeCore.adxSeries`.
 fn adx_last(candles: &[Kline], period: usize) -> Option<f64> {
     // `adxSeries` refuses a window shorter than 2·period + 1.
     if candles.len() < period * 2 + 1 {
@@ -1542,9 +1527,7 @@ mod tests {
         }
     }
 
-    /// The seeded 500-bar tape: both setups find REAL samples (wins AND
-    /// losses), the Rust read matches TypeScript to the digit, and a 500-bar
-    /// replay stays well inside the desk's 250 ms budget.
+    /// On a fixed 500-bar tape with wins and losses, the result equals the TypeScript's.
     #[test]
     fn replay_sample_cases_have_real_wins_and_losses() {
         let root = fixture();
@@ -1608,8 +1591,7 @@ mod tests {
         }
     }
 
-    /// A tape whose only turtle-soup trigger is a short at bar 25, followed by
-    /// an entry bar that spans BOTH the stop and the target.
+    /// A tape with one short trigger at bar 25, where the entry bar touches both stop and target.
     fn stop_first_tape() -> Vec<Kline> {
         (0..40)
             .map(|i| {
@@ -1717,12 +1699,8 @@ mod tests {
         assert_eq!(first.recent_occurrences[0], second.recent_occurrences[0]);
     }
 
-    /// Budget: 500 bars in under 5 ms on a release build. The replay does
-    /// bounded work per bar (a ≤130-bar causal prefix, a ≤48-bar exit scan, and
-    /// an O(n) regime read over ≤120 bars), so 5 ms is generous headroom on a
-    /// modern machine; it only catches an accidental O(n²) or a lookahead that
-    /// rescans the whole tape. A debug build is unoptimised by orders of
-    /// magnitude, so it gets a sanity ceiling instead of the release budget.
+    /// 500 bars must take under 5 ms in a release build. This catches a replay that rereads all
+    /// bars for every bar. A debug build is far slower and gets a wider limit.
     #[test]
     fn benchmark_500_bars() {
         let candles = wavy(500);

@@ -1,5 +1,5 @@
-//! `august-cli` end to end: offline quant commands, the store guard, and the
-//! closed-desk path — all with the desktop app absent.
+//! `august-cli` end to end while the app is closed: quant commands, the store guard and the "desk
+//! is closed" answer.
 
 mod common;
 

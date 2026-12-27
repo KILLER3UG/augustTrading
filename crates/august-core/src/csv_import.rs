@@ -1,14 +1,9 @@
-//! Port of `src/services/tracking/csvFillImportCore.ts` — parse public
-//! exchange fill exports into journal rows, offline and deterministically.
+//! Turns an exchange's fills export into journal rows, offline. Twin of
+//! `src/services/tracking/csvFillImportCore.ts`: change both.
 //!
-//! No exchange keys, no network, no DOM/storage: the trader exports a CSV from
-//! the venue and this module turns closed fills into `LoggedTrade` rows.
-//! Opening fills with zero realized PnL are counted, not stored as fake
-//! breakevens. A deterministic FNV-1a fingerprint makes re-importing an
-//! overlapping export idempotent.
-//!
-//! Timestamps are ISO-8601 UTC strings, produced by a small civil-date
-//! converter because the crate carries no date library.
+//! Opening fills have no realized profit. They are counted, not saved as break-even trades. A
+//! fingerprint of each row (FNV-1a) lets an overlapping export be imported twice without
+//! duplicates.
 
 use std::collections::HashSet;
 
@@ -372,9 +367,8 @@ fn parse_iso_ms(input: &str) -> Option<i64> {
     )
 }
 
-/// JS `Date.parse` for the ISO-like shapes an exchange export carries. The
-/// original also accepts locale formats (`11/03/2026`); those fall to the
-/// second `Date.parse(text)` attempt in the TS code and are not ported.
+/// `Date.parse` for ISO-like dates. Local formats such as `11/03/2026` are not supported here,
+/// unlike in the TypeScript.
 fn parse_timestamp(raw: &str) -> Option<String> {
     let text = raw.trim();
     if text.is_empty() {

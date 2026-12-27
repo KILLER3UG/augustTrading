@@ -1,26 +1,17 @@
-//! Port of the pure files in `src/services/paper/` (`paperCore`, `paperSizing`, `paperFundingCharge`,
-//! `paperTick`): the deterministic core of the local Paper Trading Broker.
+//! Paper trading: sizing, fills, funding and one price tick. Twin of `paperCore`, `paperSizing`,
+//! `paperFundingCharge` and `paperTick` in `src/services/paper/`: change both. Placing an order and
+//! the account view exist only in the TypeScript.
 //!
-//! August places no real orders and holds no exchange keys. Every number here
-//! is a SIMULATION of an execution, computed locally from public market data.
-//! The core is pure: no network, no clock read, no persistence.
+//! Everything here is simulated from public prices. No network, no clock and no saving.
 //!
-//! Ported surface: config normalisation, funding slots, isolated liquidation,
-//! sizing, quote → fill resolution, funding accrual and one-tick evaluation
-//! (limit fills, exits, partial take-profits, kill-switch). `placePaperOrder`
-//! and `paperAccountView` are not ported here.
+//! The rules:
 //!
-//! Invariants (never delegated to a model):
-//!  - market fills cross the L2 ladder (or a FLAGGED conservative fallback);
-//!  - resting limits fill on a STRICT cross — a touch is not a fill;
-//!  - stop exits take taker fee + adverse slippage, resting TP takes maker;
-//!  - liquidation is a MARK-price breach, never a wick of the last price;
-//!  - funding accrues only at 00:00 / 08:00 / 16:00 UTC on full notional;
-//!  - every refusal is a structured receipt with ZERO state mutation.
-//!
-//! Numbers are `f64` throughout, mirroring JavaScript's single number type;
-//! `js_round` reproduces `Math.round` (half toward +∞) where Rust's
-//! `f64::round` (half away from zero) would differ on negative halves.
+//! - A market fill walks the order book, or uses a careful estimate that is marked as such.
+//! - A limit order fills only when the price goes through it. A touch is not enough.
+//! - A stop pays the taker fee and slippage. A target pays the maker fee.
+//! - Liquidation uses the mark price, never a wick of the last price.
+//! - Funding is charged at 00:00, 08:00 and 16:00 UTC on the full position.
+//! - A refusal changes nothing.
 
 use std::collections::HashMap;
 
@@ -39,16 +30,15 @@ pub use crate::math::FEE_TAKER_BPS as PAPER_TAKER_FEE_BPS; // 0.05 %
 pub const PAPER_MAINTENANCE_MARGIN_RATE: f64 = 0.005;
 /// Adverse price slippage applied to a stop-market fill, in bps.
 pub const PAPER_STOP_SLIPPAGE_BPS: f64 = 5.0;
-/// Declared, capped liquidation slippage (10 bps): a liquidation exits at the
-/// position's OWN isolated liquidation price, never at the gapped mark print.
+/// Slippage of a liquidation (10 bps). It exits at the position's own liquidation price, not at the
+/// mark price after a gap.
 pub const PAPER_LIQUIDATION_SLIPPAGE_BPS: f64 = 10.0;
 /// Conservative spread+impact fallback when depth is unavailable.
 pub const PAPER_FALLBACK_SPREAD_BPS: f64 = 4.0;
 pub const PAPER_FALLBACK_IMPACT_BPS: f64 = 3.0;
 /// 8-hour Binance funding cadence.
 pub const FUNDING_INTERVAL_MS: f64 = 8.0 * 60.0 * 60.0 * 1000.0;
-/// Legacy cap retained only as a documented constant. The authoritative closed
-/// ledger is NEVER capped; a capped view belongs to the UI.
+/// For lists on screen only. The saved list of closed trades is never cut.
 pub const PAPER_CLOSED_TRADE_CAP: usize = 250;
 
 // ── numeric helpers that follow JavaScript semantics ───────────────────────
@@ -87,8 +77,7 @@ fn finite_positive_opt(n: Option<f64>) -> Option<f64> {
     n.filter(|v| finite_positive(*v))
 }
 
-/// `String(n)` for the values that reach an audited line: shortest round-trip
-/// digits, with JavaScript's exponent switch at 1e21 / 1e-6.
+/// `String(n)`: JavaScript's shortest digits, with its exponent form from 1e21 and below 1e-6.
 fn js_number_string(n: f64) -> String {
     if n.is_nan() {
         return "NaN".to_string();
@@ -306,8 +295,7 @@ pub struct PaperPosition {
     pub risk_usd: f64,
     pub entry_fee_usd: f64,
     pub opened_at: f64,
-    /// Cumulative 8h funding PAID, SIGNED: positive = paid by the position,
-    /// negative = received by a short. Missing means 0 in stored data.
+    /// Funding so far: positive is paid, negative is received. Missing means 0.
     pub funding_paid_usd: f64,
     /// Last UTC funding slot already settled (exclusive boundary).
     pub last_funding_slot_ms: f64,
@@ -415,8 +403,7 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// `new Date(nowMs).toISOString().slice(0, 10)`. A non-finite timestamp yields
-/// an empty key (the JS original throws a RangeError instead).
+/// The UTC day, `YYYY-MM-DD`. Empty for a time that is not a finite number.
 pub fn utc_day_key(now_ms: f64) -> String {
     if !now_ms.is_finite() {
         return String::new();
@@ -530,10 +517,8 @@ pub struct PaperFillQuote {
     pub note: Option<String>,
 }
 
-/// Walk the L2 ladder best-first and return the VWAP fill for an exact
-/// notional, or `None` when the visible depth cannot carry it. Mirrors
-/// `estimateBookSlippage` in `MarketDataService`: the VWAP is rounded to eight
-/// decimals and `available` means the notional was fully consumed.
+/// The average price of filling this amount from the order book, or `None` when the visible book is
+/// too thin. Same as `estimateBookSlippage` in the TypeScript, with eight decimals.
 fn l2_vwap(
     bids: &[BookLevel],
     asks: &[BookLevel],
@@ -574,9 +559,8 @@ fn l2_vwap(
     Some(js_round(vwap * 1e8) / 1e8)
 }
 
-/// Resolve a market fill from a quote. L2 is authoritative when it can carry
-/// the notional; a thin/absent book falls back to spread+impact with an
-/// explicit flag — never an unflagged "live" price.
+/// The fill of a market order. Uses the order book when it is deep enough, else spread and impact,
+/// marked as an estimate.
 pub fn resolve_market_fill(
     side: PaperSide,
     notional_usd: f64,
@@ -853,8 +837,8 @@ pub struct PaperFundingFrame {
     pub mark_price: Option<f64>,
 }
 
-/// Settle every crossed 8h funding slot for EVERY open position, in place.
-/// Shared by the tick sweep AND the manual-close path.
+/// Charge every open position for the funding times it has passed. The tick and a manual close both
+/// use this.
 pub fn accrue_paper_funding(
     account: &mut PaperAccount,
     now_ms: f64,
@@ -886,8 +870,8 @@ pub fn accrue_paper_funding(
         return;
     }
     let reference_mark = finite_positive_opt(reference_mark);
-    // Wallet debits are replayed in position order after the loop so the
-    // floating-point sequence matches the JS `cash -= payment` per position.
+    // Take the payments out in the order of the positions, as the TypeScript does, so that rounding
+    // matches.
     let mut payments: Vec<f64> = Vec::new();
     for position in account.positions.iter_mut() {
         if let Some(target) = &target_symbol {
@@ -1004,8 +988,8 @@ fn apply_exit(
     let exit_notional = exit_price * position.qty;
     let exit_fee_usd = exit_notional * (fee_bps / 10_000.0);
     let settled = settle_position(position, exit_price, exit_fee_usd, reason, now_ms);
-    // The wallet is debited ONCE per cost: entry fee at entry, funding at each
-    // accrual boundary. The close adds only the price move minus EXIT fee.
+    // Each cost is taken once: the entry fee at entry, funding when it is due. So the close adds
+    // only the price move minus the exit fee.
     account.cash_balance_usd += settled.gross_pnl_usd - exit_fee_usd;
     account.positions.retain(|p| p.id != position.id);
     // Authoritative ledger: NEVER cap.
@@ -1030,8 +1014,8 @@ fn apply_exit(
     });
 }
 
-/// Scale out at ONE resting target. The nearest crossed target is filled
-/// first; when targets remain the position stays open with reduced qty.
+/// Close a part at one target, the nearest one that was reached. The position stays open while
+/// targets remain.
 fn apply_partial_tp(
     account: &mut PaperAccount,
     position: &PaperPosition,
@@ -1161,8 +1145,8 @@ pub fn evaluate_paper_tick(account: &PaperAccount, tick: &PaperTick) -> PaperTic
     }
     day_rollover(&mut next, now_ms, &tick_marks);
 
-    // 1. Resting entry limits — strict cross, maker fee. The kill-switch halts
-    //    ENTRIES: a resting limit is left resting, never canceled.
+    // 1. Limit entries: the price must go through, maker fee. The kill switch stops new entries,
+    //    and leaves the order in place.
     if !next.kill_switch_active {
         for order in next.pending_orders.clone() {
             if order.symbol != tick.symbol {
@@ -1242,8 +1226,7 @@ pub fn evaluate_paper_tick(account: &PaperAccount, tick: &PaperTick) -> PaperTic
         }
     }
 
-    // 2. Funding accrual — every crossed slot, before exits so a settled
-    //    receipt includes every payment owed up to the close.
+    // 2. Funding, before the exits, so that a closed trade includes all it owed.
     accrue_paper_funding(
         &mut next,
         now_ms,
@@ -1358,9 +1341,8 @@ pub fn evaluate_paper_tick(account: &PaperAccount, tick: &PaperTick) -> PaperTic
     }
 }
 
-/// The part of `paperExecution.computePaperExitFill` a stop exit uses:
-/// `exitKind: 'sl'` with `spreadBps: 0`, so the friction is slippage alone,
-/// applied exactly once against the adverse reference (gap-open aware).
+/// The price of a stop exit: slippage once, and no spread, from the worse of the stop and the bar's
+/// open. Same as `paperExecution.computePaperExitFill`.
 fn paper_stop_fill_price(
     is_long: bool,
     reference_price: f64,
@@ -1432,9 +1414,7 @@ mod tests {
     fn normalize_config_clamps() {
         let fx = fixture();
         let c = case(&fx, "normalize-config-clamps");
-        // The generator's input (scripts/export-rust-parity-fixtures.ts):
-        // { startingBalanceUsd: 50, maxLeverage: 12.9,
-        //   maxConcurrentPositions: NaN, makerFeeBps: 999, enabled: false }
+        // The input that scripts/export-rust-parity-fixtures.ts uses.
         let input = PaperConfigInput {
             enabled: Some(false),
             starting_balance_usd: Some(50.0),

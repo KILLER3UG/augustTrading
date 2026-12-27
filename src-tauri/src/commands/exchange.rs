@@ -1,10 +1,10 @@
-//! `exchange:*` → `exchange_*` Tauri IPC handlers.
+//! Commands for the exchange connections. A real order takes two steps:
 //!
-//! Every real-order execution passes through a two-phase approval flow:
-//! 1. `exchange_preview_order` checks risk caps and mints a single-use 60s token.
-//! 2. `exchange_execute_order` consumes that token after the trader's explicit
-//!    in-app click and signs/sends the HTTPS request inside Rust.
-//! No AI desk tool or MCP client has access to these commands.
+//! 1. `exchange_preview_order` checks the risk limits and gives out a token that works once, for 60
+//!    seconds.
+//! 2. `exchange_execute_order` uses that token after the trader's click, and sends the order.
+//!
+//! No agent tool and no MCP client can call these.
 
 use august_runtime::exchange::{
     clients, now_ms, ExchangeAccountSnapshot, ExchangeConnectionMeta, RealOrderDraft,

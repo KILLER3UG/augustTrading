@@ -1,17 +1,11 @@
-//! Port of `electron/mcpHost.cjs`: the MCP JSON-RPC 2.0 client.
+//! The MCP client (JSON-RPC 2.0), over two transports:
 //!
-//! Two transports:
-//!  - **stdio**: spawn the configured command with no shell, a strict base
-//!    environment plus the configured pairs, and newline-delimited JSON-RPC
-//!    over stdout. On Windows the child is created with `CREATE_NO_WINDOW`.
-//!  - **http**: POST Streamable HTTP through [`GuardedClient`], carrying
-//!    `Mcp-Session-Id`, with an incremental byte cap and the same
-//!    provider-URL policy as the rest of the wire layer.
+//! - stdio: starts the configured program without a shell, with a small environment plus the
+//!   configured values. One JSON message per line. No console window on Windows.
+//! - http: Streamable HTTP through [`GuardedClient`], with `Mcp-Session-Id`, a size limit and the
+//!   same address rules as AI providers.
 //!
-//! The surface is [`McpHost::connect_server`], [`McpHost::disconnect_server`],
-//! [`McpHost::disconnect_all`], [`McpHost::list_tools`],
-//! [`McpHost::call_tool`] and [`McpHost::status`]. Status rows carry no headers
-//! or environment values.
+//! Status rows never include headers or environment values.
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -68,8 +62,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const STDERR_KEEP: usize = 4_000;
 
-/// Which transport an MCP server uses. Anything that is not `http` is stdio,
-/// matching the JS `config.transport === 'http' ? 'http' : 'stdio'`.
+/// How to reach a server. Anything but `http` is stdio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum McpTransport {
@@ -81,7 +74,7 @@ pub enum McpTransport {
 }
 
 impl McpTransport {
-    /// Normalise a wire value the way the JS host does.
+    /// Read the value of the config.
     pub fn from_wire(value: &str) -> Self {
         if value == "http" {
             Self::Http
@@ -166,8 +159,8 @@ fn is_env_key(key: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Build the child environment: the base keys the host process has, then the
-/// configured pairs whose names are valid shell identifiers.
+/// The program's environment: the basic keys of this process, then the configured pairs with a
+/// valid name.
 pub fn make_env(configured: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for key in BASE_ENV_KEYS {
@@ -185,9 +178,8 @@ pub fn make_env(configured: &BTreeMap<String, String>) -> BTreeMap<String, Strin
 
 // ─── Framing and reply parsing ───────────────────────────────────────────────
 
-/// Newline framing with the JS host's incremental byte ceiling. The ceiling is
-/// checked on the accumulated buffer right after a chunk is appended, exactly
-/// like `state.stdout.length > MAX_RESPONSE_BYTES`, before lines are drained.
+/// Splits a stream into lines. The size limit is checked on every chunk, before the lines are taken
+/// out.
 struct LineFramer {
     buffer: Vec<u8>,
     cap: usize,
@@ -201,8 +193,8 @@ impl LineFramer {
         }
     }
 
-    /// Append a chunk and return the complete lines it finished. `Err` means
-    /// the buffer crossed the cap and the stream must be abandoned.
+    /// Add a chunk and return the lines it completed. `Err` means too much data, and the stream
+    /// must be dropped.
     fn push(&mut self, chunk: &[u8]) -> Result<Vec<Vec<u8>>, ()> {
         self.buffer.extend_from_slice(chunk);
         if self.buffer.len() > self.cap {
@@ -243,8 +235,8 @@ fn id_as_u64(value: &Value) -> Option<u64> {
     }
 }
 
-/// Port of `parseRpcBody`: a plain JSON body as-is, or the first SSE `data:`
-/// event whose JSON-RPC id matches. Empty and `[DONE]` events are skipped.
+/// A reply body: plain JSON, or the first SSE `data:` event with this id. Empty and `[DONE]` events
+/// are skipped.
 fn parse_rpc_body(text: &str, content_type: &str, id: u64) -> Option<Value> {
     if text.trim().is_empty() {
         return None;
@@ -280,7 +272,7 @@ fn parse_rpc_body(text: &str, content_type: &str, id: u64) -> Option<Value> {
     }
 }
 
-/// Port of `handleMessage`'s error text.
+/// The text of a server's error.
 fn rpc_error_text(error: &Value) -> String {
     if let Some(message) = error.get("message").and_then(Value::as_str) {
         if !message.is_empty() {
@@ -335,8 +327,7 @@ where
     Ok(tools)
 }
 
-/// Await one pending reply, honouring the JS timeout semantics: the wait is at
-/// least one second, and a timeout removes the pending entry.
+/// Wait for one reply, for at least a second. A timeout forgets the request.
 async fn await_reply(
     pending: &Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>,
     id: u64,
@@ -818,8 +809,8 @@ impl McpHost {
             .map(|(_, server)| Arc::clone(server))
     }
 
-    /// Connect (or reconnect) one server and discover its tools. `Err` carries
-    /// the JS host's `error` string; the failed row stays in [`Self::status`].
+    /// Connect to a server and list its tools. After an `Err` the failed row stays in
+    /// [`Self::status`].
     pub async fn connect_server(&self, config: McpServerConfig) -> Result<McpStatus, String> {
         let id = config.id.trim().to_owned();
         let name = config.name.trim().to_owned();
@@ -877,8 +868,7 @@ impl McpHost {
         Ok(server.public_status().await)
     }
 
-    /// Disconnect one server if it exists. Always succeeds, like the JS
-    /// `{ ok: true }`.
+    /// Disconnect a server, if there is one. Always succeeds.
     pub async fn disconnect_server(&self, id: &str) {
         let removed = {
             let mut servers = self.servers.lock().await;

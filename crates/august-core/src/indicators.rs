@@ -1,16 +1,10 @@
-//! Port of `src/services/trade/chartIndicators.ts` — the one indicator module
-//! the chart renders from.
+//! The chart's indicators. Twin of `src/services/trade/chartIndicators.ts`: change both.
 //!
-//! Conventions, all pinned by the TS module:
-//!
-//!  - **Bar-aligned.** Every series has one entry per input bar, `None` before
-//!    warm-up completes. No offset arrays.
-//!  - **EMA seeds with the SMA of the first `period` values**, `k = 2/(period+1)`.
-//!  - **RSI and ATR use Wilder smoothing**, seeded with the SMA of the first
-//!    `period` changes / true ranges.
-//!  - **Bollinger is SMA + population standard deviation.**
-//!  - **Every value at bar i reads only bars <= i**; no lookahead.
-//!  - **No NaN from degenerate lengths** — warm-up is `None`, never NaN.
+//! - Every series has one entry per bar, `None` until it has enough bars. Never NaN.
+//! - A value reads only its own bar and earlier ones.
+//! - An EMA starts from the simple mean of its first `period` values, with `k = 2/(period+1)`.
+//! - RSI and ATR use Wilder smoothing, started the same way.
+//! - Bollinger uses the population standard deviation.
 
 /// One bar-aligned indicator line: `None` until warm-up completes.
 pub type Series = Vec<Option<f64>>;
@@ -45,8 +39,7 @@ pub struct VwapCandle {
     pub high: f64,
     pub low: f64,
     pub close: f64,
-    /// A bar with no volume (or zero) cannot move a volume-weighted average:
-    /// its own entry stays `None` and the cumulative carries through.
+    /// A bar without volume has no value of its own, and the running total carries on past it.
     pub volume: Option<f64>,
 }
 
@@ -209,8 +202,8 @@ pub fn macd_series(closes: &[f64], fast: usize, slow: usize, signal: usize) -> M
             _ => None,
         })
         .collect();
-    // The signal is an EMA of the MACD line, seeded with the SMA of its first
-    // `signal` values, so its first value lands at bar `slow - 1 + signal - 1`.
+    // The signal line is an EMA of the MACD line, so its first value is at bar `slow - 1 + signal -
+    // 1`.
     let mut sig = empty_series(closes.len());
     if slow > 0 && signal > 0 {
         let first = slow - 1;
@@ -243,10 +236,8 @@ pub fn macd_series(closes: &[f64], fast: usize, slow: usize, signal: usize) -> M
     }
 }
 
-/// EMA over a series that may start with `None`s: the seed is the SMA of the
-/// first `period` NON-NULL values, so a composed study warms up after the
-/// inner study, not from bar 0. An interior `None` reads as `0` in the
-/// arithmetic, exactly as `series[i] as number` does in JS.
+/// EMA of a series that may start with `None`s: it starts from the first `period` real values. A
+/// `None` in the middle counts as `0`, as in the TypeScript.
 pub fn ema_from_series(series: &[Option<f64>], period: usize) -> Series {
     let mut out = empty_series(series.len());
     if period == 0 {
@@ -276,8 +267,7 @@ fn values_to_series(values: &[f64]) -> Series {
     values.iter().map(|v| Some(*v)).collect()
 }
 
-/// True Strength Index (OKX 25, 13, 13): double-smoothed momentum over
-/// double-smoothed absolute momentum, plus its EMA signal.
+/// True Strength Index (OKX uses 25, 13, 13) and its EMA signal.
 pub fn tsi_series(closes: &[f64], long: usize, short: usize, signal: usize) -> TsiSeries {
     let momentum: Vec<f64> = closes
         .iter()
@@ -325,15 +315,8 @@ pub fn last_of(series: &[Option<f64>]) -> Option<f64> {
     series.iter().rev().find_map(|v| *v)
 }
 
-/// Per-bar VWAP, bar-aligned, in TWO anchor modes:
-///
-///  - `anchor_time` `None` — SESSION VWAP: the accumulation resets at every
-///    UTC day boundary;
-///  - `anchor_time` set — ANCHORED VWAP: every bar before the anchor is
-///    `None`, and the accumulation starts at the anchor bar.
-///
-/// The cumulative is exact recursion: each bar's value is `cumPV / cumV`, so a
-/// forming bar changes only its own entry.
+/// VWAP per bar. With `anchor_time` it starts at the anchor, and earlier bars are `None`. Without
+/// it, it starts again at every UTC day.
 pub fn vwap_series(candles: &[VwapCandle], anchor_time: Option<f64>) -> Series {
     const UTC_DAY_MS: f64 = 86_400_000.0;
     let mut out = empty_series(candles.len());

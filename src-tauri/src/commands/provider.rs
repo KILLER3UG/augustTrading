@@ -1,7 +1,5 @@
-//! `provider:*` → `provider_*`. The wire semantics live in
-//! `august_runtime::provider`; this module parses the bridge payload, forwards
-//! streaming deltas as `provider:chunk` events and maps errors back to the
-//! `{ok,status?,code?,message}` shape `electron/main.cjs` returned.
+//! Commands for the AI providers of `august_runtime::provider`. Parts of an answer go out as
+//! `provider:chunk` events. An error comes back as `{ok,status?,code?,message}`.
 
 use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Emitter, State};
@@ -29,7 +27,7 @@ fn provider_config(value: &Value) -> ProviderConfig {
     }
 }
 
-/// The renderer's bridge object, as `providerTransport.cjs` read it.
+/// The request as the app sends it.
 fn provider_request(value: &Value) -> ProviderRequest {
     let config = value.get("config").unwrap_or(&Value::Null);
     ProviderRequest {
@@ -49,8 +47,7 @@ fn provider_request(value: &Value) -> ProviderRequest {
             .get("jsonMode")
             .and_then(Value::as_bool)
             .unwrap_or(false),
-        // Only a schema that is actually present counts: the JS checks
-        // `request.jsonSchema && request.jsonSchema.schema`.
+        // Only a schema that is really there counts.
         json_schema: value.get("jsonSchema").and_then(|schema| {
             let body = schema.get("schema").filter(|body| !body.is_null())?;
             Some(JsonSchema {
@@ -62,8 +59,8 @@ fn provider_request(value: &Value) -> ProviderRequest {
             })
         }),
         tools: value.get("tools").and_then(Value::as_array).cloned(),
-        // A string ("auto", "none", a named tool) or the object form
-        // ({ type: "function", function: { name } }) is forwarded verbatim.
+        // Sent as it is: a text ("auto", "none", a tool's name) or `{ type: "function", function: {
+        // name } }`.
         tool_choice: value.get("toolChoice").filter(|choice| !choice.is_null()).cloned(),
         reasoning_effort: value
             .get("reasoningEffort")
@@ -101,8 +98,7 @@ fn provider_failure(error: ProviderError) -> Value {
     }
 }
 
-/// Send one provider chat; deltas stream to the renderer over `provider:chunk`
-/// while the call runs, and the final answer resolves the promise.
+/// Send one chat. Parts arrive as `provider:chunk` events, and the call returns the whole answer.
 #[tauri::command]
 pub async fn provider_chat(
     app: AppHandle,
@@ -153,8 +149,8 @@ pub fn provider_cancel(state: State<'_, AppState>, request_id: String) -> bool {
     cancel_provider_chat(&state.cancellations, &request_id)
 }
 
-/// `{ok, status, body}` on a completed discovery chain, or `{ok:false, message}`
-/// when the configuration/URL is refused or the chain timed out.
+/// The model list: `{ok, status, body}`, or `{ok:false, message}` when the URL is refused or the
+/// time ran out.
 #[tauri::command]
 pub async fn provider_discover(config: Value) -> Value {
     let config = ProviderConfig {

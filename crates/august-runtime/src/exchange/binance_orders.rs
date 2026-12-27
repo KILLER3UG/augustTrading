@@ -1,10 +1,11 @@
-//! Binance USDT-M order placement: the stop-loss goes FIRST.
+//! Places orders on Binance USDT-M, stop-loss first.
 //!
-//! Binance takes the entry and its stop as separate requests, so one can land
-//! without the other. Every opening order here arms the stop, then sends the
-//! entry, then reads the stop back. A refused stop means no entry; an entry
-//! whose fate is unknown keeps its stop. The exits close the whole position, so
-//! an entry is refused while a position or another entry is open on the symbol.
+//! Binance takes the entry and the stop as separate requests, so one can fail alone. Every order
+//! here sets the stop, sends the entry, then reads the stop back. A refused stop means no entry.
+//! When the fate of an entry is unknown, its stop stays.
+//!
+//! The exits close the whole position, so an entry is refused while the symbol has a position or
+//! another open entry.
 
 use std::fmt;
 use std::future::Future;
@@ -128,8 +129,8 @@ pub(super) fn exit_of(client_id: &str) -> Option<(&str, Exit)> {
     (!body.is_empty()).then_some((tag, exit))
 }
 
-/// `closePosition` sizes the exit to whatever is open when it fires, so a partly
-/// filled limit order is covered and an unfilled one has nothing to close.
+/// Set an exit with `closePosition`, which closes whatever is open when it fires. So a partly
+/// filled order is covered, and an unfilled one has nothing to close.
 async fn arm_exit<A: BinanceApi>(
     api: &A,
     exit: Exit,
@@ -182,8 +183,8 @@ enum StopState {
     Unreadable(String),
 }
 
-/// "Not found" right after placing can be a lagging read, so it is retried and
-/// never taken as proof that the stop is gone. A stop still executing is waited for.
+/// Read a stop back. "Not found" right after placing can be a late read, so it is retried and never
+/// means that the stop is gone. A stop that is executing is waited for.
 async fn read_stop<A: BinanceApi>(api: &A, tag: &str) -> StopState {
     let mut last = StopState::Unreadable(String::new());
     for attempt in 0..3 {
@@ -261,8 +262,8 @@ async fn refuse_if_busy<A: BinanceApi>(api: &A, symbol: &str) -> Result<(), Stri
     }
 }
 
-/// True only when the entry is over, something filled, and the position reads flat
-/// twice. Anything less may just be a fill that does not show yet.
+/// Whether the stop closed the position: the entry is over, something filled, and the position
+/// reads flat twice. Anything less can be a fill that does not show yet.
 async fn stop_closed_it<A: BinanceApi>(api: &A, symbol: &str, tag: &str) -> bool {
     let Ok(order) = find_entry(api, symbol, tag).await else {
         return false;
@@ -417,8 +418,8 @@ pub(super) async fn place_order<A: BinanceApi>(
     let stop_status =
         confirm_stop(api, &symbol, draft, stop, tag, &mut reply, &mut warnings).await?;
 
-    // 4. The target. It closes the whole position too, so on a resting limit order it
-    // could fire before the fill; there the trader adds it. Losing it only warns.
+    // 4. The target. It also closes the whole position, so on a waiting limit order it could fire
+    //    before the fill. There the trader adds it later. Without a target, only a warning.
     if let Some(tp) = draft.take_profit {
         if matches!(draft.order_type, RealOrderType::Limit) {
             warnings.push(format!(
@@ -434,9 +435,8 @@ pub(super) async fn place_order<A: BinanceApi>(
     Ok(receipt(creds, draft, &reply, warnings, stop_status))
 }
 
-/// Read the stop back after the entry is in. If it is no longer live, a limit order
-/// that has not filled is cancelled (`Err`) and anything filled gets the stop again.
-/// `None` means the stop already closed the position.
+/// Read the stop back after the entry. If it is gone, an unfilled limit order is cancelled (`Err`),
+/// and a filled part gets the stop again. `None` means that the stop already closed the position.
 async fn confirm_stop<A: BinanceApi>(
     api: &A,
     symbol: &str,
@@ -576,8 +576,8 @@ fn receipt(
     }
 }
 
-/// Cancel an open order. If August placed it and none of it filled, its stop and
-/// target go too; a partly filled order keeps them, because a position is open.
+/// Cancel an open order. When August placed it and nothing filled, its stop and target go too. A
+/// partly filled order keeps them.
 pub(super) async fn cancel_order<A: BinanceApi>(
     api: &A,
     symbol: &str,

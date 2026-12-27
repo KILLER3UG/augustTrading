@@ -1,6 +1,5 @@
-//! The in-process Rust backend: the desktop shell's responsibilities as
-//! ordinary library modules, so the Tauri app can embed them and tests can
-//! drive them without a window.
+//! The app's backend as plain modules: the Tauri app embeds them, and tests run them without a
+//! window.
 
 pub mod agent_bridge;
 pub mod cli_provider;

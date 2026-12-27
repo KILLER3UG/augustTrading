@@ -1,17 +1,9 @@
-//! Port of `src/services/analysis/taLibrary.ts` — the indicator studies the
-//! chart-indicator module does not own.
+//! Indicators that the chart does not draw. Twin of `src/services/analysis/taLibrary.ts`: change
+//! both.
 //!
-//! Design rules carried over from the TS module:
-//!
-//!  - **Pure.** Every study is `compute(bars, inputs)` over an OHLCV slice
-//!    with no chart, no UI and no I/O.
-//!  - **Last value, not a series.** A study answers "what is Aroon on this
-//!    tape", never a thousand values a reader will not use.
-//!  - **Never throw, never NaN out.** Degenerate input (too few bars, a flat
-//!    window) returns a zeroed/flagged result.
-//!
-//! Optional TS arguments (periods, multipliers, sources) are explicit Rust
-//! parameters; the defaults are named in each doc comment.
+//! Each one returns its latest value, not a series. With too few bars or a flat price it returns a
+//! zero or a marked result, never NaN and never an error. The usual settings are named at each
+//! function.
 
 use crate::indicators::{atr_series, ema_from_series, macd_series, nan_series, sma_series};
 use crate::math::js_round;
@@ -72,10 +64,7 @@ pub fn last<T: Copy>(arr: &[T], fallback: T) -> T {
     arr.last().copied().unwrap_or(fallback)
 }
 
-// ── primitives ────────────────────────────────────────────────────────────
-// The series arithmetic is the chart module's (`indicators`, O-164): the
-// studies keep the NaN-padded, bar-aligned shape they index, and get it by
-// wrapping the chart's series, never by re-deriving it.
+// Helpers. They wrap the chart's series from `indicators`, with NaN instead of `None`.
 
 /// SMA, NaN until the window fills: `indicators` › [`sma_series`] (period 0
 /// reads all-NaN, as the TS wrapper does).
@@ -83,10 +72,8 @@ pub fn sma_of(values: &[f64], period: usize) -> Vec<f64> {
     nan_series(&sma_series(values, period))
 }
 
-/// EMA seeded like the chart: the SMA of the first `period` finite values,
-/// NaN before it. Delegates to the one implementation
-/// (`indicators` › [`ema_from_series`]), which skips a leading warm-up, so an
-/// EMA of an EMA (DEMA, TEMA, TSI) warms up after its inner pass.
+/// EMA as the chart draws it, NaN until it has enough bars. It skips NaNs at the start, so an EMA
+/// of an EMA works (DEMA, TEMA, TSI).
 pub fn ema_of(values: &[f64], period: usize) -> Vec<f64> {
     let series: Vec<Option<f64>> = values
         .iter()
@@ -123,8 +110,7 @@ pub fn wma_of(values: &[f64], period: usize) -> f64 {
     sum / ((period as f64 * (period as f64 + 1.0)) / 2.0)
 }
 
-/// Wilder ATR, NaN until bar `period`: `indicators` › [`atr_series`] (true
-/// range, seeded with the mean of TR[1..period]) — the ATR the chart draws.
+/// The chart's Wilder ATR, NaN until bar `period`.
 fn atr_of_bars(bars: &[Kline], period: usize) -> Vec<f64> {
     let highs: Vec<f64> = bars.iter().map(|b| b.high).collect();
     let lows: Vec<f64> = bars.iter().map(|b| b.low).collect();
@@ -209,9 +195,7 @@ pub struct SuperTrendResult {
     pub direction: TrendDirection,
 }
 
-/// SuperTrend — ATR-banded trend flipper (period default 10, multiplier 3).
-///
-/// The bands ratchet: a band only tightens while its trend holds.
+/// SuperTrend (usually 10, 3). A band only moves closer to the price while its trend holds.
 pub fn super_trend(bars: &[Kline], period: usize, multiplier: f64) -> SuperTrendResult {
     if bars.len() < period.saturating_add(1) {
         return SuperTrendResult {
@@ -263,8 +247,8 @@ pub fn super_trend(bars: &[Kline], period: usize, multiplier: f64) -> SuperTrend
 
 // ── oscillators ──────────────────────────────────────────────────────────
 
-/// Schaff Trend Cycle (length default 10, fast 23, slow 50): where the MACD
-/// line sits in its own range, smoothed, and the same again. 0 to 100.
+/// Schaff Trend Cycle (usually 10, 23, 50), from 0 to 100: where the MACD line sits in its own
+/// range, smoothed, done twice.
 pub fn schaff_trend_cycle(bars: &[Kline], length: usize, fast: usize, slow: usize) -> f64 {
     if length == 0 {
         return 0.0;
@@ -311,8 +295,8 @@ fn js_min_slice(xs: &[f64]) -> f64 {
     })
 }
 
-/// Detrended Price Oscillator (period default 21, source default close),
-/// rounded to 4 decimals. Displaces the price back by `period/2 + 1` bars.
+/// Detrended Price Oscillator (usually 21, close), with 4 decimals. It compares with the price
+/// `period/2 + 1` bars back.
 pub fn dpo(bars: &[Kline], period: usize, source: TaSource) -> f64 {
     let v = resolve_source(bars, source);
     if v.len() < period.saturating_add(1) {
@@ -332,9 +316,8 @@ pub fn dpo(bars: &[Kline], period: usize, source: TaSource) -> f64 {
 
 // ── volatility ───────────────────────────────────────────────────────────
 
-/// Historical volatility (period default 20, annualised by default against
-/// 365 periods/year): the population stdev of log returns, in percent,
-/// rounded to 3 decimals.
+/// Historical volatility (usually 20 bars, 365 periods a year): the yearly population deviation of
+/// log returns, in percent with 3 decimals.
 pub fn historical_volatility(
     bars: &[Kline],
     period: usize,
@@ -368,10 +351,8 @@ pub fn historical_volatility(
 
 // ── overlays ─────────────────────────────────────────────────────────────
 
-// -- the one pivot definition (O-168 D8): port of taLibrary › pivotSession,
-// classicPivotLevels and pivotPoints. The anchor is the previous completed UTC
-// day; a window with no day boundary folds every completed bar into one
-// pseudo-session and says so (`TfRelative`).
+// Pivot points, from the last full UTC day. Without a day change in the bars, all closed bars count
+// as one session, marked `TfRelative`.
 
 const MS_PER_DAY: f64 = 86_400_000.0;
 
@@ -492,9 +473,9 @@ pub struct ZigzagResult {
     pub confirmed: bool,
 }
 
-/// ZigZag: the last high or low that the closes turned away from by at least
-/// `deviation` percent (default 5). `confirmed` is false when there is none.
-/// The first candle never counts, since what came before it is unknown.
+/// ZigZag: the last high or low from which the closes turned by at least `deviation` percent
+/// (usually 5). `confirmed` is false when there is none. The first candle never counts, because the
+/// bars before it are unknown.
 pub fn zigzag(bars: &[Kline], deviation: f64) -> ZigzagResult {
     if bars.len() < 3 {
         return ZigzagResult {

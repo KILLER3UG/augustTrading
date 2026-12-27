@@ -1,7 +1,5 @@
-//! The Tauri command handlers, one module per `TAURI_COMMANDS` group in
-//! `src/bridge/tauriBridge.ts`. Every handler returns the same value shape its
-//! Electron IPC channel returned, so the renderer sees no difference between
-//! the two shells.
+//! The commands the window can call, one file per group of `TAURI_COMMANDS` in
+//! `src/bridge/tauriBridge.ts`.
 
 use std::collections::BTreeMap;
 
@@ -25,7 +23,7 @@ pub mod store;
 pub mod update;
 pub mod window;
 
-/// A string field with the JS `String(x || '')` fallback for a missing key.
+/// A text field, empty when it is missing.
 pub(crate) fn string_field(value: &Value, key: &str) -> String {
     value
         .get(key)
@@ -34,8 +32,7 @@ pub(crate) fn string_field(value: &Value, key: &str) -> String {
         .to_owned()
 }
 
-/// `config.args.map(String)`: strings pass through, anything else is its JSON
-/// text (`null` → `"null"`, matching JS `String(null)`).
+/// The list as texts. A value that is not a text becomes its JSON.
 pub(crate) fn string_list(value: Option<&Value>) -> Vec<String> {
     value
         .and_then(Value::as_array)
@@ -51,8 +48,7 @@ pub(crate) fn string_list(value: Option<&Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// A JSON object of string values (`env`, `headers`); non-strings are dropped
-/// the way the JS host's `asObject` use tolerates them.
+/// The texts of a JSON object (`env`, `headers`). Other values are dropped.
 pub(crate) fn string_map(value: Option<&Value>) -> BTreeMap<String, String> {
     value
         .and_then(Value::as_object)
@@ -64,10 +60,8 @@ pub(crate) fn string_map(value: Option<&Value>) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-/// The guarded HTTP client the provider and local-model commands share.
-/// Loopback is allowed exactly when the target is the trader's own local
-/// server, the rule the JS policy applies. The timeout stays with the caller:
-/// `august-runtime` arms its own per-phase 300 s guard.
+/// The HTTP client for provider and local-model commands. A local address is allowed only when the
+/// target is the trader's own server. The caller sets the timeout.
 pub(crate) fn guarded_client(base_url: &str) -> Result<GuardedClient, String> {
     GuardedClient::new(GuardOptions {
         allow_loopback: august_core::policy::is_local_base_url(base_url),

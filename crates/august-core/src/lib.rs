@@ -1,8 +1,5 @@
-//! Pure, dependency-light cores shared by the runtime and the Tauri shell.
-//!
-//! `policy` is the one provider-request policy (URL normalisation, SSRF and
-//! loopback classification, reasoning/thinking fields). `sse` is the one
-//! server-sent-events parser for every provider wire format.
+//! Pure calculations shared by the command line, the runtime and the desktop app. `policy` decides
+//! how provider requests look and which addresses are allowed. `sse` reads every provider's stream.
 
 mod excursion;
 

@@ -1,10 +1,10 @@
-//! `august-mcp` — August's desk as an MCP stdio server, native (no Node.js).
+//! `august-mcp`: August's desk as an MCP stdio server.
 //!
-//!   claude mcp add august -- "<appData>/agent/august-mcp.exe"
+//! Install: `claude mcp add august -- "<appData>/agent/august-mcp.exe"`
 //!
-//! Each request runs on its own thread (an `august_ask` can take minutes and
-//! must not block a `ping`); replies are written whole, one line each. When
-//! the client closes stdin, in-flight requests are answered, then it exits.
+//! Each request runs on its own thread, because an `august_ask` can take minutes and must not block
+//! a `ping`. Each reply is one whole line. When the client closes stdin, the open requests are
+//! answered first, then the program exits.
 
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};

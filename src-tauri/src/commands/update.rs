@@ -1,15 +1,8 @@
-//! `update:*` → `update_*`: the desktop auto-update, on `tauri-plugin-updater`.
+//! Commands for updating the app: check, download, install, status and quit.
 //!
-//! The renderer drives the same five calls the Electron updater answered
-//! (check, download, install, status, quit-now) and reads the same public
-//! status shape (`shared/updaterStateMachine.cjs` › `createUpdateInfo`), so the
-//! Settings update control needs no change.
-//!
-//! TRUST. Every release artifact is signed with the release key (minisign,
-//! `TAURI_SIGNING_PRIVATE_KEY` in CI) and the plugin verifies the download
-//! against the public key compiled into this build (`plugins.updater.pubkey`).
-//! A build with no public key REFUSES to check: an update it cannot verify is
-//! never offered, never downloaded and never installed.
+//! Every release is signed, and a download is checked against the public key in this build
+//! (`plugins.updater.pubkey`). A build without a key refuses to check for updates, because it could
+//! not verify one.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -131,9 +124,8 @@ fn should_auto_download(status: &str) -> bool {
     status == "available"
 }
 
-/// Spawn a non-blocking background loop that checks GitHub Releases on startup
-/// and every 30 minutes, automatically downloading verified updates so the
-/// trader only has to click Restart. Never installs without trader action.
+/// Look for a release on start and every 30 minutes, and download it. Installing always waits for
+/// the trader.
 pub fn start_background_updater(app: AppHandle) {
     let is_smoke = std::env::var("AUGUST_SMOKE_TEST").is_ok();
     if !should_run_background_updater(tauri::is_dev(), is_smoke, has_public_key(&app)) {
@@ -162,8 +154,7 @@ pub async fn update_check(app: AppHandle, state: State<'_, UpdaterState>) -> Res
         ));
     }
     let result = check_impl(&app, &state, false).await;
-    // Automatically start downloading verified updates in the background so
-    // the trader only needs to click Restart once the download finishes.
+    // Download at once, so that the trader only has to click Restart.
     if result.get("status").and_then(Value::as_str).is_some_and(should_auto_download) {
         let dl_app = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -278,8 +269,7 @@ async fn download_impl(app: &AppHandle, state: &UpdaterState, silent_errors: boo
     let started = std::time::Instant::now();
     let progress_app = app.clone();
     let mut transferred: u64 = 0;
-    // `download` verifies the bytes against the build's public key before it
-    // returns them; an unsigned or tampered installer is an error here.
+    // `download` checks the signature, so a changed installer is an error here.
     let result = update
         .download(
             |chunk, total| {

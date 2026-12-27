@@ -1,6 +1,5 @@
-//! Market reads that need no running desk: one symbol's structure on several
-//! timeframes, a scan of a list, and a wait for a price. Public data, no key,
-//! no order: a row is evidence to look at, never a signal.
+//! Market reads that work without the app: structure on several timeframes, a scan of a list, and a
+//! wait for a price. Public data, no key, no order. A row is evidence, not a signal.
 
 use std::time::Duration;
 
@@ -194,12 +193,11 @@ pub struct Watch {
     pub timeout: Duration,
 }
 
-/// The first candle that met the condition. `start` is the candle still open
-/// at the first read; the exchange's candles are the clock, not this machine's.
+/// The first candle that met the condition. `start` is the candle that was open at the first read.
 ///
-/// A close counts once a LATER candle exists: the last candle of a reply may
-/// still move. A touch counts wicks, but on `start` only a high or low beyond
-/// the one it already had, because that one may be older than the watch.
+/// A close counts only once a later candle exists, because the last candle can still move. A touch
+/// counts wicks, but on `start` only a new high or low counts: the old one may be from before the
+/// watch.
 fn met(w: &Watch, candles: &[Kline], start: &Kline) -> Option<Value> {
     let done = if w.close_on.is_some() { candles.len().saturating_sub(1) } else { candles.len() };
     candles[..done].iter().filter(|k| k.time >= start.time).find_map(|k| {
@@ -220,8 +218,8 @@ fn met(w: &Watch, candles: &[Kline], start: &Kline) -> Option<Value> {
     })
 }
 
-/// Poll until the condition is met or the time is up. A watch that cannot see
-/// the market is an error, never a quiet "not met".
+/// Poll until the condition is met or the time is up. If the market cannot be read, that is an
+/// error, not a "not met".
 pub fn watch(w: &Watch) -> Result<Value, String> {
     let tf = w.close_on.as_deref().unwrap_or("1m");
     watch_with(w, |bars| candles_of(&offline::market(&w.symbol, tf, bars)?), now_ms, std::thread::sleep)

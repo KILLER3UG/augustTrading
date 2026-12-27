@@ -1,10 +1,6 @@
-//! Port of the TypeScript market core (`src/services/market/`):
-//! `tradeMathCore`, `derivativesCore` and `volumeProfileCore`.
-//!
-//! Every threshold is a declared starting parameter, exactly as in the TS
-//! modules; the arithmetic is kept operation-for-operation identical so the
-//! parity fixtures (`tests/fixtures/market_replay.json`) agree to the digit.
-//! The one shared vocabulary type is [`Kline`] (the TS `types/message.Kline`).
+//! Trade math, derivatives reads and the volume profile. Twin of `tradeMathCore`, `derivativesCore`
+//! and `volumeProfileCore` in `src/services/market/`: change both. The operations are in the same
+//! order, so the results match to the last digit (`tests/fixtures/market_replay.json`).
 
 use serde::{Deserialize, Serialize};
 
@@ -288,7 +284,7 @@ pub struct TradeMathInput {
     pub equity_usd: Option<f64>,
     /// Risk as a percent of equity (TS default 1).
     pub risk_percent: Option<f64>,
-    /// Fixed dollar risk budget — overrides `risk_percent` of equity (O-170).
+    /// A fixed risk in dollars. Wins over `risk_percent` of equity.
     pub risk_amount_usd: Option<f64>,
     /// Leverage for the liquidation estimate (TS default 10).
     pub leverage: Option<f64>,
@@ -543,8 +539,7 @@ fn format_js_number(value: f64) -> String {
 
 #[derive(Debug, Clone)]
 pub struct FundingDragInput {
-    /// The TS type requires a direction, but callers bypass it; an absent
-    /// direction reads as the short sign (`direction === 'Long'` is false).
+    /// A missing direction counts as short, as in the TypeScript.
     pub direction: Option<Direction>,
     pub entry: f64,
     pub stop_loss: f64,
@@ -554,8 +549,7 @@ pub struct FundingDragInput {
     pub settlements: f64,
 }
 
-/// Funding carry in R (`tradeMathCore.computeFundingDrag`). A LONG pays a
-/// positive rate; a SHORT receives it. Pure and pinned.
+/// Funding cost in R. With a positive rate, a long pays and a short receives.
 pub fn compute_funding_drag(input: &FundingDragInput) -> f64 {
     let stop_distance = (input.entry - input.stop_loss).abs();
     // NaN-aware guard (`!(x > 0.0)`) kept as the TS source writes it: it must
@@ -1383,9 +1377,7 @@ pub struct SessionPoc {
     pub poc_share: f64,
 }
 
-/// The POC of each window, computed over the candles inside it
-/// (`volumeProfileCore.sessionPocs`). The window is half-open:
-/// `start <= time < end`, so a candle at exactly `end` is excluded.
+/// The POC of each window, from the candles inside it: `start <= time < end`.
 pub fn session_pocs(
     windows: &[(String, f64, f64)],
     candles: &[Kline],

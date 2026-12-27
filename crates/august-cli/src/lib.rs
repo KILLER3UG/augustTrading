@@ -1,14 +1,12 @@
-//! August's desk for agents, natively: the `august-cli` and `august-mcp`
-//! binaries share this library.
+//! The code that `august-cli` and `august-mcp` share.
 //!
-//! * [`discovery`] finds the live bridge (`agent-bridge.json`) and the store.
-//! * [`rpc`] talks to the running desk over loopback HTTP (`POST /rpc`).
-//! * [`offline`] runs the quant cores and read-only store reads with the app
-//!   CLOSED, and refuses every key that could hold a credential.
-//! * [`mcp`] is the MCP stdio server (JSON-RPC 2.0, newline-delimited).
+//! - [`discovery`] finds the live bridge and the store.
+//! - [`rpc`] talks to the running desk (`POST /rpc`).
+//! - [`offline`] runs the quant cores and store reads while the app is closed.
+//! - [`mcp`] is the MCP stdio server.
 //!
-//! What an agent may do on the live desk is the trader's scope, enforced by
-//! the bridge inside the app; nothing here widens it.
+//! The trader's access setting decides what an agent may do on the live desk. The app checks it;
+//! nothing here can widen it.
 
 pub mod amt_snapshot;
 pub mod csmf_gate;
@@ -20,8 +18,8 @@ pub mod offline;
 pub mod rpc;
 pub mod workflows;
 
-/// Desk calls one gather keeps open at once. The desk refuses past
-/// `agent_bridge.rs` › `MAX_IN_FLIGHT`, a cap every connected agent shares.
+/// Desk calls one gather keeps open at once. The desk refuses calls past `agent_bridge.rs` ›
+/// `MAX_IN_FLIGHT`, which all connected agents share.
 pub const DESK_WORKERS: usize = 6;
 
 /// Run `f` over `items` on up to `workers` threads, answers in item order.

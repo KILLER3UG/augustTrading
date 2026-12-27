@@ -1,16 +1,8 @@
-//! `paper_desk_status` — the read-only paper desk card's one read.
+//! Reads the status file of the quant paper desk, which `quant/paper_desk.py` › `write_status_file`
+//! writes. It never runs Python or opens the database.
 //!
-//! The quant desk (`quant/paper_desk.py` › `write_status_file`) writes one
-//! JSON file; the app only reads it. Nothing here runs Python, spawns a
-//! process or touches the SQLite ledger.
-//!
-//! Path choice: `AUGUST_PAPER_DESK_STATUS`, else `AUGUST_QUANT_STATE` (the
-//! folder `quant/paths.py` writes to), else `quant/state/` in the active
-//! checkout (`repo_root`: `AUGUSTTRADING_REPO`, or the installed app's own
-//! clone). With none of them there is nothing to read and the answer is `Ok(None)`; a path that does not
-//! exist is `Ok(None)` too, so the card simply does not render. A file that is
-//! present but unreadable, oversized or not JSON is an error; the card logs it
-//! and stays hidden.
+//! Without a file the answer is `Ok(None)` and the card is not shown. A file that is too large or
+//! not JSON is an error, which the card logs.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,12 +27,12 @@ fn non_blank(value: Option<String>) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-/// The status file path, from the two environment values and the checkout (pure, tested).
+/// Where the status file is:
 ///
-/// - `AUGUST_PAPER_DESK_STATUS` (trimmed) wins when non-blank;
-/// - else `<AUGUST_QUANT_STATE>/paper_desk_status.json` when non-blank;
-/// - else `<checkout>/quant/state/paper_desk_status.json` when there is one;
-/// - else `None` — the app reads no file.
+/// - `AUGUST_PAPER_DESK_STATUS`, when set;
+/// - else `<AUGUST_QUANT_STATE>/paper_desk_status.json`;
+/// - else `<checkout>/quant/state/paper_desk_status.json`;
+/// - else `None`.
 pub fn resolve_status_path(
     status_env: Option<&str>,
     state_env: Option<&str>,
@@ -60,11 +52,8 @@ pub fn resolve_status_path(
     Some(path)
 }
 
-/// Read and parse one status file (pure over the filesystem, unit-tested).
-///
-/// - absent → `Ok(None)`;
-/// - over `MAX_STATUS_BYTES` → `Err`;
-/// - unreadable or non-JSON → `Err` naming the path and the cause.
+/// Read one status file. `Ok(None)` when it does not exist, `Err` when it is over
+/// `MAX_STATUS_BYTES`, unreadable or not JSON.
 pub fn read_status_file(path: &Path) -> Result<Option<Value>, String> {
     let meta = match fs::metadata(path) {
         Ok(meta) => meta,

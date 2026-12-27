@@ -1,13 +1,13 @@
-//! Keep the desk answering outside agents with its window closed.
+//! Keeps the desk working while its window is closed.
 //!
-//! While Agent access is on, or a standing alert or background task is running, closing the main window hides it to a tray icon
-//! instead of quitting, so the loopback bridge (`august_runtime::agent_bridge`)
-//! and the renderer that answers it stay alive. `--background` starts the app
-//! with the window hidden and the tray shown. A resident app must also be the
-//! only one: a second launch hands its command line to the running instance
-//! (`tauri-plugin-single-instance`) and exits before it opens a store, a
-//! window or a bridge port. The decisions are pure functions here; `lib.rs`
-//! wires them to the window, the tray, the instance lock and the command line.
+//! While Agent access is on, or an alert or background task runs, closing the window hides it to
+//! the tray. The window then still answers the bridge (`august_runtime::agent_bridge`).
+//! `--background` starts August that way.
+//!
+//! Only one August may run. A second start hands its command line to the first and exits before it
+//! opens anything.
+//!
+//! The decisions are here, and `lib.rs` connects them to the window and the tray.
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -52,10 +52,8 @@ impl Launch {
 }
 
 impl Launch {
-    /// Whether this process takes the single-instance lock. The release smoke
-    /// does not: it must drive the fresh exe it started, never be handed to a
-    /// stray August already in the tray. It runs on its own WebView2 profile,
-    /// and in CI on a runner with no other instance.
+    /// Whether this start takes the single-instance lock. The release test does not, because it
+    /// must run its own copy and not wake one in the tray. It has its own browser profile.
     pub fn single_instance(self) -> bool {
         !self.smoke
     }
@@ -66,13 +64,11 @@ impl Launch {
 pub enum SecondLaunch {
     /// Bring the main window back (Start menu, taskbar, a double-click).
     Show,
-    /// Leave the window as it is: a `--background` relaunch (a login task)
-    /// asked for no window, and must not hide one the trader has open.
+    /// Leave the window as it is: a `--background` start at login must not hide an open window.
     Leave,
 }
 
-/// The second-launch decision, from the second process's command line as the
-/// plugin forwards it (`std::env::args_os`, so the exe path comes first).
+/// What a second start does, from its command line. The program's path comes first.
 pub fn second_launch<S: AsRef<str>>(argv: &[S]) -> SecondLaunch {
     let args = argv.iter().skip(1).map(AsRef::as_ref);
     if Launch::from_args(args, false).background {
@@ -91,10 +87,8 @@ pub enum CloseAction {
     Quit,
 }
 
-/// The close decision. `needed` (Agent access is on, or a market watch is
-/// armed) keeps the desk resident; a
-/// `--background` launch asked to be resident, so it stays resident too. The
-/// smoke always quits.
+/// What closing the window does. It hides while August is `needed` (Agent access, or an alert) or
+/// was started with `--background`. The release test always quits.
 pub fn close_action(needed: bool, launch: Launch) -> CloseAction {
     if launch.smoke {
         return CloseAction::Quit;
@@ -115,9 +109,8 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Show the tray icon, creating it on first use. "Open August" (or a left
-/// click on the icon) brings the window back; "Quit" exits through the normal
-/// `RunEvent::Exit` path, which stops the bridge and the MCP children.
+/// Show the tray icon, making it on first use. "Open August" or a left click shows the window.
+/// "Quit" exits normally, which stops the bridge and the MCP servers.
 pub fn ensure_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if app.tray_by_id(TRAY_ID).is_some() {
         return Ok(());

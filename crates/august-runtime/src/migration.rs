@@ -1,20 +1,9 @@
-//! One-time Electron store migration.
+//! Copies the store of an old Electron version of August, once, on the first start.
 //!
-//! The desktop app used to keep its stores as plain JSON files under Electron's
-//! `userData`. The Tauri shell keeps them under its own store root, so the first
-//! Tauri boot has to carry the old tree across exactly once.
-//!
-//! The rules:
-//!  - The migration runs only when the Tauri store directory does not exist
-//!    yet. A store that is already there belongs to the new shell; it is never
-//!    merged into or overwritten.
-//!  - Every file is copied, preserving its path relative to the Electron root,
-//!    through a temp file and an atomic rename.
-//!  - A `.migrated-from-electron` marker is written last, so a crash mid-copy
-//!    never looks like a finished migration.
-//!  - The Electron directory is read-only from here: nothing in it is moved,
-//!    rewritten or deleted, so a failed migration always leaves the source
-//!    intact for the next boot.
+//! - It runs only when this app has no store yet. An existing store is never merged or overwritten.
+//! - Each file is copied through a temporary file and a rename.
+//! - `.migrated-from-electron` is written last, so an unfinished copy never looks finished.
+//! - The old folder is only read, so a failed copy can start again.
 
 use std::fs;
 use std::io::{self, Write as _};
@@ -25,9 +14,8 @@ use crate::store::{error_code, rename_replace, with_suffix, StoreError};
 /// Written at the root of the Tauri store once every file has been copied.
 pub const MIGRATION_MARKER: &str = ".migrated-from-electron";
 
-/// Written before the first copy. Its presence is what distinguishes OUR
-/// half-finished run (safe to resume) from a store the new shell already owns
-/// (never touched).
+/// Written before the first file. It tells an unfinished copy, which may go on, from a store that
+/// is in use, which is never touched.
 pub const MIGRATION_IN_PROGRESS: &str = ".migrating-from-electron";
 
 /// What a migration did.
@@ -41,11 +29,8 @@ pub enum MigrationOutcome {
     Migrated { files: usize },
 }
 
-/// Copy the Electron store into the Tauri store when the latter is empty.
-///
-/// The Electron tree is only ever read. On any failure the half-written temp
-/// file is removed and the error is returned; files already copied stay
-/// complete, and no marker is written, so the next boot can retry.
+/// Copy the old store into the new one when that is empty. On a failure the finished files stay and
+/// no marker is written, so the next start tries again.
 pub fn migrate_electron_store_if_empty(
     electron_store: &Path,
     tauri_store: &Path,
@@ -53,9 +38,8 @@ pub fn migrate_electron_store_if_empty(
     if tauri_store.join(MIGRATION_MARKER).exists() {
         return Ok(MigrationOutcome::AlreadyPresent);
     }
-    // A store directory without our in-progress marker belongs to the new
-    // shell: it is neither merged into nor overwritten. A directory WITH the
-    // marker is a crashed run of ours, resumed below.
+    // A folder without our marker is a store in use: leave it. With the marker it is an unfinished
+    // copy: go on with it.
     let resuming = tauri_store.join(MIGRATION_IN_PROGRESS).exists();
     if tauri_store.exists() && !resuming {
         return Ok(MigrationOutcome::AlreadyPresent);
@@ -93,8 +77,7 @@ pub fn migrate_electron_store_if_empty(
     for file in &files {
         let relative = file.strip_prefix(electron_store).unwrap_or(file);
         let target = tauri_store.join(relative);
-        // Resume never overwrites: a file the crashed run already wrote is
-        // complete (writes are atomic), and the source is read-only.
+        // Never overwrite. A file that is there is complete, because it got its name last.
         if target.exists() {
             copied += 1;
             continue;
@@ -115,10 +98,7 @@ pub fn migrate_electron_store_if_empty(
     Ok(MigrationOutcome::Migrated { files: copied })
 }
 
-/// The `%APPDATA%` folder names an Electron install kept its `userData` under,
-/// newest first. 1.9.0 ran as "August Trading" (it had already carried
-/// "August Trading Harness" across and left only a stamp behind); older
-/// installs may still hold their store under an earlier name.
+/// The `%APPDATA%` folders older versions used, newest first.
 pub const ELECTRON_PRODUCT_FOLDERS: [&str; 3] = ["August Trading", "August Trading Harness", "August 3.5"];
 
 /// Which Electron folder decided the boot migration, and what it did.
@@ -128,15 +108,11 @@ pub struct ElectronMigration {
     pub outcome: MigrationOutcome,
 }
 
-/// The boot-time move: find the Electron install's `<userData>/store` among
-/// the sibling folders of the Tauri data directory (`roaming`), and migrate the
-/// first one that holds files into `tauri_store`.
+/// Find the old store beside the Tauri data folder (`roaming`) and copy the first one that has
+/// files.
 ///
-/// Only `store/` is read: Electron's `Local Storage`, `IndexedDB` and the rest
-/// belong to a Chromium profile the Tauri webview cannot open. A folder whose
-/// store is missing or empty is skipped for the next name; the first folder
-/// that migrates, finds the Tauri store already present, or fails ends the
-/// search. `Ok(None)` means no Electron store held a file.
+/// Only `store/` is read, because Tauri cannot open the browser data beside it. A folder without
+/// files is skipped. `Ok(None)` means that none had any.
 pub fn migrate_electron_user_data(
     roaming: &Path,
     tauri_store: &Path,
@@ -163,8 +139,7 @@ fn copy_error(relative: &Path, err: &io::Error) -> StoreError {
     ))
 }
 
-/// Every regular file under `dir`, recursively. Directory entries are sorted so
-/// a failure happens at a predictable file and the copy order is stable.
+/// Every file under `dir`, sorted, so that the order is always the same.
 fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     let mut entries = fs::read_dir(dir)?.collect::<Result<Vec<_>, _>>()?;
     entries.sort_by_key(|entry| entry.file_name());
@@ -179,8 +154,7 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     Ok(())
 }
 
-/// Write `bytes` to `<to>.tmp`, fsync, then rename over `to`. The temp file is
-/// removed on any failure, so a caller never sees a half-written target.
+/// Write to `<to>.tmp` and rename it over `to`. The temporary file is removed on a failure.
 fn write_atomic(to: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent)?;
@@ -340,9 +314,8 @@ mod tests {
         assert!(!electron.join(MIGRATION_MARKER).exists());
     }
 
-    /// `%APPDATA%` as an Electron 1.9.0 install left it: the live userData
-    /// under "August Trading" (store files, plus Chromium profile data that is
-    /// not ours to move), and the stamp-only folder its own rename left behind.
+    /// `%APPDATA%` after Electron 1.9.0: the data under "August Trading" (store files and browser
+    /// data), and the old folder with only a marker in it.
     fn electron_1_9_0_roaming(root: &Path) -> PathBuf {
         let roaming = root.join("Roaming");
         let user_data = roaming.join("August Trading");

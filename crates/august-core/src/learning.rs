@@ -1,15 +1,9 @@
-//! Port of the pure learning core: `src/services/learning/caseBook/` and
-//! `src/services/learning/deskReview/` (the rules and their grading).
+//! The case book and the desk rules. Twin of `src/services/learning/caseBook/` and
+//! `src/services/learning/deskReview/`: change both.
 //!
-//! `caseBook` folds every graded call (signal, decline, scanner pick) into one
-//! `TradeCase` record and reads it back for recall and review. `deskRules`
-//! stages situation rules as shadows and lets the forward evidence adopt or
-//! retire them. Everything here is pure: the stores that own the rows stay in
-//! the TypeScript layer, and the clock and generated ids are parameters so the
-//! caller decides them.
-//!
-//! The one thing this module never does is grade a case from a model's word:
-//! every `worked`/`r` value arrives already resolved over candles.
+//! The case book turns every graded call (signal, decline, scanner pick) into one `TradeCase` and
+//! finds similar ones. A desk rule starts as a shadow, and later results adopt or retire it. Every
+//! result comes from candles, never from a model's word. The clock and new ids are inputs.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -177,9 +171,8 @@ static RANGE_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"\b(neutral|range|ranging|chop|choppy|sideways|balance)\b").expect("range regime regex")
 });
 
-/// Fold every regime vocabulary in the app onto three words: trendBias
-/// (bull/bear/neutral), the screener (up/down/range) and free-text regimes.
-/// A non-string or blank input has no regime.
+/// One of three regimes from any of the app's words for it (bull/bear/neutral, up/down/range, free
+/// text). `None` for blank text.
 pub fn normalise_regime(raw: &str) -> Option<CaseRegime> {
     if raw.trim().is_empty() {
         return None;
@@ -232,9 +225,8 @@ pub fn coin_of(symbol: &str) -> String {
 
 // ── similarity and recall ───────────────────────────────────────────────────
 
-/// Points per agreeing field. Direction is a hard filter, not a point. The
-/// coin and the playbook weigh most: "this coin" and "this setup" are the two
-/// things a trader actually remembers.
+/// Points per matching field. The coin and the playbook count most. The direction must match, so it
+/// has no points.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SimilarityWeights {
     pub coin: i32,
@@ -354,9 +346,8 @@ pub fn direction_base_rate(cases: &[TradeCase], dir: Direction) -> BaseRate {
     BaseRate { worked, n }
 }
 
-/// Past cases similar to the query, summarised. A declined case's `worked`
-/// means the SKIPPED trade would have worked, which is the right sign for
-/// recall about taking this trade.
+/// Past cases like the query, summed up. For a declined case, `worked` means the skipped trade
+/// would have worked.
 pub fn similar_cases(cases: &[TradeCase], q: &CaseQuery, limit: usize) -> RecallSummary {
     let mut matched: Vec<ScoredCase> = cases
         .iter()
@@ -432,8 +423,7 @@ pub fn wilson_with_z(k: usize, n: usize, z: f64) -> Interval {
     }
 }
 
-/// `wilsonInterval95` from `signalAccuracy.ts`: the z it uses is the exact
-/// normal quantile, and an impossible input returns `None` instead of a bar.
+/// `wilsonInterval95` from `signalAccuracy.ts`. `None` for impossible input.
 pub fn wilson_interval_95(wins: usize, n: usize) -> Option<Interval> {
     if n == 0 || wins > n {
         return None;
@@ -515,9 +505,7 @@ pub const RECALL_HOLD_MIN_CASES: usize = 6;
 /// The prior weight that pulls a small bucket toward the base rate.
 pub const RECALL_SHRINK_PRIOR: f64 = 10.0;
 
-/// Does the similar-case record say something the base rate does not? True
-/// when the 95% Wilson interval of the record's hit rate excludes the
-/// direction's base rate.
+/// Whether the 95% interval of the similar cases' hit rate leaves out the direction's base rate.
 pub fn record_differs_from_base(s: BaseRate, base: BaseRate) -> bool {
     if s.n == 0 || base.n == 0 {
         return false;
@@ -529,9 +517,8 @@ pub fn record_differs_from_base(s: BaseRate, base: BaseRate) -> bool {
     p < ci.lower || p > ci.upper
 }
 
-/// The similar cases' hit rate shrunk toward the direction's base rate:
-/// `(k + m·base) / (n + m)`. Three cases cannot move it far; thirty can.
-/// Laplace-smoothed base, so an empty book reads 0.5.
+/// The hit rate of the similar cases, pulled toward the base rate: `(k + m·base) / (n + m)`. Few
+/// cases barely move it. An empty book gives 0.5.
 pub fn shrunk_record_rate(s: BaseRate, base: BaseRate) -> f64 {
     shrunk_record_rate_with_prior(s, base, RECALL_SHRINK_PRIOR)
 }
@@ -542,8 +529,7 @@ pub fn shrunk_record_rate_with_prior(s: BaseRate, base: BaseRate, prior: f64) ->
     (s.worked as f64 + prior * p) / (s.n as f64 + prior)
 }
 
-/// Does this record earn a hold round? Only when the bucket clears the floor
-/// AND its interval actually excludes the base rate.
+/// Whether the record is worth a hold: enough cases, and an interval that leaves out the base rate.
 pub fn recall_hold_passes(s: &RecallSummary) -> bool {
     if s.n < RECALL_HOLD_MIN_CASES {
         return false;
@@ -649,8 +635,8 @@ fn base_line(q: &CaseQuery, s: &RecallSummary) -> String {
     }
 }
 
-/// The block the seat reads before it commits: plain numbers, the closest
-/// three cases by name, and no instruction beyond "weigh this".
+/// The text the model reads before it commits: the numbers and the three closest cases. It only
+/// asks to weigh them.
 pub fn recall_block(q: &CaseQuery, s: &RecallSummary) -> String {
     let situation = describe_situation(q);
     if s.n == 0 {
@@ -748,8 +734,8 @@ pub fn case_in_situation(c: &TradeCase, key: &str) -> bool {
     own == key || own.starts_with(&format!("{key} · "))
 }
 
-/// Graded cases grouped by direction × regime × session (and playbook when
-/// set). Rows under `min_n` are dropped: two cases are an anecdote.
+/// Graded cases by direction, regime, session and playbook (when set). Rows with fewer than `min_n`
+/// cases are dropped.
 pub fn situation_table(cases: &[TradeCase], min_n: usize) -> Vec<SituationRow> {
     let mut order: Vec<String> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
@@ -905,8 +891,8 @@ struct Judgement {
     ev: String,
 }
 
-/// What the evidence says about a skip or take rule: supports, refutes, or
-/// neither. Expectancy when `RULE_MIN_N`+ cases carry an R; hit rate otherwise.
+/// Whether the results support or refute a rule. Uses average R from `RULE_MIN_N` cases with an R,
+/// else the hit rate.
 fn judge(t: &Tally, action: DeskRuleAction) -> Option<Judgement> {
     if t.rs.len() >= RULE_MIN_N {
         let b = mean_r_bounds(&t.rs);
@@ -964,8 +950,8 @@ fn retire(
     (out, Some(transition))
 }
 
-/// Grade one rule against the case book. Pure: returns the updated rule and
-/// the transition (if any) without writing. `now` is the injected clock.
+/// Grade one rule against the case book at time `now`. Returns the rule and its status change, if
+/// any. Writes nothing.
 pub fn grade_desk_rule(
     rule: &DeskRule,
     cases: &[TradeCase],
@@ -1073,9 +1059,8 @@ fn truncate_utf16(s: &str, n: usize) -> &str {
     s
 }
 
-/// Stage a shadow rule against the given live rules. The generated id and the
-/// clock are injected (`Math.random`/`Date.now` in the TypeScript). Refused
-/// when the same situation is already live or the live set is full.
+/// Create a shadow rule. Refused when a live rule covers the same situation, or there are too many
+/// live rules.
 pub fn propose_desk_rule(
     input: &RuleProposalInput,
     rules: &[DeskRule],

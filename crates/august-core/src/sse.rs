@@ -1,13 +1,9 @@
-//! Port of `electron/sseParser.cjs`.
+//! Reads the streamed answer of an AI provider, in any of the four formats (`chat_completions`,
+//! `messages`, `responses`, `google`).
 //!
-//! One incremental SSE delta parser for the four provider wire formats
-//! (`chat_completions`, `messages`, `responses`, `google`). Feed it decoded
-//! response text as it arrives with [`SseParser::push`]; it emits text,
-//! reasoning and mid-stream error events. [`SseParser::finish`] flushes the
-//! trailing line and reports the accumulated tool calls and usage.
-//!
-//! Deliberately forgiving: unknown event types, malformed JSON lines and
-//! non-SSE bodies are skipped, never rejected.
+//! [`SseParser::push`] takes the text as it arrives and returns text, reasoning and errors.
+//! [`SseParser::finish`] returns the tool calls and usage. Unknown events and broken JSON lines are
+//! skipped.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -23,9 +19,8 @@ pub enum ApiFormat {
 }
 
 impl ApiFormat {
-    /// Map a wire name to a format. Unknown names (and `gemini`) mirror the
-    /// JS dispatch: `google`/`gemini` are the Gemini handler, everything else
-    /// that is not `messages`/`responses` is OpenAI chat completions.
+    /// The format for a name. `google` and `gemini` are the same, and an unknown name is OpenAI
+    /// chat completions.
     pub fn from_wire(api_format: &str) -> Self {
         match api_format {
             "messages" => Self::Messages,
@@ -124,8 +119,7 @@ impl SseParser {
         out
     }
 
-    /// Flush any unterminated trailing line and pending event, then report the
-    /// accumulated tool calls (arguments JSON parsed best-effort) and usage.
+    /// Read what is left of the last line, then return the tool calls and usage.
     pub fn finish(&mut self) -> FinishResult {
         let mut pending = PushResult::default();
         if !self.line_buf.is_empty() {
@@ -630,10 +624,9 @@ pub fn create_sse_parser(api_format: &str) -> SseParser {
     SseParser::from_wire(api_format)
 }
 
-/// A provider that fails MID-STREAM says so in the event data, not in an HTTP
-/// status: OpenAI-compatible `{error:{message}}`, Anthropic `{type:'error'}`,
-/// Responses `{type:'response.failed', response:{error}}`. This is the one
-/// place that recognises the shape, so no handler can forget it.
+/// The error of a provider that fails during the stream, where it can't send an HTTP status. OpenAI
+/// sends `{error:{message}}`, Anthropic `{type:'error'}`, Responses `{type:'response.failed',
+/// response:{error}}`.
 fn error_from(json: &Value) -> Option<SseEvent> {
     let obj = json.as_object()?;
     let nested = obj
@@ -779,8 +772,8 @@ fn extract_reasoning_payload(value: &Value) -> String {
     }
 }
 
-/// Read all top-level reasoning aliases together. Gateways may send a plain
-/// alias plus reasoning_details; first-non-empty selection loses the detail.
+/// All reasoning fields together. A gateway can send a plain field and `reasoning_details` in one
+/// chunk, and taking only the first would lose text.
 fn extract_reasoning_fields(record: &Value) -> String {
     if !record.is_object() {
         return String::new();
@@ -930,9 +923,8 @@ mod tests {
         );
     }
 
-    /// Ported from the retired Electron parser's contract: an empty
-    /// `reasoning_content` alias must not hide the `reasoning_details` array on
-    /// the same chunk, and tool calls riding that chunk still accumulate.
+    /// An empty `reasoning_content` must not hide `reasoning_details` in the same chunk, and the
+    /// chunk's tool calls still count.
     #[test]
     fn chat_completions_detail_arrays_survive_an_empty_alias_beside_tool_calls() {
         let mut parser = create_sse_parser("chat_completions");

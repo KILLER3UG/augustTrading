@@ -1,11 +1,9 @@
-//! The Tauri v2 shell: embeds `august-runtime` in-process and exposes the same
-//! `window.electronAPI` surface the Electron preload used to provide.
+//! The desktop app: starts `august-runtime` and gives the window its commands
+//! (`window.electronAPI`).
 //!
-//! One shared [`AppState`] is managed here: the file [`Store`] rooted in the
-//! app data directory, the [`CancellationRegistry`] for provider chats and
-//! local-model pulls, the [`McpHost`] owning outbound MCP sessions, and the
-//! [`AgentBridge`] whose desk side is a [`ChannelHost`] forwarding requests to
-//! the webview as `agent-bridge:request` events.
+//! [`AppState`] holds the shared parts: the [`Store`] in the app data folder, the
+//! [`CancellationRegistry`] for chats and downloads, the [`McpHost`], and the [`AgentBridge`],
+//! whose requests reach the window through a [`ChannelHost`].
 
 mod autostart;
 mod background;
@@ -24,28 +22,23 @@ use august_runtime::store::Store;
 use state::AppState;
 use tauri::{Emitter, Manager};
 
-/// The WebView2 browser arguments. Setting any replaces wry's defaults, so its
-/// `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection` is kept.
+/// The browser arguments of the window.
 ///
-/// A window hidden to the tray must keep answering the agent bridge, whose
-/// handler awaits timers and market fetches. Chromium throttles a hidden or
-/// occluded page's timers (to 1 Hz, then once a minute) and backgrounds its
-/// renderer; these switch that off. wry's `background_throttling` policy only
-/// reaches WKWebView, so on WebView2 it has to be browser arguments. Chromium
-/// keeps only the last `--disable-features`, so the occlusion and intensive
-/// wake-up features join wry's own list instead of a second switch. The autoplay
-/// switch lets an alert chime before the trader has clicked anything.
+/// - Setting any replaces wry's own, so its `--disable-features` list is repeated here. The browser
+///   keeps only the last such list, so ours are added to the same one.
+/// - A hidden window must still answer the agent bridge. Browsers slow the timers of a hidden page
+///   to one a minute, and these switches stop that. wry's `background_throttling` works only on
+///   macOS.
+/// - The autoplay switch lets an alert sound before the first click.
 #[cfg(windows)]
 const WEBVIEW2_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling \
 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
 --autoplay-policy=no-user-gesture-required";
 
-/// The DevTools port the packaged-app smoke attaches to, or `None`.
-///
-/// Only the release smoke (`scripts/installer-smoke.cjs`) asks for one, and it
-/// must set BOTH `AUGUST_SMOKE_TEST=1` and `AUGUST_SMOKE_CDP_PORT`; a normal
-/// launch never opens a debugging port. wry always passes its own WebView2
-/// browser arguments, so `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` cannot do this.
+/// The port through which the release test (`scripts/installer-smoke.cjs`) controls the window, or
+/// `None`. It needs both `AUGUST_SMOKE_TEST=1` and `AUGUST_SMOKE_CDP_PORT`, so a normal start never
+/// opens one. `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` does not work, because wry passes its own
+/// arguments.
 #[cfg(windows)]
 fn smoke_devtools_port() -> Option<u16> {
     if std::env::var("AUGUST_SMOKE_TEST").ok().as_deref() != Some("1") {
@@ -54,10 +47,8 @@ fn smoke_devtools_port() -> Option<u16> {
     std::env::var("AUGUST_SMOKE_CDP_PORT").ok()?.trim().parse::<u16>().ok().filter(|port| *port >= 1024)
 }
 
-/// Build the main window from its config (`create: false` in tauri.conf.json),
-/// after the app state is managed, so the first command it invokes finds it.
-/// A `--background` launch builds it hidden; the renderer still loads and
-/// answers the bridge, and the tray brings the window back.
+/// Build the main window after the app state exists, so that its first command finds it. With
+/// `--background` it is built hidden, and still answers the bridge.
 fn build_main_window(app: &tauri::App, launch: background::Launch) -> Result<(), Box<dyn std::error::Error>> {
     let config = app
         .config()
@@ -82,9 +73,8 @@ fn build_main_window(app: &tauri::App, launch: background::Launch) -> Result<(),
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // The window's assets: the embedded build, or the self-hosted checkout's
-    // `dist/` once `repo_setup` has built it for this version (selfhost.rs).
-    // Same origin either way, so IPC, the CSP and webview storage are shared.
+    // What the window shows: the built-in pages, or the `dist/` of the checkout from `repo_setup`.
+    // The address is the same, so storage and commands work alike.
     let serving = selfhost::ServingDist::default();
     let mut context: tauri::Context = tauri::generate_context!();
     let bundled = context.set_assets(Box::new(selfhost::NoAssets));
@@ -92,12 +82,9 @@ pub fn run() {
 
     let launch = background::Launch::current();
 
-    // One August per Windows session. A second launch (the Start-menu icon
-    // while August sits in the tray) would bind the next bridge port, rewrite
-    // `agent-bridge.json` and share one store and one WebView2 profile, so the
-    // plugin is registered first: its setup runs before ours, and a second
-    // process hands its command line over and exits before it opens anything.
-    // The release smoke opts out (`background::Launch::single_instance`).
+    // Only one August per Windows session, because two would share the store and overwrite
+    // `agent-bridge.json`. This plugin must be first: a second start then exits before it opens
+    // anything. The release test opts out (`background::Launch::single_instance`).
     let builder = tauri::Builder::default();
     let builder = if launch.single_instance() {
         builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -110,16 +97,14 @@ pub fn run() {
     };
 
     let app = builder
-        // Verified auto-update (commands::update): the plugin checks the
-        // release feed and verifies every download against `plugins.updater.pubkey`.
+        // Updates (commands::update). Every download is checked against `plugins.updater.pubkey`.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::update::UpdaterState::default())
         .manage(launch)
         .manage(commands::notify::KeepRunning::default())
-        // While Agent access is on, or a standing alert or background task is running (or after a
-        // `--background` launch), closing
-        // the main window hides it to the tray so the bridge keeps answering.
-        // The switch is read from `agent-bridge.json` at the moment of close.
+        // Closing the window hides it while Agent access is on, an alert or background task runs,
+        // or after a `--background` start. The setting is read from `agent-bridge.json` at that
+        // moment.
         .on_window_event(|window, event| {
             let tauri::WindowEvent::CloseRequested { api, .. } = event else { return };
             if window.label() != "main" {
@@ -142,12 +127,10 @@ pub fn run() {
             }
         })
         .setup(move |app| {
-            // `<appData>/store` is the Tauri counterpart of Electron's
-            // `<userData>/store`; every big store lands under it.
+            // Every large piece of saved data goes under `<appData>/store`.
             let data_dir = app.path().app_data_dir()?;
-            // One-time, read-only copy of an Electron install's store into
-            // the Tauri location. It runs only when this app has never
-            // written its own store directory, and never touches Electron's.
+            // Copy the store of an old Electron version once, only when this app has none yet. The
+            // old one is not changed.
             if let Some(roaming) = data_dir.parent() {
                 use august_runtime::migration::{migrate_electron_user_data, MigrationOutcome};
                 match migrate_electron_user_data(roaming, &data_dir.join("store")) {
@@ -164,8 +147,8 @@ pub fn run() {
             }
             let store = Store::new(data_dir.join("store"));
 
-            // Serve a self-hosted checkout only when its record says it was
-            // built by THIS version; after an update the bundle is served.
+            // Use a checkout only when this version built it. After an update the built-in pages
+            // are shown.
             let self_host = selfhost::SelfHost::new(data_dir.clone(), serving);
             if !tauri::is_dev() {
                 let version = app.package_info().version.to_string();
@@ -182,8 +165,8 @@ pub fn run() {
             let host: Arc<dyn BridgeHost> = channel_host.clone();
             let exchange = ExchangeVault::new(&data_dir);
             let mut agent_bridge = AgentBridge::new(data_dir, host);
-            // The MCP server and CLI ship as bundle resources; when present,
-            // the bridge reports their real paths to the renderer.
+            // The MCP server and command line ship with the app. When they are there, the bridge
+            // reports their real paths.
             if let Some(source) = commands::agent_bridge::agent_client_source(app.handle()) {
                 agent_bridge = agent_bridge.with_client_source(source);
             }

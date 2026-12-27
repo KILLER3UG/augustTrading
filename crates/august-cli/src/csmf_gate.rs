@@ -1,13 +1,13 @@
-//! Deterministic `--csmf-gate` enforcement for `august-cli` and `august-mcp`.
+//! The `--csmf-gate` check for `august-cli` and `august-mcp`. Twin of
+//! `src/services/trade/csmfGateCore.ts`: change both. It refuses or holds a commit for one of these
+//! reasons:
 //!
-//! Single Rust source of truth matching the verified K2-CSMF-v2 causal gate
-//! (kept in exact parity with `src/services/trade/csmfGateCore.ts`):
-//!   1. `csmf_neutral_gate`        : blocks `present_trade` when causal signal is not LONG_ENTRY / SHORT_ENTRY.
-//!   2. `csmf_direction_mismatch`  : blocks `present_trade` when direction opposes causal signal.
-//!   3. `csmf_missing_hedge`       : blocks `present_trade` unless a structured opposing `hedgeLeg` matches
-//!                                   `recommendedHedgeSymbol` OR the hedge symbol is cited as a standalone token in `rationale`.
-//!   4. `csmf_positive_ev_hold`    : Look-Before-You-Leap hold on the first `decline_trade` against a positive-EV
-//!                                   signal; allows a second decline only with an explicit hard-catalyst reason or `heldOnce`.
+//! - `csmf_neutral_gate`: a trade is presented while the signal is not LONG_ENTRY or SHORT_ENTRY.
+//! - `csmf_direction_mismatch`: the trade goes against the signal.
+//! - `csmf_missing_hedge`: no opposing `hedgeLeg` on `recommendedHedgeSymbol`, and the rationale
+//!   does not name that symbol.
+//! - `csmf_positive_ev_hold`: the first decline of a signal with a positive expected value is held.
+//!   The second one passes with a hard-catalyst reason or `heldOnce`.
 
 use serde_json::{json, Value};
 
@@ -44,8 +44,8 @@ fn norm_direction(raw: &str) -> Option<&'static str> {
     }
 }
 
-/// Match `symbol` on alphanumeric word boundaries so e.g. `OPUSDT` never matches `POPUSDT`.
-/// Always advances on UTF-8 char boundaries so non-ASCII input can never panic.
+/// Whether `text` has `symbol` as a whole word, so `OPUSDT` does not match `POPUSDT`. It moves by
+/// whole characters, so non-ASCII text cannot panic.
 fn contains_symbol_token(text: &str, symbol_upper: &str) -> bool {
     if symbol_upper.is_empty() {
         return false;

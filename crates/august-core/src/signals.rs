@@ -1,15 +1,10 @@
-//! Port of the TypeScript signals core: the deterministic signal resolver,
-//! the accuracy fold and the fixed-rule baseline lane.
+//! Settles signals over candles, sums up their accuracy, and runs the fixed-rule lanes they are
+//! compared with. Twin of `signalResolver.ts`, `signalAccuracy.ts` and `baselineLane.ts` in
+//! `src/services/signals/`: change both.
 //!
-//! Source modules: `src/services/signals/signalResolver.ts`,
-//! `src/services/signals/signalAccuracy.ts` and
-//! `src/services/signals/baselineLane.ts`.
-//!
-//! A signal is settled by walking closed candles after its emission: the first
-//! bar touching `entry` opens the position, the first bar after that touching
-//! `stop` or `target` decides, a bar touching both is drilled into 1m bars and
-//! settled stop-first when the order cannot be proven. Fees are charged only on
-//! a filled outcome, through the same one cost model as the TS.
+//! The first bar that touches `entry` opens the position. The first later bar that touches stop or
+//! target ends it. When a bar touches both, its 1m bars decide, and if they can't, the stop counts
+//! first. Fees count only on a filled signal.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -54,12 +49,8 @@ pub struct SignalCandle {
     pub volume: Option<f64>,
 }
 
-/// A signal's direction.
-///
-/// The TypeScript checks are `direction === 'long'` (price tests and bracket
-/// validation) and `direction === 'short'` (bracket validation only), so any
-/// other string takes the short price branch but skips direction validation.
-/// `Other` preserves exactly that behaviour at the wire boundary.
+/// A signal's direction. Any text but `long` and `short` is `Other`: priced as a short, but its
+/// levels are not checked. The TypeScript does the same.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignalDirection {
     Long,
@@ -124,8 +115,8 @@ impl SignalBracket {
     }
 }
 
-/// Where a signal stands. There is no `ambiguous` status: an unknowable bar
-/// order resolves stop-first and carries `ambiguous: true`.
+/// Where a signal stands. When the order inside a bar can't be known, the stop counts and
+/// `ambiguous` is true.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SignalStatus {
@@ -186,11 +177,8 @@ pub struct ResolutionDraft {
     pub mae_r: Option<f64>,
 }
 
-/// The same bracket geometry entered at every bar of the same tape.
-///
-/// Every field is optional because a stored resolution may carry only part of
-/// the object (the rule fields are added by the baseline lane); `base_rate_for`
-/// fills the first five.
+/// The same stop and target distances, entered at every bar. All fields are optional, because an
+/// old saved result may lack some. The lanes add the rule fields.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SignalBaseRate {
@@ -341,8 +329,7 @@ fn round6(v: f64) -> f64 {
     js_round(v * 1_000_000.0) / 1_000_000.0
 }
 
-/// Round-trip cost in R at this entry/stop through the one cost model.
-/// A plan whose risk distance is not measurable costs nothing here.
+/// Cost of both sides in R. Zero when the distance to the stop can't be measured.
 #[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware guard: NaN risk distance is "not measurable".
 pub fn signal_round_trip_cost_r(levels: &SignalLevels) -> f64 {
     if !(risk_per_unit(levels) > 0.0) {
@@ -364,8 +351,7 @@ fn touches(candle: &SignalCandle, direction: SignalDirection, price: f64) -> boo
     }
 }
 
-/// A long target is above (high reaches it), a short target below (low reaches
-/// it) — the mirror of `touches`, which is the entry/stop rule.
+/// A long's target is reached by the high, a short's by the low: the opposite of `touches`.
 fn touches_target(candle: &SignalCandle, direction: SignalDirection, price: f64) -> bool {
     if direction.is_long() {
         candle.high >= price
@@ -388,8 +374,7 @@ fn side_of(candle: &SignalCandle, direction: SignalDirection, levels: &SignalLev
     }
 }
 
-/// The 1m bars inside a coarse bar, complete enough to trust. Missing minutes
-/// make the ordering unknowable, which is an ambiguity, never a pass.
+/// The 1m bars inside a longer bar, or `None` when minutes are missing.
 fn drill_for(bar: &SignalCandle, drill: &[SignalCandle]) -> Option<Vec<SignalCandle>> {
     let want = SIGNAL_BAR_MS / SIGNAL_DRILL_BAR_MS;
     let end = bar.time.saturating_add(SIGNAL_BAR_MS);
@@ -406,11 +391,8 @@ fn drill_for(bar: &SignalCandle, drill: &[SignalCandle]) -> Option<Vec<SignalCan
     Some(inside)
 }
 
-/// The fill price and signed R of a stop-side exit on `bar`.
-///
-/// With `apply_gap`, a bar that opened beyond the stop fills at the open: the
-/// stop was already breached at the bar's first tick. Without it (the trigger
-/// bar's birth-tick convention) the fill is the stop price, exactly -1R.
+/// Price and R of a stop exit on `bar`. With `apply_gap`, a bar that opened past the stop fills at
+/// its open. Without it (the entry bar) the fill is the stop price, exactly -1R.
 fn stop_exit(
     bar: &SignalCandle,
     direction: SignalDirection,
@@ -543,10 +525,8 @@ fn entry_open_r(direction: SignalDirection, open: f64, entry: f64, risk: f64) ->
     signed_move(direction.is_long(), entry, open) / risk
 }
 
-/// Settle one signal, or return `None` while it is still open.
-///
-/// `coarse` and `drill` are ascending, CLOSED candles; `now` is the wall-clock
-/// bound the caller would have used for `Date.now()`.
+/// Settle one signal, or return `None` while it is open. The candles must be closed and in order.
+/// `now` is the current time.
 pub fn resolve_signal(
     signal: &SignalBracket,
     coarse: &[SignalCandle],
@@ -675,9 +655,8 @@ pub fn resolve_signal(
             });
         }
 
-        // A post-trigger bar that OPENED beyond the stop ordered itself at its
-        // first tick: the stop fired before anything later in the bar. Drill or
-        // not, that is a deterministic stop at the gap open.
+        // A later bar that opened past the stop: the stop came first, whatever the rest of the bar
+        // did.
         if i > trigger_index {
             let se = stop_exit(&bar, signal.direction, &levels, risk, true);
             if se.gap {
@@ -719,9 +698,8 @@ pub fn resolve_signal(
         let mut path = ResolvePath::Bar;
         if let Some(minutes) = minutes {
             path = ResolvePath::OneMinute;
-            // On the ENTRY bar the position does not exist until a minute
-            // touches the entry: a target printed before that is a price the
-            // signal never held. Post-trigger bars already have a position.
+            // On the entry bar, a target before the first touch of the entry does not count,
+            // because there was no position yet.
             let mut entry_seen = i > trigger_index;
             for (m_idx, minute) in minutes.iter().enumerate() {
                 if !entry_seen {
@@ -978,11 +956,8 @@ pub fn compare_to_rule(rows: &[SignalRow]) -> VsRuleVerdict {
     }
 }
 
-/// What the same levels would have done entering at every bar of this tape.
-///
-/// The sample is a MARKET entry right after each bar: the first price a trader
-/// can actually get is the NEXT bar's open. Null when the bracket has no
-/// risk/reward distance or no bar resolves with enough future tape to sample.
+/// How the same stop and target distances would have done from every bar, entered at the next bar's
+/// open. `None` without a usable distance, or when no bar has enough later candles.
 #[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware guards: NaN prices/distances are rejected.
 pub fn base_rate_for(signal: &SignalBracket, candles: &[SignalCandle]) -> Option<SignalBaseRate> {
     if candles.len() < 3 {
@@ -1022,9 +997,8 @@ pub fn base_rate_for(signal: &SignalBracket, candles: &[SignalCandle]) -> Option
             expires_at: emitted_at.saturating_add(duration),
         };
         let draft = resolve_signal(&bracket, candles, &[], bracket.expires_at);
-        // A null draft means the tape does not extend past this entry's expiry.
-        // A never-triggered draft with NO evaluated bar is the same truncated
-        // tape, so it is not a sample (counting it would score truncation as a loss).
+        // No result means the candles end too early. That is not a sample, and must not count as a
+        // loss.
         let Some(draft) = draft else { continue };
         if draft.status == ResolvedStatus::NeverTriggered && draft.used_bar_times.is_empty() {
             continue;
@@ -1062,9 +1036,8 @@ fn sma20(closes: &[f64]) -> Vec<f64> {
     out
 }
 
-/// One lane's entries, each a long at bar `i`'s close under the baseline's
-/// bracket, resolved by the ledger's own resolver. `outcome_rs` is per fill,
-/// in entry order.
+/// One lane: a long at the close of each entry bar, settled like a signal. `outcome_rs` is in entry
+/// order.
 pub fn resolve_long_lane(rule: &str, candles: &[SignalCandle], entry_indices: &[usize]) -> LongLane {
     let mut signals = 0_usize;
     let mut fills = 0_usize;
@@ -1079,8 +1052,7 @@ pub fn resolve_long_lane(rule: &str, candles: &[SignalCandle], entry_indices: &[
             continue;
         }
         signals += 1;
-        // The position opens with the NEXT bar: emittedAt just before it, so
-        // the signal bar's own close tick cannot grade its own entry.
+        // One ms before the next bar, so that the signal's own bar cannot settle it.
         let emitted_at = bar.time + SIGNAL_BAR_MS - 1;
         let bracket = SignalBracket {
             direction: SignalDirection::Long,
@@ -1168,8 +1140,7 @@ mod tests {
     }
 
     fn default_bracket() -> SignalBracket {
-        // The fixture generator emits direction "Long"; the TS only treats the
-        // exact lowercase "long" as a long, so this deserialises to `Other`.
+        // The fixture has "Long". Only lowercase "long" counts as a long, so this reads as `Other`.
         SignalBracket {
             direction: SignalDirection::Other,
             entry: 100.0,
@@ -1401,9 +1372,8 @@ mod tests {
 
     #[test]
     fn drill_waits_for_the_entry_minute_before_a_target_can_win() {
-        // Entry bar: both levels are inside the coarse bar, so the 1m series
-        // orders it. The first minute prints the target before any minute
-        // touches the entry; that target is a price the signal never held.
+        // The entry bar touches both levels. Its first minute prints the target before the entry is
+        // touched, so that target does not count.
         let signal = SignalBracket {
             direction: SignalDirection::Long,
             entry: 100.0,
@@ -1425,9 +1395,8 @@ mod tests {
         assert_eq!(draft.path, ResolvePath::OneMinute);
         assert_eq!(draft.exit_price, Some(101.0));
         assert_eq!(draft.gross_r, 1.0);
-        // The pre-entry minute is only an excursion bar, never the deciding
-        // one, so its 105 high is uncapped: 5R, not the 1R cap of a winning
-        // last minute.
+        // The minute before the entry counts for the best move only, so its 105 high gives the full
+        // 5R.
         assert_eq!(draft.mfe_r, Some(5.0));
         assert_eq!(draft.mae_r, Some(-0.2));
     }

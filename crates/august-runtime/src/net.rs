@@ -1,22 +1,13 @@
-//! The guarded HTTP client.
+//! The HTTP client for addresses the trader or a server chooses. It stops requests into the local
+//! network.
 //!
-//! Port of the network half of `shared/providerRequestPolicy.cjs` and the
-//! `fetchUpstream` path of `electron/providerTransport.cjs`, with the DNS
-//! TOCTOU window closed: the hostname is resolved once, inside reqwest's own
-//! resolver, and every resolved address is classified before a socket is
-//! opened. A redirect is followed manually and re-validated on every hop, and
-//! response bodies are read incrementally against a byte cap.
-//!
-//! The policy this file encodes:
-//!  - HTTPS for every host; plain HTTP only for a private/loopback host that
-//!    the caller opted into with [`GuardOptions::allow_loopback`].
-//!  - The link-local range (169.254.0.0/16, fe80::/10) is refused outright:
-//!    it is the cloud-metadata range, not a LAN.
-//!  - A resolved address that is private/reserved is a refusal, even when one
-//!    answer in a mixed response is public. `allow_loopback` relaxes only a
-//!    loopback literal (or `localhost`), never a public name resolving inward.
-//!  - Redirects: at most [`MAX_REDIRECT_HOPS`] hops, each one re-validated.
-//!  - Bodies: at most [`GuardOptions::max_body_bytes`] bytes.
+//! - https everywhere. http only for a local host, and only with [`GuardOptions::allow_loopback`].
+//! - 169.254.0.0/16 and fe80::/10 are always refused, because cloud computers keep their secrets
+//!   there.
+//! - The host is looked up once, inside the client, and every address is checked before connecting.
+//!   One private answer refuses the host, even with public ones beside it.
+//! - At most [`MAX_REDIRECT_HOPS`] redirects, each checked again.
+//! - At most [`GuardOptions::max_body_bytes`] of body.
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -38,8 +29,7 @@ const LINK_LOCAL_MESSAGE: &str =
     "Blocked: the target is a link-local address. That range includes the cloud metadata service.";
 const PRIVATE_MESSAGE: &str = "Blocked: the target is a private or loopback address.";
 
-/// Named loopback hosts accepted for plain-HTTP local model servers, matching
-/// the JS `LOCAL_HOSTS` set.
+/// Names of this computer that may use plain http, for a local model server.
 const LOCAL_HOSTS: [&str; 5] = ["localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"];
 
 /// Errors from the guarded client.
@@ -77,9 +67,7 @@ impl NetError {
 /// Configuration for [`GuardedClient`].
 #[derive(Clone, Debug)]
 pub struct GuardOptions {
-    /// Permit a literal loopback target (127.0.0.0/8, ::1, `localhost`) over
-    /// plain HTTP. Off by default. RFC1918 and link-local targets stay refused
-    /// even when this is on.
+    /// Allow a local address written as a number, or `localhost`, over http. Off by default.
     pub allow_loopback: bool,
     /// Byte cap for a response body, enforced per chunk while streaming.
     pub max_body_bytes: usize,
@@ -142,8 +130,8 @@ impl HttpRequest {
     }
 }
 
-/// The response of a guarded request: status and headers are available
-/// immediately, the body is consumed incrementally (and capped).
+/// A response. The status and headers are there at once, and the body is read in parts, up to the
+/// limit.
 pub struct HttpResponse {
     status: StatusCode,
     headers: HeaderMap,
@@ -220,16 +208,15 @@ impl HttpResponse {
     }
 }
 
-/// A reqwest client whose DNS answers are validated before connecting, whose
-/// redirects are followed manually, and whose bodies are capped.
+/// A client that checks every DNS answer, follows redirects itself and limits the body.
 pub struct GuardedClient {
     http: reqwest::Client,
     options: GuardOptions,
 }
 
 impl GuardedClient {
-    /// Build the client. `allow_loopback` is fixed at construction because the
-    /// resolver (which closes the TOCTOU window) is part of the client.
+    /// Build the client. `allow_loopback` is fixed here, because the DNS check inside the client
+    /// needs it.
     pub fn new(options: GuardOptions) -> Result<Self, NetError> {
         let resolver = Arc::new(GuardedResolver {
             allow_loopback: options.allow_loopback,
@@ -341,8 +328,7 @@ fn is_redirect(status: StatusCode) -> bool {
     )
 }
 
-/// The literal URL policy plus the loopback opt-in. Names are checked again by
-/// the resolver, which is the half that closes DNS rebinding.
+/// Check the URL itself. The DNS check looks at names again.
 fn validate_target(url: &Url, allow_loopback: bool) -> Result<(), NetError> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err(NetError::blocked(URL_POLICY_MESSAGE));
@@ -355,9 +341,8 @@ fn validate_target(url: &Url, allow_loopback: bool) -> Result<(), NetError> {
     if url.scheme() != "https" && !(url.scheme() == "http" && local) {
         return Err(NetError::blocked(URL_POLICY_MESSAGE));
     }
-    // The opt-in covers literal LOCAL targets only: loopback, and the RFC1918
-    // LAN ranges a trader's own model server sits on. Link-local (refused
-    // above) and public names stay refused whatever the opt-in says.
+    // Only addresses written as numbers: this computer, or the home network where the trader's
+    // model server may run. Public names never.
     let literal_allowed = |ip: IpAddr| is_loopback_ip(ip) || is_rfc1918_ip(ip);
     if local && (!allow_loopback || !(is_loopback_host(&host) || is_rfc1918_host(&host))) {
         return Err(NetError::blocked(PRIVATE_MESSAGE));
@@ -436,7 +421,7 @@ impl fmt::Display for ResolveError {
 
 impl std::error::Error for ResolveError {}
 
-// ─── Address classification (port of the JS helpers) ───────────────────────
+// ─── Address classification ───────────────────────────────────────────────
 
 fn normalize_host(host: &str) -> String {
     let mut host = host.trim().to_ascii_lowercase();
@@ -477,8 +462,7 @@ fn is_loopback_host(host: &str) -> bool {
     parse_host_ip(host).is_some_and(is_loopback_ip) || is_local_host_name(host)
 }
 
-/// The IPv4 address an IPv6 literal carries (mapped `::ffff:a.b.c.d` or
-/// compatible `::a.b.c.d`), matching the JS `ipv4FromIpv6`.
+/// The IPv4 address inside an IPv6 one (`::ffff:a.b.c.d` or `::a.b.c.d`).
 fn embedded_ipv4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
     let segments = v6.segments();
     let mapped = segments[..5].iter().all(|word| *word == 0) && segments[5] == 0xffff;
@@ -512,9 +496,8 @@ fn is_rfc1918_host(host: &str) -> bool {
     parse_host_ip(host).is_some_and(is_rfc1918_ip)
 }
 
-/// The per-answer half of the DNS guard: a private answer is allowed only for
-/// a literal local target the caller opted into. A public NAME that resolves
-/// inward is always refused, and link-local is never allowed.
+/// Check one DNS answer. A private address is fine only for a local host the caller allowed. A
+/// public name that points to one is always refused.
 fn resolver_allows(host: &str, ip: IpAddr, allow_loopback: bool) -> bool {
     if !is_private_or_reserved_ip(ip) {
         return true;
@@ -568,8 +551,7 @@ fn is_private_or_loopback_host(host: &str) -> bool {
     }
 }
 
-/// Is a RESOLVED address private, loopback, link-local or otherwise reserved?
-/// Mirrors the JS `isPrivateOrReservedIp`.
+/// Whether a looked-up address is private, local or otherwise reserved.
 fn is_private_or_reserved_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_private_or_reserved_v4(v4),
@@ -681,8 +663,8 @@ mod tests {
 
     #[test]
     fn lan_literals_follow_the_opt_in_and_public_dns_stays_refused() {
-        // A literal LAN target is the trader's own model server: refused by
-        // default, allowed by the opt-in, for every RFC1918 range.
+        // A network address written as a number is the trader's own model server: refused by
+        // default, allowed on request.
         for raw in [
             "http://10.0.0.1/",
             "http://172.16.5.4:11434/v1",
@@ -719,8 +701,8 @@ mod tests {
 
     #[tokio::test]
     async fn redirect_to_link_local_host_is_refused() {
-        // A redirect hop is re-validated: the opt-in covers the initial
-        // loopback address, never the metadata endpoint it redirects to.
+        // Each redirect is checked again: the permission is for the first address, not for the
+        // metadata address it points to.
         let addr = spawn().await;
         let error = client(true, 1024)
             .get(&format!("http://{addr}/to-private"))

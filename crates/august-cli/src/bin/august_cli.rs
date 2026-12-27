@@ -1,4 +1,4 @@
-//! `august-cli` — August's desk from a shell, native (no Node.js).
+//! `august-cli`: August's desk from a shell.
 //!
 //! Live (the desktop app open, Agent access on):
 //!   status | where | doctor | tools [name] | call <tool> [json|k=v…]

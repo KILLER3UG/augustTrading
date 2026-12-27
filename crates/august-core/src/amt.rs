@@ -1,19 +1,15 @@
-//! Deterministic, strictly causal AMT (Auction Market Theory) auction snapshot.
+//! The AMT (Auction Market Theory) auction snapshot. No I/O and no clock: the `asof` time is an
+//! input.
 //!
-//! Pure: no I/O, no clock reads (the `asof` time is an input). The rule set is
-//! the one the Clock A backtest measures in `quant/amt_backtest.py`
-//! (`amt_full_2step_signals`, `_volume_tier`, `rolling_value_area`,
-//! `va_overlap_pct`), so the live snapshot and the backtest read the same tape.
+//! The rules are those of the backtest in `quant/amt_backtest.py` (`amt_full_2step_signals`,
+//! `_volume_tier`, `rolling_value_area`, `va_overlap_pct`). Change both together.
 //!
-//! Every bar used is a CLOSED bar: when `asof_ms` is given, bars whose close
-//! time (`open_ms + tf_ms`) is after `asof_ms` are dropped before any read, so
-//! appending future bars can never change the snapshot.
+//! Only closed bars count. With `asof_ms`, bars that close after it are dropped first, so later
+//! bars can never change a snapshot.
 //!
-//! A feed that has no source is never invented: `btc_dominance_pct`,
-//! `btc_dominance_trend`, `total_mcap_trend` and `liquidation_imbalance` are
-//! always `null` and always named in `missing_feeds`, and a bar without
-//! `taker_buy_volume` yields `delta_sign: "neutral"` plus a `missing_feeds`
-//! entry instead of a guessed delta.
+//! A feed without a source is never made up. `btc_dominance_pct`, `btc_dominance_trend`,
+//! `total_mcap_trend` and `liquidation_imbalance` are always `null` and listed in `missing_feeds`.
+//! A bar without `taker_buy_volume` gives `delta_sign: "neutral"` and an entry in `missing_feeds`.
 
 use serde::{Deserialize, Serialize};
 
@@ -149,8 +145,7 @@ pub struct AmtSnapshot {
     pub asof_ms: i64,
 }
 
-/// Everything the detector reads. All candle series are raw (the detector
-/// sorts, dedups and truncates them causally itself).
+/// The detector's input. The candle series are raw: the detector sorts and cleans them.
 #[derive(Debug, Clone, Default)]
 pub struct AmtInput {
     pub symbol: String,
@@ -236,10 +231,8 @@ pub fn kline_open_ms(time: f64) -> Option<i64> {
     Some(if time < 1e12 { (time * 1000.0).round() as i64 } else { time.round() as i64 })
 }
 
-/// Sort by open time, drop duplicate open times (keep last), normalise the time
-/// to milliseconds, and drop every bar whose close time is after `asof_ms`.
-/// This is the ONLY window into the raw candles: every later read is a pure
-/// function of the returned closed bars.
+/// Sort by open time, keep the last of duplicate bars, convert times to milliseconds and drop bars
+/// that close after `asof_ms`. Every later read uses only the bars this returns.
 pub fn prepare_series(raw: &[Kline], tf_ms: i64, asof_ms: Option<i64>) -> Vec<Kline> {
     let mut kept: Vec<Kline> = Vec::with_capacity(raw.len());
     for k in raw {
@@ -268,10 +261,8 @@ pub fn prepare_series(raw: &[Kline], tf_ms: i64, asof_ms: Option<i64>) -> Vec<Kl
     out
 }
 
-/// Aggregate finer closed bars into a coarser timeframe (`open_ms` buckets).
-/// A bucket is kept only when it holds every `child_tf_ms` slot (so a partial
-/// bucket is never emitted). `taker_buy_volume` is summed only when every child
-/// carried it, otherwise it stays `None`.
+/// Merge closed bars into a longer timeframe. A bucket with a missing bar is left out.
+/// `taker_buy_volume` is summed only when every bar has it.
 pub fn aggregate_klines(bars: &[Kline], child_tf_ms: i64, target_tf_ms: i64) -> Vec<Kline> {
     if bars.is_empty() || target_tf_ms <= 0 || child_tf_ms <= 0 {
         return Vec::new();
@@ -325,8 +316,8 @@ fn true_ranges(bars: &[Kline]) -> Vec<f64> {
         .collect()
 }
 
-/// ATR14 at `index` (inclusive): the simple mean of true range over the last
-/// 14 closed bars, exactly `causal_atr` in `quant/amt_backtest.py`.
+/// ATR14 at `index`: the simple mean of the true range of the last 14 bars. Same as `causal_atr` in
+/// `quant/amt_backtest.py`.
 fn atr_at(tr: &[f64], index: usize) -> Option<f64> {
     if index + 1 < ATR_PERIOD {
         return None;
@@ -350,8 +341,7 @@ fn prior_mean_volume(bars: &[Kline], index: usize, window: usize) -> Option<f64>
     Some(sum / (end - start) as f64)
 }
 
-/// Volume delta of one bar: `2 * taker_buy - volume`. `None` when the bar has
-/// no real `taker_buy_volume` — the detector never invents one.
+/// Volume delta of one bar: `2 * taker_buy - volume`. `None` without a real `taker_buy_volume`.
 pub fn bar_delta(bar: &Kline) -> Option<f64> {
     let buy = bar.taker_buy_volume?;
     if !buy.is_finite() {
@@ -371,8 +361,8 @@ pub fn value_area(bars: &[Kline]) -> Option<(f64, f64, f64)> {
         "market::build_volume_profile expands the value area to 70% of total volume"
     );
     let profile = build_volume_profile(bars, VolumeProfileOptions { bins: Some(VA_BINS) })?;
-    // The shared profile rounds its prices for display. A sweep is decided by a
-    // strict comparison, so put the levels back on the exact half-bin grid.
+    // The shared profile rounds its prices for display. A sweep is a strict comparison, so put the
+    // levels back on the exact half-bin grid.
     let min = bars.iter().map(|k| k.low).fold(f64::INFINITY, f64::min);
     let max = bars.iter().map(|k| k.high).fold(f64::NEG_INFINITY, f64::max);
     let half_bin = (max - min) / VA_BINS as f64 / 2.0;
@@ -395,8 +385,8 @@ pub fn va_overlap_pct(prev_val: f64, prev_vah: f64, cur_val: f64, cur_vah: f64) 
     }
 }
 
-/// Volume tier of the read bar against the mean volume of the prior 48 setup
-/// bars (`_volume_tier` in `quant/amt_backtest.py`).
+/// Volume of the bar against the mean of the 48 setup bars before it. Same as `_volume_tier` in
+/// `quant/amt_backtest.py`.
 pub fn volume_tier(bar_volume: f64, prior_mean: Option<f64>) -> &'static str {
     let Some(mean) = prior_mean.filter(|m| *m > 0.0) else {
         return "average";
@@ -425,11 +415,8 @@ pub fn zone_of(price: f64, poc: f64) -> &'static str {
     }
 }
 
-/// The session tag for a UTC epoch-ms timestamp. Windows, in precedence order:
-/// `asian` 00:00-07:00, `london` 07:00-13:00, `new_york` 13:00-22:00, then
-/// `asian` again for 22:00-24:00. The windows are read in that order and the
-/// first match wins, so the 07:00 and 13:00 boundaries belong to the later
-/// session (london, then new_york).
+/// The session at a UTC time in ms: `asian` 00:00-07:00, `london` 07:00-13:00, `new_york`
+/// 13:00-22:00, then `asian` again. A boundary belongs to the later session.
 pub fn session_of_ms(ms: i64) -> &'static str {
     let day_ms = ms.div_euclid(86_400_000) * 86_400_000;
     let hour = ((ms - day_ms) / HOUR_MS) as u32;
@@ -467,16 +454,13 @@ pub fn market_cap_tier(symbol: &str) -> &'static str {
     }
 }
 
-/// The largest bin volume of a profile (the HVN / LVN thresholds are ratios of
-/// it, exactly as `build_volume_profile` computes them).
+/// The largest bin volume. The high and low volume thresholds are ratios of it.
 fn max_bin_volume(profile: &VolumeProfileRead) -> f64 {
     profile.bins.iter().map(|b| b.volume).fold(0.0, f64::max)
 }
 
-/// The profile's bin grid laid out densely (empty bins restored with volume 0),
-/// as `(price_low, price_high, volume)` sorted by price. `bins` is the bin
-/// count the profile was built with and `[min, max]` the price span it was
-/// built over (both always `VA_BINS` and the window's low/high in `detect`).
+/// All bins of the profile as `(price_low, price_high, volume)`, sorted by price, with the empty
+/// ones put back. `bins`, `min` and `max` must be the values the profile was built with.
 fn dense_bins(profile: &VolumeProfileRead, bins: usize, min: f64, max: f64) -> Vec<(f64, f64, f64)> {
     let count = bins.max(1);
     if !min.is_finite() || !max.is_finite() || !(max > min) {
@@ -517,10 +501,8 @@ fn bin_runs(grid: &[(f64, f64, f64)], predicate: impl Fn(f64) -> bool) -> Vec<(f
     runs
 }
 
-/// The next HVN above `price`: the midpoint of the first contiguous run of bins
-/// holding at least 66 % of the peak bin volume whose upper edge reaches or
-/// exceeds `price` (the `hvn` rule of `build_volume_profile`). `None` when no
-/// such node exists.
+/// The next high-volume node above `price`: the middle of the first run of bins that hold at least
+/// 66 % of the peak volume. `None` when there is none.
 fn next_hvn_above(profile: &VolumeProfileRead, price: f64, bins: usize, min: f64, max: f64) -> Option<f64> {
     let grid = dense_bins(profile, bins, min, max);
     let threshold = max_bin_volume(profile) * 0.66;
@@ -532,10 +514,8 @@ fn next_hvn_above(profile: &VolumeProfileRead, price: f64, bins: usize, min: f64
     runs.first().map(|(lo, hi)| (lo + hi) / 2.0)
 }
 
-/// The next LVN zone `[lo, hi]` above `price`: the first interior contiguous
-/// run of bins holding at most 15 % of the peak bin volume whose lower edge is
-/// at or above `price` (the `lvn` rule of `build_volume_profile`: the run
-/// never touches the profile's lowest or highest bin).
+/// The next low-volume zone `[lo, hi]` above `price`: the first run of bins that hold at most 15 %
+/// of the peak volume. A run at the edge of the profile does not count.
 fn next_lvn_above(profile: &VolumeProfileRead, price: f64, bins: usize, min: f64, max: f64) -> Option<[f64; 2]> {
     let grid = dense_bins(profile, bins, min, max);
     let threshold = max_bin_volume(profile) * 0.15;
@@ -566,10 +546,9 @@ pub fn is_exhaustion(bar: &Kline, tier: &str, atr: f64) -> bool {
     tier == "low" && (bar.high - bar.low) < EXHAUSTION_RANGE_ATR * atr
 }
 
-/// Absorption: high / extreme_high volume, a strong delta (`|delta| >= 20 %` of
-/// volume) that OPPOSES the trade direction, and a small body
-/// (`<= 50 %` of range). `direction` is `1` for a long candidate, `-1` for a
-/// short candidate, `0` when there is no location (either delta sign counts).
+/// Absorption: high volume, a delta of at least 20 % of the volume against the trade, and a body of
+/// at most 50 % of the range. `direction` is `1` for long, `-1` for short, and `0` when either
+/// delta sign counts.
 pub fn is_absorption(bar: &Kline, tier: &str, delta: Option<f64>, direction: i8) -> bool {
     if !matches!(tier, "high" | "extreme_high") {
         return false;
@@ -597,8 +576,8 @@ pub fn is_continuation(bar: &Kline, tier: &str, delta: Option<f64>) -> bool {
     solid && ((bar.close > bar.open && d > 0.0) || (bar.close < bar.open && d < 0.0))
 }
 
-/// The effort-vs-result read on one bar: `exhaustion` | `absorption` |
-/// `continuation` | `neutral`, in that precedence order.
+/// What the volume achieved on one bar: `exhaustion`, `absorption`, `continuation` or `neutral`,
+/// checked in that order.
 pub fn effort_result(bar: &Kline, tier: &str, delta: Option<f64>, direction: i8, atr: f64) -> &'static str {
     if is_exhaustion(bar, tier, atr) {
         "exhaustion"
@@ -611,9 +590,8 @@ pub fn effort_result(bar: &Kline, tier: &str, delta: Option<f64>, direction: i8,
     }
 }
 
-/// The step-2 confirmation on one bar: volume above the mean of the prior 20
-/// bars, a solid body (`>= 60 %` of range) and a delta sign plus close
-/// direction matching the direction (`1` long, `-1` short).
+/// The confirmation of step 2: volume above the mean of the 20 bars before, a body of at least 60 %
+/// of the range, and delta and close in the trade's direction (`1` long, `-1` short).
 pub fn confirms_direction(bar: &Kline, prior_volume_mean: Option<f64>, delta: Option<f64>, direction: i8) -> bool {
     let Some(mean) = prior_volume_mean.filter(|m| *m > 0.0) else { return false };
     let Some(d) = delta else { return false };
@@ -642,13 +620,13 @@ pub type ValueArea = (f64, f64, f64);
 /// Stop guard beyond the sweep, in ATR (`0.2 * ATR14` in the backtest).
 pub const STOP_GUARD_ATR: f64 = 0.2;
 
-/// The measured entry model in one direction (`1` long, `-1` short), exactly as
-/// `amt_full_2step_signals` reads it, or `None`.
+/// The entry model in one direction (`1` long, `-1` short), as in `amt_full_2step_signals`, or
+/// `None`.
 ///
-/// Model 1 (sweep & reclaim) reads the anomaly bar against the value area it
-/// traded into (`before`). Model 2 (POC retest, anti-chase) needs the anomaly bar
-/// extended more than 1.5 ATR beyond the far edge and the CONFIRMING bar to sweep
-/// the POC of the value area that includes the anomaly bar (`after`).
+/// Model 1 (sweep and reclaim) compares the anomaly bar with the value area it traded into
+/// (`before`). Model 2 (POC retest) needs the anomaly bar more than 1.5 ATR beyond the far edge,
+/// and the confirming bar to sweep the POC of the value area that includes the anomaly bar
+/// (`after`).
 fn entry_model(
     anomaly: &Kline,
     confirm: Option<&Kline>,
@@ -674,8 +652,8 @@ fn entry_model(
     confirm.filter(|c| extended && c.high >= poc && poc > c.close).map(|_| "poc_retest")
 }
 
-/// The backtest's bracket check: the target (far edge of the value area) and the
-/// structural stop must both be on the right side of the entry price.
+/// Whether the target (far edge of the value area) and the stop are on the right sides of the
+/// entry.
 fn bracket_ok(anomaly: &Kline, confirm: &Kline, model: &str, after: ValueArea, atr: f64, direction: i8) -> bool {
     let (val, poc, vah) = after;
     let guard = STOP_GUARD_ATR * atr;
@@ -691,8 +669,8 @@ fn bracket_ok(anomaly: &Kline, confirm: &Kline, model: &str, after: ValueArea, a
 
 // ─── higher-timeframe context & BTC regime ─────────────────────────────────
 
-/// `prior_trend` from the closed 4h bars: `uptrend_4h` / `downtrend_4h` when
-/// the last close moved at least 1 % over 6 bars, else `range_4h`.
+/// `prior_trend`: `uptrend_4h` or `downtrend_4h` when the last close moved at least 1 % over 6 bars
+/// of 4h, else `range_4h`.
 fn prior_trend_read(bars_4h: &[Kline]) -> &'static str {
     if bars_4h.len() <= HTF_TREND_LOOKBACK {
         return "range_4h";
@@ -712,10 +690,9 @@ fn prior_trend_read(bars_4h: &[Kline]) -> &'static str {
     }
 }
 
-/// `htf_structure` from the closed 4h bars: the swing high/low are the extremes
-/// of the last `HTF_STRUCTURE_LOOKBACK` bars before the last one. A close
-/// beyond a swing is a break; otherwise the trend and the side of the midpoint
-/// decide, and anything else is `range`.
+/// `htf_structure`: the swing high and low are the extremes of the `HTF_STRUCTURE_LOOKBACK` bars
+/// before the last one. A close beyond one is a break. Else the trend and the side of the midpoint
+/// decide, and what is left is `range`.
 fn htf_structure_read(bars_4h: &[Kline]) -> &'static str {
     if bars_4h.len() < 3 {
         return "range";
@@ -738,8 +715,8 @@ fn htf_structure_read(bars_4h: &[Kline]) -> &'static str {
     }
 }
 
-/// True when BTC's last closed 1h bar is above its 1h EMA50 (the backtest's BTC
-/// filter). `None` when the history is too short or the bars are longer than 1h.
+/// Whether BTC's last closed 1h bar is above its EMA50. `None` when there are too few bars, or they
+/// are longer than 1h.
 pub fn btc_above_1h_ema(btc_bars: &[Kline], tf_ms: i64) -> Option<bool> {
     if tf_ms > HOUR_MS {
         return None;
@@ -749,12 +726,13 @@ pub fn btc_above_1h_ema(btc_bars: &[Kline], tf_ms: i64) -> Option<bool> {
     hourly.last().map(|k| k.close > ema)
 }
 
-/// `btc_state` from the closed BTC bars on the setup TF. It is
-/// `aggressive_selloff` when its 48-bar return is -3 % or worse, and
-/// `below_1h_ema50` when it is only not above its 1h EMA50 (the backtest's BTC
-/// filter). Both block alt longs, never shorts; `impulse_up_no_first_pullback` on a +5 % run with no ATR pullback
-/// from the window high; `healthy_pullback_complete` on a +5 % run that has
-/// already pulled back at least one ATR; everything else is `range`.
+/// `btc_state` from the closed BTC bars on the setup timeframe, over 48 bars:
+///
+/// - `aggressive_selloff`: down 3 % or more.
+/// - `below_1h_ema50`: not above the 1h EMA50. Like the selloff, it blocks alt longs, never shorts.
+/// - `impulse_up_no_first_pullback`: up 5 % or more, with no pullback of one ATR yet.
+/// - `healthy_pullback_complete`: up 5 % or more, after such a pullback.
+/// - `range`: everything else.
 pub fn btc_state_read(btc_bars: &[Kline], above_1h_ema: Option<bool>) -> &'static str {
     if window_return_pct(btc_bars, BTC_RETURN_WINDOW).is_some_and(|ret| ret <= BTC_SELLOFF_RETURN_PCT) {
         return "aggressive_selloff";
@@ -786,8 +764,8 @@ pub fn btc_state_read(btc_bars: &[Kline], above_1h_ema: Option<bool>) -> &'stati
     "range"
 }
 
-/// Percentage return of a series over the last `window` bars (`None` when the
-/// series is too short or the base price is not positive).
+/// Return in percent over the last `window` bars. `None` with too few bars, or a base price that is
+/// not positive.
 fn window_return_pct(bars: &[Kline], window: usize) -> Option<f64> {
     if bars.len() <= window {
         return None;
@@ -800,9 +778,8 @@ fn window_return_pct(bars: &[Kline], window: usize) -> Option<f64> {
     Some((last - base) / base * 100.0)
 }
 
-/// `coin_vs_btc_rs`: the symbol's 48-bar return minus BTC's, in percentage
-/// points; `>= +1` outperforming, `<= -1` lagging, else neutral (or neutral
-/// with no BTC series).
+/// `coin_vs_btc_rs`: the coin's 48-bar return minus BTC's, in percentage points. `+1` or more is
+/// outperforming, `-1` or less is lagging, else neutral.
 pub fn coin_vs_btc_read(coin: &[Kline], btc: &[Kline]) -> &'static str {
     let (Some(coin_ret), Some(btc_ret)) = (window_return_pct(coin, BTC_RETURN_WINDOW), window_return_pct(btc, BTC_RETURN_WINDOW)) else {
         return "neutral";
@@ -817,8 +794,8 @@ pub fn coin_vs_btc_read(coin: &[Kline], btc: &[Kline]) -> &'static str {
     }
 }
 
-/// The prior completed Monday-Sunday (UTC) week's classic pivot `(H + L + C) / 3`. Falls back to
-/// the last `<= 168` setup bars when no bar sits in the previous week.
+/// The pivot `(H + L + C) / 3` of the last full week (Monday to Sunday, UTC). Without bars in that
+/// week, it uses the last 168 setup bars.
 fn weekly_pivot(bars_4h: &[Kline], bars_setup: &[Kline]) -> f64 {
     let last_ms = bars_setup
         .last()
@@ -865,24 +842,23 @@ fn last_ema(closes: &[f64], period: usize) -> Option<f64> {
     crate::indicators::ema_series(closes, period).into_iter().flatten().last()
 }
 
-/// True when BTC's state blocks an alt long: a selloff on its 48-bar return, or
-/// not above its 1h EMA50 (the backtest's BTC filter).
+/// Whether BTC's state blocks an alt long: a selloff, or not above its 1h EMA50.
 pub fn btc_blocks_longs(state: &str) -> bool {
     matches!(state, "aggressive_selloff" | "below_1h_ema50")
 }
 
 // ─── the snapshot ───────────────────────────────────────────────────────────
 
-/// A series whose newest closed bar ended more than this many bars ago is old
-/// data (a delisted coin, a saved file), not a live read.
+/// A series whose last closed bar ended more bars ago than this is old (a delisted coin, a saved
+/// file).
 const STALE_AFTER_BARS: i64 = 2;
 
 fn is_stale(bars: &[Kline], tf_ms: i64, now_ms: i64) -> bool {
     bars.last().is_some_and(|k| now_ms - (k.time as i64 + tf_ms) > STALE_AFTER_BARS * tf_ms)
 }
 
-/// The newest closed setup bar. The anomaly bar may be the one before it and
-/// needs 48 prior bars, so 50 closed setup bars are the minimum.
+/// The newest closed setup bar. At least 50 are needed: the anomaly bar can be the one before it,
+/// and needs 48 bars of its own.
 fn setup_index(bars: &[Kline]) -> Option<usize> {
     let last = bars.len().checked_sub(1)?;
     if last < VA_LOOKBACK + 1 {
@@ -892,11 +868,8 @@ fn setup_index(bars: &[Kline]) -> Option<usize> {
     }
 }
 
-/// Build the deterministic AMT auction snapshot from closed candle series.
-///
-/// Returns `Err` only when there is no closed setup bar or too little history
-/// for the 48-bar value area; every feed that is absent is reported in
-/// `missing_feeds` and set to `null` (or a neutral word) instead of invented.
+/// Build the snapshot. `Err` only when there are too few closed setup bars for the value area. A
+/// feed that is absent is listed in `missing_feeds`.
 pub fn detect(input: &AmtInput) -> Result<AmtSnapshot, String> {
     let setup_tf_ms = timeframe_ms(&input.tf_setup).ok_or_else(|| format!("unsupported setup timeframe \"{}\"", input.tf_setup))?;
     let trigger_tf_ms = timeframe_ms(&input.tf_trigger).ok_or_else(|| format!("unsupported trigger timeframe \"{}\"", input.tf_trigger))?;
@@ -945,10 +918,8 @@ pub fn detect(input: &AmtInput) -> Result<AmtSnapshot, String> {
     let last = setup_index(&setup).ok_or_else(|| format!("insufficient setup bars: need more than {VA_LOOKBACK} closed bars, got {}", setup.len()))?;
     let close_ms = |k: &Kline, tf_ms: i64| k.time as i64 + tf_ms;
 
-    // The confirming bar is the newest closed trigger bar; the anomaly bar is the
-    // newest setup bar that had already CLOSED when the confirming bar OPENED, so
-    // step 2 is always a strictly later bar. A trigger series that lags the setup
-    // series confirms nothing.
+    // The confirming bar is the newest closed trigger bar. The anomaly bar is the newest setup bar
+    // that had closed when the confirming bar opened, so step 2 is always later than step 1.
     let trigger_bar = trigger
         .last()
         .copied()
@@ -960,8 +931,8 @@ pub fn detect(input: &AmtInput) -> Result<AmtSnapshot, String> {
     let bar = setup[a];
     let price = trigger_bar.map_or(setup[last].close, |tb| tb.close);
 
-    // `before` is the value area the anomaly bar traded into (its prior 48 bars);
-    // `after` includes it, and is the one the levels and the bracket use.
+    // `before` is the value area the anomaly bar traded into. `after` includes that bar, and the
+    // levels and the bracket use it.
     let before = value_area(&setup[a - VA_LOOKBACK..a]).ok_or("value area: no profile over the prior 48 setup bars")?;
     let current_window = &setup[a + 1 - VA_LOOKBACK..=a];
     let after = value_area(current_window).ok_or("value area: no profile over the last 48 setup bars")?;
@@ -978,8 +949,7 @@ pub fn detect(input: &AmtInput) -> Result<AmtSnapshot, String> {
     let zone = zone_of(price, poc);
     let trigger_delta = trigger_bar.and_then(|tb| bar_delta(&tb));
 
-    // Missing real taker volume is named, never fabricated: the setup bar's
-    // delta drives `delta_sign` / effort, the trigger bar's drives step 2.
+    // Name missing taker volume. `delta_sign` needs it on the setup bar, step 2 on the trigger bar.
     let mut missing_feeds: Vec<String> = MISSING_FEEDS_ALWAYS.iter().map(|s| s.to_string()).collect();
     if delta.is_none() || (trigger_bar.is_some() && trigger_delta.is_none()) {
         missing_feeds.push("taker_buy_volume".to_string());
@@ -989,8 +959,8 @@ pub fn detect(input: &AmtInput) -> Result<AmtSnapshot, String> {
         missing_feeds.push("four_hour_klines".to_string());
     }
 
-    // Read both directions and keep the one that completes the measured rule, else
-    // the one whose entry model is present, else the side the anomaly bar sits on.
+    // Read both directions. Keep the one that completes the rule, else the one with an entry model,
+    // else the side the anomaly bar is on.
     let trigger_prior = trigger.len().checked_sub(1).and_then(|i| prior_mean_volume(&trigger, i, STEP2_VOLUME_MEAN_BARS));
     let read = |direction: i8| {
         let model = entry_model(&bar, trigger_bar.as_ref(), before, after, atr, direction);

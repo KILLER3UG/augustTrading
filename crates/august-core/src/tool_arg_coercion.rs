@@ -1,60 +1,24 @@
-//! Port of `src/services/analysis/toolArgCoercionCore.ts` — pure tolerant
-//! JSON parsing, tool-argument coercion, canonical argument hashing, typed
-//! repair rejection payloads and the in-process coercion audit log.
+//! Repairs the arguments a model sends to a tool: broken JSON, numbers as text, wrong capitals.
+//! Also hashes arguments and logs the repairs. Twin of
+//! `src/services/analysis/toolArgCoercionCore.ts`: change both. The tests replay
+//! `tests/fixtures/tool_arg_coercion.json`, which `scripts/export-rust-parity-fixtures.ts` writes
+//! from the TypeScript.
 //!
-//! The TypeScript module stays authoritative until parity is proven:
-//! `crates/august-core/tests/fixtures/tool_arg_coercion.json` is generated
-//! FROM it by `scripts/export-rust-parity-fixtures.ts`, and the tests below
-//! replay every case.
+//! It has its own JSON reader and writer, because `serde_json` refuses `1e400`, cannot hold NaN,
+//! infinity or `undefined`, and writes some numbers differently.
 //!
-//! JavaScript semantics handled explicitly (JS → this port):
-//!  - **JSON.parse/JSON.stringify are not serde_json.** The module has its own
-//!    strict JSON parser and stringifier because serde_json would reject
-//!    `1e400` (JS yields `Infinity`), cannot hold `NaN`/`Infinity`/`undefined`,
-//!    and spells numbers with ryu (`1e20`) where JS prints the plain decimal
-//!    (`100000000000000000000`). Finite numbers are spelled by
-//!    `math::js_number_to_string`; non-finite numbers are `null` inside a
-//!    stringified payload, exactly like `JSON.stringify`.
-//!  - **Duplicate object keys**: the last value wins but the first position is
-//!    kept (JS object assignment); the fixture pins `{"a":1,"b":2,"a":3}`.
-//!  - **Object key order in JSON.stringify**: array-index keys (`"0"` ..
-//!    `"4294967294"`) come first in ascending numeric order, then every other
-//!    key in insertion order. This is why the canonical hash of `{10,2}` is
-//!    `{"2":…,"10":…}` even though `localeCompare` sorted `"10"` first.
-//!  - **`localeCompare` is ICU collation**, locale-dependent and unavailable
-//!    here. The port sorts by UTF-16 code unit (`utf16_cmp`); the fixture only
-//!    pins pairs where collation and code-unit order agree (ASCII lowercase,
-//!    digits, `a/e/é/α/日`). Keys like `"B"` vs `"a"`, `"é"` vs `"z"` or an
-//!    emoji can hash differently in the two implementations.
-//!  - **Strings are UTF-16 in JS, UTF-8 here**: sorting compares UTF-16 code
-//!    units (a supplementary character sorts before U+E000, unlike Rust's
-//!    byte order); `\uXXXX` escapes that form a valid surrogate pair become one
-//!    char, while a lone surrogate becomes U+FFFD because a Rust `String`
-//!    cannot hold one (JS keeps the lone half).
-//!  - **`Math.max` propagates NaN**, Rust's `f64::max` ignores it
-//!    (`js_math_max`); `Math.floor` matches `f64::floor`. `Math.round` is not
-//!    used by this module.
-//!  - **`\s`, `trim`** use the ECMAScript WhiteSpace + LineTerminator set
-//!    (`is_js_whitespace`): U+0085 is not whitespace and U+FEFF is. JSON.parse
-//!    itself only skips space/tab/LF/CR; the tolerant wrapper trims the wider
-//!    JS set first.
-//!  - **`undefined`**: object values are dropped, array elements become
-//!    `null`, and `canonicalizeArgsForHash` normalizes a top-level `undefined`
-//!    to `null`.
-//!  - **`-0`**: JSON.parse keeps it; the canonical stringifier prints `0`
-//!    (JSON.stringify does too), but the coerced argument bag keeps `-0`
-//!    (the fixture tags it `{ "$number": "-0" }`).
-//!  - **`/i` on the fence-language tokens** is ported as ASCII
-//!    case-insensitive; JS case folding of non-ASCII (e.g. `ſ` for `s`) is not
-//!    reproduced. The alternation order is kept, so `` ```jsonc `` is read as
-//!    language `json` followed by `c` (a quirk the fixture pins).
-//!  - **Deep nesting** is recursive with a `MAX_JSON_DEPTH` guard; V8 throws a
-//!    RangeError at its own stack limit, which `parseTolerantJsonObject`
-//!    catches as `null`.
-//!  - `toLowerCase` is the locale-independent Unicode default mapping, the
-//!    same one Rust applies. The audit log is process-global in both; Rust
-//!    guards it with a `Mutex` and takes `now_ms` explicitly (the TS default is
-//!    `Date.now()`).
+//! Where JavaScript behaves differently:
+//!
+//! - A repeated key keeps its first place and its last value.
+//! - Number-like keys come first when an object is written, in ascending order.
+//! - `undefined` is dropped from objects and becomes `null` in arrays.
+//! - `-0` is kept, and written as `0`.
+//! - Whitespace is JavaScript's set (`is_js_whitespace`).
+//! - `Math.max` passes NaN on (`js_math_max`).
+//! - Half of a character pair becomes U+FFFD, because Rust text cannot hold it.
+//!
+//! Known difference: the TypeScript sorts keys with `localeCompare`, this file by UTF-16 unit. Keys
+//! such as `"B"` and `"a"` can therefore give another hash.
 
 use std::cmp::Ordering;
 use std::sync::Mutex;
@@ -63,10 +27,8 @@ use crate::math::js_number_to_string;
 
 // ── JavaScript value ──────────────────────────────────────────────────────
 
-/// A JavaScript value: JSON plus `undefined` and non-finite numbers, with
-/// objects as insertion-ordered entries so `JSON.stringify` property order
-/// can be reproduced. Objects come from JSON text or serde maps; duplicate
-/// keys never survive into an instance.
+/// A JavaScript value: JSON plus `undefined` and non-finite numbers. Objects keep the order of
+/// their keys and have no repeats.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsValue {
     Undefined,
@@ -130,9 +92,8 @@ impl From<serde_json::Value> for JsValue {
 
 // ── JavaScript string primitives ─────────────────────────────────────────
 
-/// ECMAScript `WhiteSpace` + `LineTerminator`: what `\s`, `trim` and
-/// `trimEnd` match. Deliberately not `char::is_whitespace`: JS does not treat
-/// U+0085 NEL as whitespace, and it does treat U+FEFF as one.
+/// JavaScript's whitespace: what `\s` and `trim` match. Unlike `char::is_whitespace` it has U+FEFF
+/// and lacks U+0085.
 fn is_js_whitespace(c: char) -> bool {
     matches!(
         c,
@@ -162,10 +123,8 @@ fn js_trim_end(text: &str) -> &str {
     text.trim_end_matches(is_js_whitespace)
 }
 
-/// JavaScript string ordering: lexicographic by UTF-16 code unit. (Rust's
-/// `str` order is by UTF-8 bytes, which is code-point order and differs for a
-/// supplementary character against a BMP one above U+E000.) This stands in
-/// for `localeCompare`, which is ICU collation (see the module docs).
+/// Order by UTF-16 unit, which differs from Rust's order above U+FFFF. Used in place of
+/// `localeCompare`; see the top of this file.
 fn utf16_cmp(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
@@ -183,10 +142,7 @@ fn js_math_max(a: f64, b: f64) -> f64 {
 
 // ── JSON.stringify ───────────────────────────────────────────────────────
 
-/// `ToString(Number)` is `math::js_number_to_string`; a string is quoted with
-/// the JSON escape set (control characters as `\u00XX`, everything else
-/// literal). Lone surrogates are impossible in a Rust `String`; JS escapes
-/// them as `\udXXX`.
+/// Write a string with JSON's escapes. Only control characters become `\u00XX`.
 fn write_json_string(text: &str, out: &mut String) {
     out.push('"');
     for ch in text.chars() {
@@ -207,8 +163,8 @@ fn write_json_string(text: &str, out: &mut String) {
     out.push('"');
 }
 
-/// A canonical array index (`"0"` .. `"4294967294"`): the keys JS orders
-/// first and numerically. `"4294967295"` (2^32 − 1) is NOT one.
+/// A key JavaScript treats as an array index (`"0"` to `"4294967294"`). These come first, in number
+/// order.
 fn array_index(key: &str) -> Option<u32> {
     let bytes = key.as_bytes();
     if bytes.is_empty() || bytes.len() > 10 {
@@ -296,8 +252,7 @@ fn ordered_entries(entries: &[(String, JsValue)]) -> Vec<(&String, &JsValue)> {
     ordered
 }
 
-/// `JSON.stringify`: `None` is JS `undefined` (only for a top-level
-/// `undefined`, or a function/symbol this value can never hold).
+/// `JSON.stringify`. `None` when the value itself is `undefined`.
 pub fn js_json_stringify(value: &JsValue) -> Option<String> {
     let mut out = String::new();
     write_json(value, &mut out)?;
@@ -306,8 +261,7 @@ pub fn js_json_stringify(value: &JsValue) -> Option<String> {
 
 // ── JSON.parse ───────────────────────────────────────────────────────────
 
-/// Guard against a stack overflow on hostile nesting. V8's own parser is
-/// recursive too and throws RangeError at its stack limit.
+/// Deeper JSON is refused, so that it cannot overflow the stack.
 const MAX_JSON_DEPTH: usize = 1024;
 
 struct JsonParser<'a> {
@@ -553,9 +507,8 @@ impl<'a> JsonParser<'a> {
     }
 }
 
-/// `JSON.parse` for text already known to be JSON-shaped: strict grammar,
-/// duplicate keys last-wins, numbers as f64 (overflow becomes Infinity,
-/// `-0` keeps its sign), `\u` escapes decoded.
+/// `JSON.parse`: strict, the last of repeated keys wins, too large numbers become infinity, and
+/// `-0` keeps its sign.
 fn parse_js_json(text: &str) -> Option<JsValue> {
     let mut parser = JsonParser::new(text);
     parser.skip_ws();
@@ -568,9 +521,7 @@ fn parse_js_json(text: &str) -> Option<JsValue> {
     }
 }
 
-/// The numeric value of a JSON number literal (or a regex-validated numeric
-/// string): correctly rounded, overflow to ±Infinity, underflow to ±0, and a
-/// preserved negative zero, matching `Number()`.
+/// The value of a checked number text, as `Number()` gives it.
 fn parse_js_numeric_literal(text: &str) -> f64 {
     match text.parse::<f64>() {
         Ok(value) => {
@@ -651,10 +602,8 @@ fn strip_trailing_commas_outside_strings(input: &str) -> String {
     out
 }
 
-/// `` /^```(?:json|jsonc|js|javascript|ts)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i ``:
-/// the language alternation keeps its order (so `jsonc` is read as `json`
-/// plus a `c` capture), and the lazy capture plus the final trim make the
-/// optional newlines unobservable.
+/// `` /^```(?:json|jsonc|js|javascript|ts)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i ``. The order of the
+/// names matters: `jsonc` reads as `json` and leaves a `c` in the text.
 fn strip_full_fence(text: &str) -> Option<String> {
     if text.len() < 6 || !text.starts_with("```") || !text.ends_with("```") {
         return None;
@@ -711,9 +660,8 @@ pub fn strip_json_markdown_fences(raw: &str) -> String {
     strip_trailing_commas_outside_strings(&cleaned)
 }
 
-/// Parse a JSON object tolerantly (markdown fences and trailing commas are
-/// stripped first). A non-object payload is wrapped as `{ value: payload }`;
-/// `None` is the TS `null` for text that is still not valid JSON.
+/// Read a JSON object, ignoring code fences and trailing commas. Any other value becomes `{ value:
+/// … }`. `None` when it still isn't JSON.
 pub fn parse_tolerant_json_object(raw: &str) -> Option<JsValue> {
     let cleaned = strip_json_markdown_fences(raw);
     if cleaned.is_empty() {
@@ -752,8 +700,8 @@ fn normalize_for_hash(value: &JsValue) -> JsValue {
     }
 }
 
-/// Deterministically sorted JSON for an argument bag, so `{a:1,b:2}` and
-/// `{b:2,a:1}` hash identically while `1` and `"1"` do not.
+/// JSON with sorted keys, so that `{a:1,b:2}` and `{b:2,a:1}` get the same hash. `1` and `"1"` stay
+/// different.
 pub fn canonicalize_args_for_hash(value: &JsValue) -> String {
     js_json_stringify(&normalize_for_hash(value)).unwrap_or_else(|| "undefined".to_string())
 }
@@ -954,8 +902,7 @@ fn is_comma_num(text: &str) -> bool {
     index == bytes.len()
 }
 
-/// `Number(text)` for text a numeric regex already validated: normalize the
-/// mantissa to `digits.digits` so Rust's parser sees what JS does.
+/// `Number(text)` for text that a number regex accepted.
 fn js_string_to_number(text: &str) -> f64 {
     let trimmed = text.trim();
     let (sign, rest) = match trimmed.as_bytes().first() {
@@ -982,8 +929,8 @@ fn js_string_to_number(text: &str) -> f64 {
     parse_js_numeric_literal(&normalized)
 }
 
-/// A string that is a finite number, after trimming (and removing thousands
-/// separators). `None` for "", "abc", "NaN", "Infinity", "1e400".
+/// The number in a text, without spaces and thousands separators. `None` for "", "abc", "NaN",
+/// "Infinity" and "1e400".
 fn parse_finite_numeric_string(value: &JsValue) -> Option<f64> {
     let JsValue::String(text) = value else {
         return None;
@@ -1008,8 +955,8 @@ fn parse_finite_numeric_string(value: &JsValue) -> Option<f64> {
     }
 }
 
-/// Tolerantly normalize casing aliases, numeric strings and scalar → array
-/// targets for the trading tools without mutating `raw_args`.
+/// Repair the arguments of a trading tool: other names and capitals, numbers as text, and single
+/// values where a list belongs. `raw_args` is not changed.
 pub fn coerce_tool_arguments(tool_name: &str, raw_args: Option<&JsValue>) -> CoercedToolArgs {
     let mut out: Vec<(String, JsValue)> = match raw_args {
         Some(JsValue::Object(entries)) => entries.clone(),
@@ -1205,8 +1152,8 @@ fn entry_opt_string(entries: &[(String, JsValue)], key: &str) -> Option<String> 
     }
 }
 
-/// Update `autoRepairRemaining` on an already-formatted typed repair payload,
-/// optionally behind a prose prefix ending in a line break before `{`.
+/// Update `autoRepairRemaining` in a refusal that is already text, also when a sentence stands
+/// before the `{`.
 pub fn stamp_auto_repair_budget_on_rejection(
     content: &str,
     auto_repair_remaining: f64,
@@ -1283,9 +1230,7 @@ fn audit_lock() -> std::sync::MutexGuard<'static, Vec<CoercionAuditRecord>> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Record silent argument coercions for diagnostics. Empty trails are not
-/// recorded; the log keeps the last 100 records. `now_ms` is the TS
-/// `Date.now()` default, made explicit for determinism.
+/// Log the repairs of one call. No repairs, no entry. Keeps the last 100.
 pub fn record_coercion_audit(tool: &str, coercions: &[String], now_ms: f64) {
     if coercions.is_empty() {
         return;
@@ -1395,9 +1340,7 @@ mod tests {
             .map(|(_, value)| value)
     }
 
-    /// Deep equality with JS `assert.deepStrictEqual`'s useful parts: object
-    /// key order is ignored, array order is not, NaN equals NaN, and numbers
-    /// compare by bits (so -0 and 0 differ).
+    /// Equality for the tests: key order does not matter, NaN equals NaN, and -0 differs from 0.
     fn js_eq(a: &JsValue, b: &JsValue) -> bool {
         match (a, b) {
             (JsValue::Undefined, JsValue::Undefined) | (JsValue::Null, JsValue::Null) => true,

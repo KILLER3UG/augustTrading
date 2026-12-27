@@ -1,14 +1,9 @@
-//! Port of `shared/providerRequestPolicy.cjs` and
-//! `shared/claudeRequestPolicy.cjs` — the single source of truth for
-//! provider wire-request policy: URL host/SSRF classification, base-URL
-//! normalisation, reasoning/thinking field derivation and reasoning-channel
-//! merging.
+//! The rules for requests to AI providers: which addresses are allowed, how a base URL is cleaned
+//! up, and which thinking fields a model gets. Twin of `shared/providerRequestPolicy.cjs` and
+//! `shared/claudeRequestPolicy.cjs`: change both, error texts included.
 //!
-//! The semantics follow the JavaScript module exactly (defaults, error strings
-//! and edge cases included). The only intentional difference is
-//! [`assert_safe_resolved_url`], which takes an injectable lookup closure
-//! instead of reaching for Node's `dns` module: the policy is pure, the
-//! resolver belongs to the caller.
+//! [`assert_safe_resolved_url`] gets the DNS lookup from its caller, so this file does no network
+//! calls.
 
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -17,9 +12,8 @@ use url::Url;
 
 // ─── Constants ─────────────────────────────────────────────────────────────
 
-/// Endpoint path suffixes stripped from a configured base URL. Six suffixes:
-/// a pasted `…/v1/chat/completions` must normalise identically on every
-/// transport.
+/// Endpoint paths removed from a base URL, because people paste the full one
+/// (`…/v1/chat/completions`).
 pub const PROVIDER_URL_PATH_SUFFIXES: [&str; 6] = [
     "/chat/completions",
     "/messages",
@@ -160,10 +154,8 @@ pub fn drop_unsupported_claude_params(body: &mut Map<String, Value>) {
     }
 }
 
-/// Whether a model id (or, secondarily, a provider/display name) is
-/// Claude-extended-thinking-capable. `capability_override` is the provider's
-/// manual `thinkingCapable` flag: `Some(true)` forces thinking on,
-/// `Some(false)` forces it off, `None` decides by regex.
+/// Whether a Claude model can think, from its id, or else its name. `capability_override` is the
+/// provider's `thinkingCapable` setting and wins when it is set.
 pub fn is_extended_thinking_model(
     model_id: Option<&str>,
     display_name: Option<&str>,
@@ -178,8 +170,8 @@ pub fn is_extended_thinking_model(
     claude_model_traits(model_id, display_name).thinking.is_some()
 }
 
-/// Anthropic `budget_tokens` for a call: effort-scaled, clamped so that
-/// `MIN_EFFECTIVE_THINKING_TOKENS <= budget <= max_tokens - 1`.
+/// Anthropic's `budget_tokens` for this effort, from `MIN_EFFECTIVE_THINKING_TOKENS` to `max_tokens
+/// - 1`.
 pub fn claude_thinking_budget_tokens(max_tokens: i64, effort: Option<&str>) -> i64 {
     let fraction = match effort {
         Some("low") => 0.15,
@@ -233,11 +225,12 @@ pub struct AnthropicThinkingFields {
     pub output_config: Option<Value>,
 }
 
-/// An adaptive model gets `{type:"adaptive"}` plus `output_config.effort`; a
-/// budget model gets `{type:"enabled", budget_tokens}`. Neither gets a
-/// temperature while it thinks. A budget model requires the signed thinking
-/// block of a tool call back with the result, and this app does not keep
-/// signatures, so its `tool_continuation` rounds run without thinking.
+/// Anthropic's thinking fields. An adaptive model gets `{type:"adaptive"}` plus
+/// `output_config.effort`, any other `{type:"enabled", budget_tokens}`. No temperature while it
+/// thinks.
+///
+/// A budget model wants its signed thinking block back with a tool result. August does not keep it,
+/// so the `tool_continuation` rounds of these models run without thinking.
 pub fn anthropic_thinking_fields(input: &AnthropicThinkingInput<'_>) -> AnthropicThinkingFields {
     let max_tokens = input.max_tokens.unwrap_or(4096);
     let traits = claude_model_traits(input.model_id, input.display_name);
@@ -288,10 +281,8 @@ pub fn anthropic_cached_system(text: &str) -> Option<Value> {
     }]))
 }
 
-/// Mirror of `shared/claudeRequestPolicy.cjs` › `applyAnthropicCachePolicy`:
-/// place up to 4 ephemeral cache breakpoints on an Anthropic `/v1/messages`
-/// body across (1) the last tool definition, (2) first and last system blocks,
-/// and (3) the trailing conversation message. Preserves existing manual hints.
+/// Add up to 4 cache marks to an Anthropic body: the last tool, the first and last system block,
+/// and the last message. Marks that are already there stay.
 pub fn apply_anthropic_cache_policy(body: &mut Map<String, Value>) {
     fn has_cache(v: &Value) -> bool {
         v.as_object()
@@ -502,11 +493,8 @@ pub fn gemini_thinking_params(
 
 // ─── Address canonicalization ──────────────────────────────────────────────
 
-/// The canonical numeric forms of a hostname.
-///
-/// `ipv4` is set for a dotted-quad host AND for an IPv6 literal that carries
-/// one (so `::ffff:127.0.0.1` answers `127.0.0.1`). `ipv6` is set for an IPv6
-/// literal. A name answers neither.
+/// The numeric address in a hostname. An IPv6 address that contains an IPv4 one sets both, so
+/// `::ffff:127.0.0.1` also gives `127.0.0.1`. A name sets neither.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HostAddresses {
     pub ipv4: Option<String>,
@@ -529,8 +517,8 @@ fn expand_ipv6(host: &str) -> Option<[u16; 8]> {
         h.truncate(zone);
     }
 
-    // An embedded IPv4 tail contributes the last two hextets. The tail is cut
-    // BEFORE the gap is read, so the `::` that precedes it stays visible.
+    // An IPv4 ending becomes the last two groups. Cut it off before looking for `::`, which may
+    // stand right before it.
     let mut tail: Vec<u16> = Vec::new();
     if let Some(m) = IPV4_TAIL_RE.find(&h) {
         let text = m.as_str().to_string();
@@ -793,9 +781,8 @@ fn has_userinfo(parsed: &Url) -> bool {
     !parsed.username().is_empty() || parsed.password().is_some_and(|p| !p.is_empty())
 }
 
-/// The security core of the provider-URL policy: absolute http(s) URL, HTTPS
-/// by default, HTTP only for private/loopback hosts, no embedded credentials,
-/// and never the cloud-metadata range. Query strings are allowed here.
+/// Whether August may send requests to this URL: https, or http for a local address. No user name
+/// or password in it, and never the cloud-metadata range. A query is allowed.
 pub fn is_safe_provider_target_url(raw_url: &str) -> bool {
     let Some(parsed) = parse_absolute(raw_url) else {
         return false;
@@ -814,8 +801,8 @@ pub fn is_safe_provider_target_url(raw_url: &str) -> bool {
     true
 }
 
-/// Whether a provider base URL points at a local/LAN model server that needs
-/// no API key. Returns false for unparseable URLs.
+/// Whether the URL is a model server on this computer or network, which needs no API key. An
+/// unreadable URL is not.
 pub fn is_local_base_url(base_url: &str) -> bool {
     match parse_absolute(base_url) {
         Some(parsed) => is_private_or_loopback_host(parsed.host_str().unwrap_or("")),
@@ -825,9 +812,8 @@ pub fn is_local_base_url(base_url: &str) -> bool {
 
 // ─── Base-URL normalization ────────────────────────────────────────────────
 
-/// Validate + normalize a configured provider base URL: the host policy
-/// above, no embedded credentials / query / fragment, and the endpoint-path
-/// suffix stripped. Errors carry the user-facing message shown in Settings.
+/// Check and clean a base URL: the rules above, no query or fragment, and no endpoint path. The
+/// errors are shown in Settings.
 pub fn normalize_provider_url(raw_url: &str) -> Result<String, String> {
     let parsed = Url::parse(raw_url.trim()).map_err(|_| "Invalid URL".to_string())?;
 
@@ -850,8 +836,7 @@ pub fn normalize_provider_url(raw_url: &str) -> Result<String, String> {
         );
     }
 
-    // Manipulate the path textually on the serialized URL rather than through
-    // `set_path`, which would re-encode existing percent escapes.
+    // Edit the path as text. `set_path` would encode its percent signs again.
     let serialized = parsed.to_string();
     let authority_end = match serialized.find("://") {
         Some(index) => {
@@ -878,12 +863,9 @@ pub fn normalize_provider_url(raw_url: &str) -> Result<String, String> {
 
 // ─── Redirect-hop policy (resolved-address half) ───────────────────────────
 
-/// The DNS half of the SSRF guard: after the literal URL policy, resolve the
-/// hostname and refuse if ANY answer is private/reserved.
-///
-/// `lookup` is injected (the caller owns the resolver); it returns every
-/// address for the host. `allow_loopback` preserves the trader's own local
-/// model server on a LITERAL loopback/private host only.
+/// Look up the host and refuse it when any answer is a private address, so a public name cannot
+/// point inward. `lookup` returns all addresses. `allow_loopback` is for the trader's own model
+/// server, given as a literal address.
 pub fn assert_safe_resolved_url<F>(
     raw_url: &str,
     allow_loopback: bool,
@@ -950,8 +932,7 @@ impl ReasoningGateway {
     }
 }
 
-/// Classify a reasoning gateway from its base URL (falling back to the raw
-/// string when it is not a parseable URL, exactly like the JS module).
+/// Which reasoning gateway a base URL belongs to. Text that is not a URL is matched as it is.
 pub fn classify_reasoning_gateway(base_url: &str) -> Option<ReasoningGateway> {
     let host = match Url::parse(base_url) {
         Ok(parsed) => parsed.host_str().unwrap_or("").to_lowercase(),

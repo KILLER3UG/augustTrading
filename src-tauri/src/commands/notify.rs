@@ -1,15 +1,12 @@
-//! `notify:show` → `notify_show`: a Windows notification for an alert.
-//!
-//! WebView2's own web notifications need a permission prompt and carry the
-//! browser's name, so the shell posts a real one. Clicking it while August
-//! runs brings the window back, from the tray too.
+//! Shows a Windows notification for an alert. The browser's own notifications need permission and
+//! carry the browser's name. A click brings the window back, also from the tray.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{AppHandle, Manager, State};
 
-/// Set while a standing alert or background task runs: closing the window then hides August to
-/// the tray (`background::close_action`).
+/// True while an alert or background task runs. Closing the window then hides August to the tray
+/// (`background::close_action`).
 #[derive(Default)]
 pub struct KeepRunning(pub AtomicBool);
 
@@ -18,8 +15,8 @@ pub fn set_keep_running(state: State<'_, KeepRunning>, on: bool) {
     state.0.store(on, Ordering::Relaxed);
 }
 
-/// Whether the trader is looking at August. An error reads as "no", so an
-/// unknown state never swallows a Windows notification.
+/// Whether the trader is looking at August. An error means no, so that a notification is never
+/// lost.
 #[tauri::command]
 pub fn window_in_front(app: AppHandle) -> bool {
     app.get_webview_window("main").is_some_and(|w| {
@@ -27,8 +24,8 @@ pub fn window_in_front(app: AppHandle) -> bool {
     })
 }
 
-/// The app id Windows files the notifications under. A dev build uses its own,
-/// so it never borrows the installed app's settings.
+/// The app id Windows files the notifications under. A development build has its own, so it never
+/// uses the installed app's settings.
 #[cfg(windows)]
 fn app_user_model_id(identifier: &str) -> String {
     if cfg!(debug_assertions) {
@@ -38,10 +35,9 @@ fn app_user_model_id(identifier: &str) -> String {
     }
 }
 
-/// Windows drops a notification whose app id it does not know. The installer's
-/// Start-menu shortcut registers ours, but the trader may have deleted it, so
-/// the id is written here too (per user, no admin rights). The uninstaller
-/// removes it (`build/installer-hooks.nsh`).
+/// Register the app id for this user. Windows drops notifications with an unknown one, and the
+/// trader may have deleted the Start-menu shortcut that registers it. The uninstaller removes it
+/// (`build/installer-hooks.nsh`).
 #[cfg(windows)]
 fn register(app_id: &str, name: &str) -> std::io::Result<()> {
     let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)

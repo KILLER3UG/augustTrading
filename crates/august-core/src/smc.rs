@@ -1,11 +1,9 @@
-//! Port of `src/utils/smcStructure.ts` and the swing read of
-//! `swingStructureCore.ts`: the market structure a desk read is built on, so
-//! an agent has it with the August window closed. `setup_replay` uses the same
-//! pool and sweep detectors, so there is one definition of each.
+//! Market structure from candles: swings, liquidity pools and sweeps. Twin of
+//! `src/utils/smcStructure.ts` and the swing part of `swingStructureCore.ts`: change both.
+//! `tests/fixtures/smc_structure.json` pins the two together.
 //!
-//! Every detector drops the last candle: it may still be open. Pinned to the
-//! TypeScript by `tests/fixtures/smc_structure.json`. The two reads that need
-//! more than candles (draw on liquidity, calendar flags) stay in the app.
+//! Every detector drops the last candle, because it may still be open. The draw on liquidity and
+//! the calendar flags need more than candles and exist only in the app.
 
 use serde::Serialize;
 
@@ -35,7 +33,7 @@ pub(crate) fn detect_equal_levels(klines: &[Kline], lookback: usize, tol_pct: f6
     if ks.len() < 10 {
         return (Vec::new(), Vec::new());
     }
-    // A tie with ONE neighbour a side is allowed (owner ruling O-168).
+    // The owner's rule: a tie with one neighbour a side is allowed.
     let extremes = |v: &dyn Fn(&Kline) -> f64| -> Vec<f64> {
         (2..ks.len() - 2)
             .filter(|&i| {

@@ -1,10 +1,6 @@
-//! The MCP server: JSON-RPC 2.0 over newline-delimited stdio.
-//!
-//! A thin translator, like the Node server it replaces: each live tool call is
-//! one bridge request, run by the desk's own executor under the scope the
-//! TRADER chose. Offline quant and market tools run through `august-core` /
-//! `august-runtime` even with August closed, and read-only resources and
-//! workflow prompts describe the desk to the client.
+//! The MCP server: JSON-RPC 2.0, one message per line, over stdio. Each live tool call is one
+//! bridge request, and the desk checks it against the trader's access setting. Offline quant and
+//! market tools also work while August is closed.
 
 use serde_json::{json, Value};
 
@@ -155,9 +151,7 @@ pub const RESOURCES: [(&str, &str, &str); 3] = [
     ("august://desk/tools", "Desk tools", "The desk tools the trader's scope allows."),
 ];
 
-/// August's signal method, step by step. The Node server
-/// (`agentClient/august-mcp.cjs` › `signalSteps`) carries the same text, and
-/// `tests/fixtures/mcpPrompts.golden.json` pins both to it.
+/// August's signal method, step by step. `tests/fixtures/mcpPrompts.golden.json` pins the text.
 fn signal_steps(symbol: &str, interval: &str) -> String {
     [
         format!("1. Market packet: get_market_packet for {symbol}. Note price, regime, session and the key levels."),
@@ -225,9 +219,7 @@ fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
 }
 
-/// `august_offline_amt_snapshot`: either the live fetch (symbol + timeframes) or,
-/// when a `candles` object is given, the pure detector over the caller's own
-/// candle JSON.
+/// `august_offline_amt_snapshot`: a live fetch, or the detector over the caller's own `candles`.
 fn call_amt_snapshot(args: &Value) -> Result<Value, String> {
     let symbol = str_arg(args, "symbol")
         .map(str::trim)
@@ -529,8 +521,8 @@ impl<D: Desk> McpServer<D> {
     }
 }
 
-/// A live tool's answer: a HELD commit is said in words the agent cannot
-/// mistake for a success, a refusal is an error result.
+/// The answer of a live tool. A held commit is worded so that the agent cannot take it for a
+/// success, and a refusal is an error result.
 pub fn live_tool_result(name: &str, read: &Value) -> Value {
     let content = read.get("content").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| pretty(read));
     if read.get("held").and_then(Value::as_bool) == Some(true) {
