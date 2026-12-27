@@ -141,6 +141,15 @@ const readSource = (rel) => {
     return text;
 };
 
+/** The indicator list and the files it was split into, read as one text. */
+const readTaLibrary = () => {
+    const out = [readSource('src/services/analysis/taLibrary.ts')];
+    for (const file of walk(path.join(ROOT, 'src/services/analysis/indicators'), { accept: (name) => name.endsWith('.ts') })) {
+        out.push(fs.readFileSync(file, 'utf8'));
+    }
+    return out.join('\n');
+};
+
 /** The desk tool implementation is a DIRECTORY now: DeskToolsService.ts is the
  *  facade and deskTools/** owns the code. A source-slice pin must read the SET,
  *  or moving a line silently turns the pin into a vacuous pass. */
@@ -6105,8 +6114,8 @@ const runCaptureChecks = async () => {
         sameNum(ci.trueRangeSeries(tape.map(k => k.high), tape.map(k => k.low), taCloses), oldTr(tape))
         && ci.trueRangeSeries([], [], []).length === 0);
     ok('O-164: taLibrary keeps no private SMA or true-range loop',
-        !/sum -= values\[i - period\]/.test(readSource('src/services/analysis/taLibrary.ts'))
-        && !/const pc = bars\[i - 1\]\.close;\s*out\.push/.test(readSource('src/services/analysis/taLibrary.ts')));
+        !/sum -= values\[i - period\]/.test(readTaLibrary())
+        && !/const pc = bars\[i - 1\]\.close;\s*out\.push/.test(readTaLibrary()));
 
     // ── taLibrary.stddevOf (TTM squeeze, Relative Volatility Index) ──
     // Now chartIndicators.stdevSeries, the deviation bollingerSeries reads (the
@@ -6123,7 +6132,7 @@ const runCaptureChecks = async () => {
         newSd.length === refSd.length && refSd.every((v, i) => near(newSd[i], v, 1e-9))
         && ttm.bbUpper === r4(ci.lastOf(ci.smaSeries(taCloses, 20)) + 2 * ci.lastOf(ci.stdevSeries(taCloses, 20))));
     ok('O-164: taLibrary keeps no private rolling deviation',
-        !/const win = values\.slice\(i - period \+ 1, i \+ 1\);/.test(readSource('src/services/analysis/taLibrary.ts')));
+        !/const win = values\.slice\(i - period \+ 1, i \+ 1\);/.test(readTaLibrary()));
 
     // ── taLibrary ATR (SuperTrend, Chande Kroll Stop, TTM squeeze's Keltner) ──
     // RECORDED VALUE CHANGE. The copy it replaced was Wilder smoothing (rmaOf)
@@ -6156,7 +6165,7 @@ const runCaptureChecks = async () => {
         JSON.stringify(tl.superTrend(flatTr, 10, 3)) === JSON.stringify(stFixture),
         JSON.stringify({ now: tl.superTrend(flatTr, 10, 3), fixture: stFixture }));
     ok('O-164: taLibrary keeps no private Wilder smoothing (rmaOf is gone)',
-        !/rmaOf/.test(readSource('src/services/analysis/taLibrary.ts'))
+        !/rmaOf/.test(readTaLibrary())
         && !/fn rma_of|fn true_range/.test(readSource('crates/august-core/src/ta.rs')));
 
     // ── taLibrary RSI (Connors RSI, Relative Volatility Index) ──
@@ -6181,12 +6190,12 @@ const runCaptureChecks = async () => {
     const rsiNow = ci.rsiSeries(zig, 3);
     const rsiOld = oldRsiOf(zig, 3);
     ok('O-164: taLibrary\'s RSI is the chart\'s Wilder RSI (recorded fix: the old first smoothing step added the gain unweighted)',
-        /nanSeries\(rsiSeries\(values, period\)\)/.test(readSource('src/services/analysis/taLibrary.ts'))
+        /nanSeries\(rsiSeries\(values, period\)\)/.test(readTaLibrary())
         && rsiNow[3] !== null && Number.isNaN(rsiOld[3])
         && Math.abs(rsiNow[4] - rsiOld[4]) > 1,
         JSON.stringify({ now: rsiNow, old: rsiOld }));
     ok('O-164: taLibrary keeps no private RSI loop',
-        !/if \(i === period \+ 1\)/.test(readSource('src/services/analysis/taLibrary.ts')));
+        !/if \(i === period \+ 1\)/.test(readTaLibrary()));
 
     // ── taLibrary.schaffTrendCycle's MACD line (TS and the Rust port) ──
     // The copy it replaced re-ran an EMA over every prefix (O(n²)). It is now
@@ -6203,7 +6212,7 @@ const runCaptureChecks = async () => {
         && tl.schaffTrendCycle(wave) === stcFixture,
         JSON.stringify({ stc: tl.schaffTrendCycle(wave), stcFixture }));
     ok('O-164: no prefix-EMA MACD left in taLibrary or the Rust port',
-        !/emaOf\(v\.slice\(0, i \+ 1\)/.test(readSource('src/services/analysis/taLibrary.ts'))
+        !/emaOf\(v\.slice\(0, i \+ 1\)/.test(readTaLibrary())
         && !/ema_of\(prefix/.test(readSource('crates/august-core/src/ta.rs')));
 })();
 
@@ -6303,7 +6312,7 @@ const runCaptureChecks = async () => {
         (lib.r1 - lib.s1) > 4 * (was.r1 - was.s1), JSON.stringify({ was, now: lib }));
     ok('O-168 D8: with no day boundary the levels say tf-relative, and both pivot paths read the one session picker',
         tl.pivotPoints(tape.slice(0, 5).map(k => ({ ...k, time: 0 }))).scope === 'tf-relative'
-        && !/bars\[bars\.length - 2\]/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && !/bars\[bars\.length - 2\]/.test(readTaLibrary())
         && /pivotSession\(/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts'))
         && !/completedDays/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts')));
 
