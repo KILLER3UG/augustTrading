@@ -1,22 +1,9 @@
 /**
- * signalLedger — the append-only record of emitted signals and their
- * resolutions.
+ * Saves the signals and how they ended, in localStorage under `signal_ledger_v1:<user>`. `ExportService` lists this name so
+ * that backups include it.
  *
- * STORAGE. One localStorage namespace per user (`signal_ledger_v1:<user>`),
- * the same local-first path the notebook and the learning stores use; the
- * backup sweep already walks every scoped key, and the namespace is registered
- * in `ExportService` on both the export and restore lists so a backup carries
- * it (see RAW_LOCAL_STORAGE_PREFIXES / RESTORABLE_PREFERENCE_KEY_PREFIXES).
- *
- * APPEND-ONLY. An emission, each shadow check and the resolution are separate
- * events; nothing is rewritten. The store refuses a second resolution for the
- * same signal, so a later re-settlement cannot quietly improve the record.
- * The only mutation is the CAP: the oldest complete signals (every event of
- * theirs) are dropped together, never an event in isolation.
- *
- * CAP. 150 signals or 200 KiB of JSON, whichever binds first — a resolution
- * event is small, but the whole store must stay far inside a backup's byte
- * budget and the shared 5 MiB origin quota.
+ * Events are only added, never changed, and a second result for the same signal is refused. A result can't be improved
+ * later. When the list is full, the oldest signals are dropped with all of their events.
  */
 
 import type {
@@ -58,20 +45,15 @@ export const readSignalEvents = (user: string = getActiveUsername()): SignalEven
         if (!Array.isArray(parsed)) return [];
         return parsed.filter(isEvent);
     } catch {
-        // An unreadable ledger is not an empty one, but there is nothing to
-        // return that would be truthful. `appendSignalEvent` overwrites only
-        // after this read, so a corrupt store is preserved on disk until a
-        // write. Callers show "no signals yet"; the record's own bytes remain.
+        // The saved text cannot be read. It stays as it is until the next signal is saved.
         return [];
     }
 };
 
-/** Drop whole signals — and whole refusals, as one unit each — oldest first,
- *  until the count and byte caps hold. Refusals carry their OWN count cap, and
- *  the prune empties the pool that is OVER ITS OWN cap: an oldest-overall
- *  order would let a chatty protection rule evict a real signal that happens
- *  to be older than the oldest refusal. Only the byte cap prunes oldest
- *  overall, because bytes do not belong to either pool. */
+/**
+ * Drops the oldest signals and refusals until the list fits. Each kind has its own limit, so that many refusals cannot push
+ * out a real signal. Only the size limit looks at both kinds together.
+ */
 export const pruneLedgerEvents = (events: readonly SignalEvent[], byteCap: number = LEDGER_BYTE_CAP): SignalEvent[] => {
     let kept = [...events];
     const idsInOrder = (): string[] => {
@@ -99,8 +81,7 @@ export const pruneLedgerEvents = (events: readonly SignalEvent[], byteCap: numbe
         if (signals <= MAX_SIGNALS && refusals <= MAX_REFUSALS && bytes <= byteCap) break;
         const ids = idsInOrder();
         const isRefusalId = (id: string): boolean => kept.some(e => e.id === id && e.type === 'refuse');
-        // Prune the pool that is over its own cap; when only the byte cap
-        // binds (or both are), fall through to the oldest unit overall.
+        // First the kind that is over its own limit, otherwise the oldest of all.
         const target = ids.find(id => (isRefusalId(id) ? refusals > MAX_REFUSALS : signals > MAX_SIGNALS)) ?? ids[0];
         kept = kept.filter(e => e.id !== target);
     }
@@ -113,11 +94,7 @@ export interface LedgerWrite {
     events?: SignalEvent[];
 }
 
-/**
- * Append one event. Refuses a second `emit` or a second `resolve` for the same
- * id, and a duplicate shadow check of the same kind — the ledger's whole claim
- * is that history is not rewritten.
- */
+/** Adds one event. Refuses a second signal, result or check of the same kind for the same id. */
 export const appendSignalEvent = (event: SignalEvent, user: string = getActiveUsername()): LedgerWrite => {
     const events = readSignalEvents(user);
     const mine = events.filter(e => e.id === event.id);
@@ -139,8 +116,7 @@ export const appendSignalEvent = (event: SignalEvent, user: string = getActiveUs
     const next = pruneLedgerEvents([...events, event]);
     try {
         localStorage.setItem(signalLedgerKey(user), JSON.stringify(next));
-        // Read back: a quota failure can throw on write, but a backend that
-        // silently drops bytes would otherwise report a save that never landed.
+        // Read it back, because a failed write does not always throw.
         const back = localStorage.getItem(signalLedgerKey(user));
         if (back !== JSON.stringify(next)) {
             return { ok: false, error: 'the ledger write could not be read back' };
@@ -170,13 +146,11 @@ export const foldSignals = (events: readonly SignalEvent[]): SignalRow[] => {
     return [...byId.values()].sort((a, b) => b.signal.emittedAt - a.signal.emittedAt);
 };
 
-/** One refusal folded from its events. A refusal is NOT a SignalRow: it never
- *  enters `readSignals`, so the tracker, the scorecard and the protections
- *  cannot mistake a blocked call for a live one. */
+/** A refused call. It is kept apart from the signals, so that it never counts as one. */
 export interface SignalRefusalRow {
     refusal: SignalRefusalRecord;
     resolution?: SignalRefusalResolution;
-    /** 'open' while ungraded; the resolution's outcome once graded. */
+    /** `open` until it is graded, then the result. */
     status: 'open' | SignalRefusalResolution['outcome'];
 }
 
@@ -199,8 +173,7 @@ export const foldRefusals = (events: readonly SignalEvent[]): SignalRefusalRow[]
         .sort((a, b) => b.refusal.emittedAt - a.refusal.emittedAt);
 };
 
-/** When a settled call ended on the tape. `resolution.at` is when August graded
- *  it, which can be days later: counting by that would pile old calls onto today. */
+/** When the trade ended. `resolution.at` is when August graded it, which can be days later. */
 export const signalEndedAt = (row: {
     signal?: { expiresAt?: number };
     resolution?: { at: number; exitAt?: number };
@@ -222,7 +195,7 @@ export const recordSignalResolution = (
     user,
 );
 
-/** Test-only: wipe the namespace for one user. */
+/** Only for tests: deletes the list of one user. */
 export const __clearSignalLedgerForTests = (user: string = getActiveUsername()): void => {
     try { localStorage.removeItem(signalLedgerKey(user)); } catch { /* no storage */ }
 };

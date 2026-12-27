@@ -56,8 +56,6 @@
   "src/services/providers/modelCatalogCore.ts": 807,
   "src/services/providers/reasoningControls.ts": 531,
   "src/services/selfMod/harnessOptimization.ts": 1014,
-  "src/services/signals/signalResolver.ts": 621,
-  "src/services/signals/signalService.ts": 577,
   "src/services/tools/toolForge.ts": 536,
   "src/services/trade/chartDrawings.ts": 1208,
   "src/services/trade/chartGeometry.ts": 876,

@@ -484,7 +484,8 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // The harness's own call, recorded on the trader's ledger. The
                 // shadow gate and the evidence check never block this write.
                 try {
-                    const { emitSignal, signalScorecard, signalCalibrationFor, signalDimensionsFor } = await import('../../signals/signalService');
+                    const { emitSignal } = await import('../../signals/emitSignal');
+                    const { signalScorecard, signalCalibrationFor, signalDimensionsFor } = await import('../../signals/signalTrackRecord');
                     // Dimension attribution — the fields only the HARNESS can
                     // know at emit time, so `calibrateByDimensions` can group
                     // by more than one degenerate bucket. Computed BEFORE the
@@ -607,7 +608,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                             // An external agent sees ITS OWN graded record on
                             // every commit: "thin" is unproven, not an edge.
                             ...(s.harness && s.harness !== 'desk' ? await (async () => {
-                                const { signalTrackRecord } = await import('../../signals/signalService');
+                                const { signalTrackRecord } = await import('../../signals/signalTrackRecord');
                                 const own = signalTrackRecord({ harness: s.harness })[0];
                                 return { yourRecord: own ? { harness: own.harness, emitted: own.emitted, fills: own.scorecard.fills, verdict: own.scorecard.thin ? 'unproven (thin sample)' : 'graded', hitRate: own.scorecard.hitRate, expectancyR: own.scorecard.expectancyR } : { harness: s.harness, verdict: 'unproven (no graded calls yet)' } };
                             })() : {}),
@@ -1307,7 +1308,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             }
             case 'signal_track_record': {
-                const { signalTrackRecord } = await import('../../signals/signalService');
+                const { signalTrackRecord } = await import('../../signals/signalTrackRecord');
                 const harness = asString(call.arguments.harness).trim() || undefined;
                 const coin = asString(call.arguments.coin).trim().toUpperCase() || undefined;
                 const records = signalTrackRecord({ harness, coin });

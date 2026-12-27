@@ -478,7 +478,8 @@ describe('Runtime wiring E2E — the production chain, live', () => {
     });
 
     it('an emitted signal carries its dimension stamps and the calibration rollup reads them', async () => {
-        const { emitSignal, signalDimensionsFor } = await import('../src/services/signals/signalService');
+        const { emitSignal } = await import('../src/services/signals/emitSignal');
+        const { signalDimensionsFor } = await import('../src/services/signals/signalTrackRecord');
         const { readSignals, recordSignalResolution } = await import('../src/services/signals/signalLedger');
         const { resolveSignal, SIGNAL_BAR_MS } = await import('../src/services/signals/signalResolver');
         const { calibrateByDimensions } = await import('../src/services/signals/signalCalibration');
@@ -527,7 +528,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         assert.ok(typeof draft?.mfeR === 'number' && Number.isFinite(draft.mfeR), `MFE in R recorded (${draft?.mfeR})`);
         assert.ok(typeof draft?.maeR === 'number' && Number.isFinite(draft.maeR), `MAE in R recorded (${draft?.maeR})`);
 
-        // The settle path (signalService.settleDueSignals) stamps `at` on the
+        // The settle path (settleSignals.settleDueSignals) stamps `at` on the
         // draft before folding — same shape here.
         const resolution = { ...draft, at: row.signal.emittedAt + 11 * SIGNAL_BAR_MS };
         const write = recordSignalResolution(row.signal.id, resolution as never);

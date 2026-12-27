@@ -33,7 +33,7 @@ export interface TrajectoryRecord {
         marketRegime: string;
         htfAligned: 'yes' | 'no' | 'unknown';
         hadUserDrawings: 'yes' | 'no' | 'unknown';
-        /** FNV of the tape the app knew at emission (signalService) — the
+        /** FNV of the tape the app knew at emission (emitSignal) — the
          *  decision-input fingerprint, not a restatement of it. */
         dataHash: string | null;
         promptVersion: string | null;

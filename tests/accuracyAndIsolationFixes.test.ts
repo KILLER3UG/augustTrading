@@ -23,7 +23,7 @@ import {
 import { resolveSignal, SIGNAL_BAR_MS } from '../src/services/signals/signalResolver';
 import { kindsForSummary } from '../src/services/selfMod/harnessOptimization';
 import { learnedSchemaTraps } from '../src/services/learning/MarketSchemaService';
-import { shadowGate } from '../src/services/signals/signalService';
+import { shadowGate } from '../src/services/signals/emitSignal';
 import { calculateADX, calculateRegime } from '../src/services/analysis/TechnicalAnalysisService';
 import {
     fetchBTCDominance, getBTCDominanceTrend, generateCorrelationRiskPrompt,

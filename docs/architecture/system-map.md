@@ -379,11 +379,11 @@ before the next entry, no longer exist.
 
 ```mermaid
 flowchart LR
-    T["desk tool emit_signal"] --> V["signalService.emitSignal — bracket, expiry, evidence, tape hash"]
+    T["desk tool emit_signal"] --> V["emitSignal.emitSignal — bracket, expiry, evidence, tape hash"]
     V --> L["signalLedger — signal_ledger_v1:&lt;user&gt;, append-only, 150 signals / 200 KiB, in backups"]
     V -. shadow, never blocks .-> G1["programmatic gate — GateKeeperService"]
     V -. shadow, never blocks .-> G2["evidence check — tool-like refs must be real desk tools"]
-    L --> S["signalService.settleDueSignals — bounded pass"]
+    L --> S["settleSignals.settleDueSignals — bounded pass"]
     S --> O["OKX 5m closed candles (primary)"]
     S --> B["Binance 5m (cross-check on the deciding bars)"]
     O --> R["signalResolver.resolveSignal — stop-first on an unknowable bar, costs in R, no lookahead"]
@@ -1162,7 +1162,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   HELD until its session ran `trade_math` and a base rate (`setup_replay` or `setup_base_rate`;
   `src/services/infrastructure/agentBridgeCore.ts` › `agentEvidenceHold`), then gets the trader's before_commit triggers and
   the recall hold, as in the loop. The signal records `harness: agent:<name>`, and the receipt
-  carries that harness's own graded record (`src/services/signals/signalService.ts` › `signalTrackRecord`). A `skill_manage` needs a `skill_index` from an earlier call and
+  carries that harness's own graded record (`src/services/signals/signalTrackRecord.ts` › `signalTrackRecord`). A `skill_manage` needs a `skill_index` from an earlier call and
   the `skill_view` version, carried per agent session as the loop carries it per round. Memory
   tools obey the global memory switch. Writes land on the autonomy ledger as `agent`.
 - **The live chart, under full.** Drawings, watches and plan cards (`AGENT_CHART_TOOLS`) run in

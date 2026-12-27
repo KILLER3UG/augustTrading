@@ -15,7 +15,7 @@ installStorageShim();
 
 const { buildKernelForProfile, buildTradeChatSystemPrompt } = await import('../src/constants/prompts/tradingKernel');
 const { HARNESS_CONTRACT_PROMPT } = await import('../src/constants/prompts/harnessContract');
-const { emitSignal } = await import('../src/services/signals/signalService');
+const { emitSignal } = await import('../src/services/signals/emitSignal');
 
 test('every prompt profile tells the desk to close the loop', () => {
     for (const profile of ['reasoning', 'standard', 'compact_local'] as const) {

@@ -1,17 +1,7 @@
 /**
- * candidateLanes — the two trigger findings written as fixed ENTRIES, so they
- * can be graded like the ledger's SMA20 baseline (O-163).
- *
- * WHY. The trigger trials (docs/engineering/benchmarks.md) measured wakes,
- * whipsaw and follow-through: a break-and-retest wakes with less whipsaw than
- * a plain two-close cross, and a session sweep was followed by continuation,
- * not reversal, on both windows. Neither reading graded an entry. These lanes
- * do: same long-only bracket as `baselineLane` (−1% / +2% / 4h), same
- * resolver, costs included; they differ from the baseline only in WHEN they
- * enter. Whether a lane then rides the ledger beside the baseline is decided
- * by the trial line declared before the run, not here.
- *
- * Every number below is the trigger's own (`triggerCore`), not tuned here.
+ * Two more fixed rules without a model, graded the same way as the one in `baselineLane`: buy, stop 1% below, target 2%
+ * above, 4 hours to get there. They differ only in when they enter. `docs/engineering/benchmarks.md` has their results.
+ * Their numbers come from `triggerCore`.
  */
 
 import { SIGNAL_BAR_MS, type SignalCandle } from './signalResolver';
@@ -21,20 +11,19 @@ import { RETEST_BAND_PCT, RETEST_WINDOW_MS, lastCompletedSession, sessionRangeFr
 const RETEST_LANE_RULE = '4h high broken by 2 closes → retest within 0.2% → close 0.2% beyond → long · stop −1% · target +2% · 4h';
 const SWEEP_LANE_RULE = 'first 5m bar above the last Asia/London/NY session high → long at its close · stop −1% · target +2% · 4h';
 
-/** Bars before the break that set the level: 4 hours of 5m bars. */
+/** The level is set by this many bars before the break: 4 hours. */
 export const RETEST_LOOKBACK_BARS = 48;
 const BAND = RETEST_BAND_PCT / 100;
 const WINDOW_BARS = Math.round(RETEST_WINDOW_MS / SIGNAL_BAR_MS);
 const SESSIONS: readonly TriggerSession[] = ['Asia', 'London', 'NewYork'];
 
-/** Where the retest lane enters. One entry per break; a new break is only
- *  looked for once the previous one entered or was dropped. */
+/** Enters when price breaks a level and comes back to it. One entry per break, and the next break waits for this one to end. */
 export const retestEntryIndices = (candles: readonly SignalCandle[]): number[] => {
     const out: number[] = [];
     let i = RETEST_LOOKBACK_BARS + 1;
     while (i < candles.length) {
         const level = Math.max(...candles.slice(i - 1 - RETEST_LOOKBACK_BARS, i - 1).map(c => c.high));
-        // Armed by two consecutive closes above a level the prior 4h never closed above.
+        // Two closes in a row above a level that no close in the last 4 hours was above.
         if (!(candles[i - 1].close > level && candles[i].close > level)) { i += 1; continue; }
         let retested = false;
         let below = 0;
@@ -56,8 +45,7 @@ export const retestEntryIndices = (candles: readonly SignalCandle[]): number[] =
     return out;
 };
 
-/** Where the sweep lane enters: per completed session, the first bar after it
- *  whose high trades above the session's high (within the next 24h). */
+/** Enters on the first bar that trades above the high of a finished session, within 24 hours after it. */
 export const sweepEntryIndices = (candles: readonly SignalCandle[]): number[] => {
     if (candles.length === 0) return [];
     const seen = new Set<number>();

@@ -17,9 +17,9 @@ import type { SignalRow, SignalStatus, SignalSummary } from '../../types/signal'
 import type { TrackedPosition } from '../../types/tracking';
 import { foldRefusals, readSignalEvents, readSignals, type SignalRefusalRow } from '../../services/signals/signalLedger';
 import { readTrackedPositions } from '../../services/tracking/positionStore';
-import { settleDueSignals, settleRefusedSignals } from '../../services/signals/signalService';
+import { settleDueSignals, settleRefusedSignals } from '../../services/signals/settleSignals';
 import { exportTrajectoryJsonl } from '../../services/learning/trajectoryExport';
-import { summariseSignals } from '../../services/signals/signalResolver';
+import { summariseSignals } from '../../services/signals/signalSummary';
 import { FEE_TAKER_BPS } from '../../utils/netRiskReward';
 import { MIN_ACCURACY_FILLS, MIN_RULE_PAIRS, scoreSignals } from '../../services/signals/signalAccuracy';
 /** The fixed rule in a few words, for the stat's caption (baselineLane holds the full rule). */

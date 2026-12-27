@@ -6,7 +6,7 @@
 import React, { useMemo, useState } from 'react';
 import type { SignalRow, SignalRecord } from '../../types/signal';
 import { readSignals } from '../../services/signals/signalLedger';
-import { summariseSignals } from '../../services/signals/signalResolver';
+import { summariseSignals } from '../../services/signals/signalSummary';
 import { scoreSignals } from '../../services/signals/signalAccuracy';
 import { plannedRiskReward } from '../../utils/riskReward';
 import { convictionLabel, type Conviction } from '../../utils/convictionScale';

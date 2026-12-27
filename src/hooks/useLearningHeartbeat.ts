@@ -63,7 +63,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // clocks (15s / 60s) while anything is armed; adopt this user's now.
         const triggerService = import('../services/trade/triggerService');
         const backgroundTasks = import('../services/trade/backgroundTasks');
-        const signals = import('../services/signals/signalService');
+        const signals = import('../services/signals/settleSignals');
         const selfMod = import('../services/selfMod/SelfModificationService');
         const memoryHygiene = import('../services/learning/memoryHygiene');
         void triggerService.then(m => m.startTriggerService(username))
@@ -71,21 +71,11 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         void backgroundTasks.then(m => m.ensureTaskClock())
             .catch(e => console.warn('[Tasks] clock failed:', e instanceof Error ? e.message : e));
 
-        // E4 (2026-11-03): one bounded ledger-settlement pass at boot. The
-        // signal ledger used to settle only when Journal → Signals mounted, so
-        // a trader who never opened it left every call unresolved even though
-        // the tape had already graded it. Deterministic (no model call on a
-        // timer — the resolver only), capped by MAX_SETTLE_PER_RUN, and the
-        // pass's own 60s cooldown makes a double-fire with the feed's mount
-        // pass free.
+        // Grade a few signals at start, so this doesn't depend on the trader opening the signal list. No model is called.
         void signals.then(m => m.settleDueSignals(username))
             .then(out => { if (out.resolved > 0) devLog('[SignalSettle] boot pass settled', out.resolved); })
             .catch(e => console.warn('[SignalSettle] boot pass failed:', e instanceof Error ? e.message : e));
 
-        // The refusal shadow bookkeeping rides the same boot pass: blocked
-        // emissions grade against the tape with the same resolver, oldest
-        // first, capped lower than real signals. Nothing renders from it yet —
-        // the feed reads the folded refusals directly.
         void signals.then(m => m.settleRefusedSignals(username))
             .then(out => { if (out.resolved > 0) devLog('[SignalSettle] refusal pass graded', out.resolved); })
             .catch(e => console.warn('[SignalSettle] refusal pass failed:', e instanceof Error ? e.message : e));

@@ -135,10 +135,10 @@ const SECTIONS: Record<string, Section> = {
         about: 'signals August has graded, one by one, newest first (signal_list has the open ones)',
         stored: user => [`signal_ledger_v1:${user}`],
         rows: async (user) => {
-            const [ledger, service] = await Promise.all([import('../signals/signalLedger'), import('../signals/signalService')]);
+            const [ledger, { harnessOf }] = await Promise.all([import('../signals/signalLedger'), import('../signals/signalTrackRecord')]);
             return newestFirst(ledger.readSignals(user).filter(r => r.resolution), r => r.signal.emittedAt).map(r => ({
                 id: r.signal.id, coin: r.signal.coin, direction: r.signal.direction, entry: r.signal.entry, stop: r.signal.stop, target: r.signal.target,
-                result: r.status, outcomeR: r.resolution?.outcomeR, harness: service.harnessOf(r), thesis: r.signal.thesis,
+                result: r.status, outcomeR: r.resolution?.outcomeR, harness: harnessOf(r), thesis: r.signal.thesis,
                 emittedAt: iso(r.signal.emittedAt), endedAt: iso(ledger.signalEndedAt(r)), gradedAt: iso(r.resolution?.at),
             }));
         },

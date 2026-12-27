@@ -1,30 +1,13 @@
 /**
- * signalCalibration — does the conviction number mean anything yet?
- *
- * Two pure aggregates over the settled ledger, both refusing to speak before
- * the sample can support them:
- *
- *  · `calibrationVerdict` — Spearman rank correlation between the model's
- *    self-reported conviction (1-4) and the resolved outcome R, over fills
- *    that carry a conviction. A positive IC means higher claimed evidence
- *    has, so far, resolved better; an inverse one means the scale is
- *    anti-signal and SHOULD be said out loud. Flat is the honest default at
- *    small n.
- *  · `fillRealismSummary` — the mean |entryOpenR| over fills: how far the
- *    trigger bar's open sat from the assumed entry fill, i.e. how much the
- *    resolver's limit-fill assumption could have cost. A small number is the
- *    resolver's honesty being cheap; a large one says the assumed fills are
- *    fiction the tape rarely printed.
- *
- * Both read the ledger as it is — no fetch, no model, no gate. Neither blocks
- * anything: calibration is a measurement the trader reads, not a rule.
+ * Checks two things about the graded signals: whether a higher conviction has really meant a better result, and how far the
+ * real prices were from the assumed ones. Both say nothing until there are enough signals, and neither blocks a signal.
  */
 
 import type { SignalRow } from '../../types/signal';
 
-/** Below this many conviction-bearing fills the verdict says insufficient. */
+/** With fewer signals that have a conviction, there is no answer. */
 export const MIN_CALIBRATION_SAMPLE = 10;
-/** |rank IC| at or above this reads as positive/inverse; below it is flat. */
+/** From this correlation up the answer is positive, or inverse when it is negative. Below it, flat. */
 export const CALIBRATION_IC_THRESHOLD = 0.2;
 
 const rankOf = (values: readonly number[]): number[] => {
@@ -32,8 +15,7 @@ const rankOf = (values: readonly number[]): number[] => {
     indexed.sort((a, b) => a.value - b.value);
     const ranks = new Array<number>(values.length);
     for (let i = 0; i < indexed.length; i += 1) {
-        // Average ranks for ties: a group spanning positions [i..j] shares
-        // their mean, so a tie never fakes a strict ordering.
+        // Equal values share their average rank.
         let j = i;
         while (j + 1 < indexed.length && indexed[j + 1].value === indexed[i].value) j += 1;
         const mean = (i + j) / 2 + 1;
@@ -43,8 +25,7 @@ const rankOf = (values: readonly number[]): number[] => {
     return ranks;
 };
 
-/** Spearman rank correlation. Null when fewer than 2 pairs or when either
- *  side has no variance to rank — a constant is not a correlation. */
+/** The Spearman rank correlation. Null with fewer than 2 pairs, or when all values on one side are equal. */
 export const spearmanRankIC = (pairs: readonly { x: number; y: number }[]): number | null => {
     if (pairs.length < 2) return null;
     const rx = rankOf(pairs.map(p => p.x));
@@ -64,7 +45,7 @@ export const spearmanRankIC = (pairs: readonly { x: number; y: number }[]): numb
 };
 
 export interface CalibrationVerdict {
-    /** Fills that carried a conviction and a finite outcomeR. */
+    /** Entered signals with a conviction and a result. */
     n: number;
     rankIC: number | null;
     verdict: 'insufficient' | 'positive' | 'flat' | 'inverse';
@@ -91,13 +72,11 @@ export const calibrationVerdict = (rows: readonly SignalRow[]): CalibrationVerdi
 };
 
 export interface FillRealism {
-    /** Fills that carried an entryOpenR measurement. */
+    /** Entered signals with a measured entry. */
     n: number;
-    /** Mean |entryOpenR| in R — the average distance the trigger bar's open
-     *  sat from the assumed entry fill. Null until a fill carries one. */
+    /** The average distance in R between the assumed entry and the open of the bar that reached it. */
     meanAbsEntryR: number | null;
-    /** Mean |exitOpenR| over fills that carry one — the same measure on the
-     *  exit bar. Null until then. */
+    /** The same for the exit. */
     meanAbsExitR: number | null;
 }
 
@@ -129,7 +108,7 @@ const medianOf = (xs: readonly number[]): number | null => {
 };
 
 export interface ExcursionSummary {
-    /** Fills carrying finite MFE/MAE measurements. */
+    /** Entered signals with a measured best and worst point. */
     n: number;
     meanMfeR: number | null;
     medianMfeR: number | null;
@@ -177,10 +156,7 @@ export interface SignalCalibrationBucket {
 const triState = (value: boolean | undefined): TriStateTag =>
     value === true ? 'yes' : value === false ? 'no' : 'unknown';
 
-/**
- * Group filled signals by `skillSlug × marketRegime × htfAligned × hadUserDrawings`
- * and compute hit rate, expectancyR, and mean/median MFE/MAE per bucket.
- */
+/** Results by playbook, market regime, trend agreement and whether the trader had drawings on the chart. */
 export const calibrateByDimensions = (rows: readonly SignalRow[]): SignalCalibrationBucket[] => {
     const fills = rows.filter(r => r.status === 'won' || r.status === 'lost' || r.status === 'expired');
     const groups = new Map<string, {

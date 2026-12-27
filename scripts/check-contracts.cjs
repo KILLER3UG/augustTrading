@@ -1603,7 +1603,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         { signal: { id: 'b', emittedAt: 1, expiresAt: 2, direction: 'long', entry: 1, stop: 0.9, target: 1.2, coin: 'X', evidenceRefs: [], dataHash: '', provider: '', model: '', promptVersion: '', source: 'signal', thesis: '' }, status: 'lost', resolution: { outcomeR: -1, ambiguous: true }, gate: { status: 'refused' } },
         { signal: { id: 'c', emittedAt: 1, expiresAt: 2, direction: 'long', entry: 1, stop: 0.9, target: 1.2, coin: 'X', evidenceRefs: [], dataHash: '', provider: '', model: '', promptVersion: '', source: 'signal', thesis: '' }, status: 'never_triggered' },
     ];
-    const sum = rv.summariseSignals(rows);
+    const sum = loadModule('src/services/signals/signalSummary.ts').summariseSignals(rows);
     ok('signal: the summary excludes no-entry calls from the hit rate but reports them',
         sum.hitRate === 0.5 && sum.neverTriggered === 1 && sum.expectancyR === 0.5
         && sum.ambiguityRate === 0.5);
@@ -1667,7 +1667,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         && md.tapeCoversEmission([{ time: 99999, open: 1, high: 2, low: 0.5, close: 1.5 }], 100000) === true);
 
     // ── emission gates (validation only; the shadow gate is fire-and-forget) ──
-    const svc = loadModule('src/services/signals/signalService.ts');
+    const svc = loadModule('src/services/signals/emitSignal.ts');
     const badBracket = svc.emitSignal({ coin: 'BTCUSDT', direction: 'long', entry: 100, stop: 101, target: 105, expiresInMinutes: 60, thesis: 'a real thesis', evidence: ['get_market_packet'] });
     ok('emit: an inverted plan is refused before anything is written',
         badBracket.ok === false && /long needs/.test(badBracket.error));
@@ -1738,15 +1738,15 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('accuracy: a resolution without a stored baseline is not 0% — it is unmeasured',
         noBase.baseRate === null && noBase.lift === null && noBase.fills === 1);
 
-    const summaries = rv.summariseSignals([mkRow('won', 2, 0.4), mkRow('lost', -1, 0.4)]);
+    const summaries = loadModule('src/services/signals/signalSummary.ts').summariseSignals([mkRow('won', 2, 0.4), mkRow('lost', -1, 0.4)]);
     ok('accuracy: the feed summary carries the base and the lift',
         summaries.baseRate === 0.4 && summaries.hitRate === 0.5
         && Math.abs(summaries.lift - 0.1) < 1e-9, JSON.stringify(summaries));
 
-    const serviceSrc = fs.readFileSync(path.join(ROOT, 'src/services/signals/signalService.ts'), 'utf8');
+    const serviceSrc = fs.readFileSync(path.join(ROOT, 'src/services/signals/settleSignals.ts'), 'utf8');
     const deskSrc = readDeskSources();
     ok('accuracy: the baseline is computed at settlement, where the tape already is',
-        /baseRateFor\(signal, primary\)/.test(serviceSrc));
+        /baselineFor\(signal, tape\.candles\)/.test(serviceSrc));
     ok('accuracy: the next emission receipt carries the scorecard (the feedback leg)',
         /scorecard: signalScorecard\(s\.coin\)/.test(deskSrc));
 })();
@@ -7899,7 +7899,7 @@ const checkDiaryRetrieval = async () => {
     const pipelineSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useAnalysisPipeline.ts'), 'utf8');
     const turnSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
     const deskSrc = readDeskSources();
-    const sigSrc = fs.readFileSync(path.join(ROOT, 'src/services/signals/signalService.ts'), 'utf8');
+    const sigSrc = fs.readFileSync(path.join(ROOT, 'src/services/signals/emitSignal.ts'), 'utf8');
     ok('e5 threading: the pipeline derives the task, stamps runStats and the desk request',
         /options\?\.fullAnalysis === true \? 'plan' : 'scan'/.test(pipelineSrc)
         && /memoryRecipe: memoryRecipeFootprint,/.test(pipelineSrc)
