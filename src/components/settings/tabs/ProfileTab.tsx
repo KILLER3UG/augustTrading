@@ -1,9 +1,4 @@
-// TAB: Profile — who is signed in and what their desk holds (SettingsMenu
-// "TAB 1").
-//
-// Deliberately NO credits, plan, streak or sign-out: August is local-first with
-// no account, no subscription and no cloud session. A label is a promise, so
-// every number below is read from a store the app actually owns.
+// Settings > Profile: the profile and what it contains. August has no online account.
 import React from 'react';
 import { ArrowUpRight, Database, HardDrive, User, Users } from '../../shared/Icons';
 import { APP_NAME, APP_VERSION } from '../../../constants/version';
@@ -21,13 +16,7 @@ export interface ProfileTabProps extends SettingsTabProps {
     setActiveTab: (tab: SettingsTab) => void;
 }
 
-/**
- * What the manual check control says for each updater phase. Exported and pure
- * because the whole point is one honest sentence per state: a clean check must
- * read "Up to date", and before `upToDate` existed the check fell back to
- * `idle` — which is also "never checked" — so pressing the button looked like
- * it did nothing at all.
- */
+/** The text for each state of an update. "Up to date" and "never checked" are different. */
 export const updateCheckStatusLabel = (status: string | undefined): string => {
     switch (status) {
         case 'checking': return 'Checking…';

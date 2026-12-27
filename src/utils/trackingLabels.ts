@@ -1,12 +1,4 @@
-/**
- * How a tracked position speaks.
- *
- * ONE home for the words: the signal ledger and the journal's post-mortem both
- * describe the same tracker state, and two copies of "stop hit" is how the
- * signal tab and the trade detail start telling a trader different stories
- * about one position. These are LABELS only — the values stay in the types, so
- * a label change can never move what the tracker measured.
- */
+/** The words for the states of a tracked trade, for signals and journal alike. Only words; the values are in the types. */
 
 import type {
     DiagnosisChange,

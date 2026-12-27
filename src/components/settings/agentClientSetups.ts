@@ -1,9 +1,6 @@
 /**
- * Agent access — one setup per client, built from the paths the bridge
- * reports. Pure, so the copy text a trader pastes is checked in a test
- * rather than eyeballed. Every client launches the SAME stdio MCP server
- * (`mcpCommand`); only the registration line differs. A native binary
- * (`crates/august-cli`) runs directly; only the `.cjs` scripts get `node`.
+ * The text to paste into each agent program to connect it to August. All start the same server (`mcpCommand`); only
+ * `.cjs` scripts need `node`.
  */
 import { clientCommand, isScriptClient, mcpCommand } from '../../services/infrastructure/agentBridgeService';
 
@@ -24,14 +21,12 @@ interface AgentClientSetup {
 
 export const AGENT_CLIENT_ORDER: readonly AgentClientId[] = ['claude', 'claude_desktop', 'antigravity', 'codex', 'cursor', 'gemini', 'lmstudio', 'shell'];
 
-/** The `{ command, args }` entry a JSON-configured client (Antigravity, LM
- *  Studio) runs: the same server `mcpCommand` names, unquoted, split. */
+/** The same as JSON, for Antigravity and LM Studio. */
 const mcpServerEntry = (mcpPath: string): { command: string; args: string[] } => (isScriptClient(mcpPath)
     ? { command: 'node', args: [mcpPath] }
     : { command: mcpPath, args: [] });
 
-/** The signal skill the client installs beside the MCP server
- *  (`agentClient/skills/august-signal/SKILL.md`), in the path's own separator. */
+/** Where the skill for signals is installed (`agentClient/skills/august-signal/SKILL.md`). */
 export const signalSkillPath = (mcpPath: string): string => {
     const cut = Math.max(mcpPath.lastIndexOf('/'), mcpPath.lastIndexOf('\\'));
     const sep = mcpPath.includes('\\') ? '\\' : '/';

@@ -1,10 +1,4 @@
-/**
- * StrategyStudio — the skill library surface.
- *
- * The analytics, evidence badges and management queue that used to live here
- * belonged to the retired skill ledger. What remains is the thing a trader
- * actually needs: the library, readable and editable, in one place.
- */
+/** The skill library, to read and edit. */
 
 import React, { useEffect, useState } from 'react';
 import type { LoggedTrade } from '../../types';
@@ -21,15 +15,11 @@ interface StrategyStudioProps {
     onClose?: () => void;
     /** Configured providers, for the format-with-model resolution. */
     providers?: ProviderConfig[];
-    /** The model that reformats a skill, as `providerId::modelId` — the
-     *  composer's SINGLE ACTIVE MODEL (no per-feature picker). */
+    /** The model that formats a skill, `providerId::modelId`: the one chosen in the composer. */
     formatModel?: string;
 }
 
-/** The slug a skill-citation chip parked, or broadcast while this surface was
- *  already mounted. Tapping a citation has to open THAT document: App's own
- *  listener only changes the surface, and a parked value nobody consumes is a
- *  deep link that lands on the library and stops there. */
+/** Which skill a link asked for, also when it came before this page was open. */
 const StrategyStudio: React.FC<StrategyStudioProps> = ({
     providers, formatModel,
 }) => {

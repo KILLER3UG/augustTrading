@@ -4,15 +4,8 @@ import { setSavedChatsSource } from '../services/trade/savedChats';
 import { setAppSettingsSource, type AppSettings } from '../services/infrastructure/agentSettingsHost';
 
 /**
- * Agent access (desktop): answer external agents' requests with the desk's
- * own executor. A no-op in the browser build and while access is off (main
- * has no endpoint then, so nothing is ever forwarded). Lifted out of `App`
- * (O-105) unchanged.
- *
- * The cleanup stops only what THIS effect started. A cleanup with its own
- * import() raced StrictMode's mount → cleanup → mount: its stop could land
- * after the remount's start and drop the only listener, so main never heard
- * `agent-bridge:ready` and every agent call answered "not ready".
+ * Answers agents that are connected to the desktop app. Only what this effect started is stopped by it. Otherwise a
+ * late stop could end the next start, and agents would get "not ready" from then on.
  */
 export function useAgentBridge(tradesRef: RefObject<LoggedTrade[]>, loadedRef: RefObject<boolean>, conversations: readonly Conversation[], settings: AppSettings): void {
     // The settings tools read and set what App holds, as it is on this render.

@@ -1,11 +1,6 @@
 /**
- * motion — the ONE gate for motion played from script.
- *
- * CSS motion is silenced by the `prefers-reduced-motion` media query and by
- * `body.motion-reduced` (Settings → Analysis, written by services/desk/idleMotion).
- * A Web Animations call bypasses both, so every scripted animation goes
- * through `playMotion`, which checks both first. Only transform and opacity
- * are ever passed in (DESIGN.md › Motion law).
+ * Plays animations from code, unless the system or the setting in August wants less motion. Animations from code would
+ * ignore both, so always use `playMotion`. Only `transform` and `opacity` (DESIGN.md).
  */
 
 /** The shared curve, as a string the Web Animations API accepts. Mirrors
@@ -34,10 +29,10 @@ export const playMotion = (
 /** One item's offset inside its list, by key. */
 export type FlipPositions = ReadonlyMap<string, { top: number; left: number }>;
 
-/** The FLIP "invert" step, pure: for every key present in both snapshots, the
- *  translate that puts the item back where it WAS. Items that did not move
- *  (under a pixel), are new, or left are omitted; a jump larger than
- *  `maxDistance` is a re-layout rather than a re-rank and is omitted too. */
+/**
+ * How far each item must be moved back to be where it was. Left out are items that didn't move, are new, or moved more
+ * than `maxDistance`.
+ */
 export const flipDeltas = (
     before: FlipPositions,
     after: FlipPositions,

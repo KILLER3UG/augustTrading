@@ -134,12 +134,8 @@ const SessionUsagePanel: React.FC = () => {
 };
 
 /**
- * The harness's model-behavior dials (effort, the session guard, the edge
- * floor, the default leverage, settlement, checklist). "Cost caps" named a
- * dial that was deleted with the debate engine — a comment listing a control
- * that is not on the panel is how the next reader re-adds one.
- * Stage 3 moved them out of the Data tab — they are analysis behavior, not
- * storage — and they now render in Settings → Analysis.
+ * How models work: thinking effort, session guard, limits, default leverage, results, checklist. In Settings >
+ * Analysis.
  */
 export const HarnessControls: React.FC = () => {
     const [settings, setSettings] = useState(getHarnessSettings);
@@ -147,9 +143,7 @@ export const HarnessControls: React.FC = () => {
     const persist = (next: Partial<ReturnType<typeof getHarnessSettings>>): void => {
         setSettings(saveHarnessSettings(next));
     };
-    // The one writer of this switch goes through the service, because turning
-    // self-modification OFF also undoes what the agent did with it — a value
-    // written straight to storage would leave those changes riding every run.
+    // Always through the service, because turning it off also takes back what the agent changed.
     const persistSelfMod = (mode: SelfModMode): void => {
         void import('../../services/selfMod/SelfModificationService')
             .then(m => m.setSelfModMode(mode))
@@ -342,9 +336,7 @@ export const HarnessControls: React.FC = () => {
                     triggerClassName="w-full rounded-control border border-zinc-700 bg-surface-page px-2 py-1 text-ui-sm hover:bg-zinc-800"
                 />
             </label>
-            {/* Session-guard limits: preset + overrides.
-                Takes effect immediately here; the in-the-moment cap change
-                rule (typed confirm) applies to the banner, not this panel. */}
+            {/* The limits of the session guard. A change here counts at once. */}
             <label className="block text-ui-dense text-zinc-400">
                 Session guard preset
                 <SelectMenu
@@ -410,9 +402,7 @@ export const HarnessControls: React.FC = () => {
                     />
                 </label>
             </div>
-            {/* Pre-trade checklist: OFF by default; when on, the
-                capture modal shows the items and completion rides onto the
-                trade (checklistCompleted) feeding adherence stats. */}
+            {/* The checklist before a trade, off by default. What was ticked is stored with the trade. */}
             <label className="flex items-center gap-2 text-ui-dense text-zinc-400 cursor-pointer select-none">
                 <input
                     type="checkbox"

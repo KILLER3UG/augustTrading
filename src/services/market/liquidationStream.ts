@@ -1,7 +1,6 @@
 /**
- * liquidationStream — forced closes of every USDT perp, from Binance's public
- * push stream. Binance has no public history of them, so August knows only what
- * it heard itself: every reading says how many minutes that was.
+ * Liquidations of all futures coins, live from Binance. There is no history of them, so August knows only what it heard
+ * itself, and says for how many minutes.
  */
 import { BINANCE_FUTURES_WS } from '../../config/exchangeEndpoints';
 

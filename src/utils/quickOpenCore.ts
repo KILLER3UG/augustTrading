@@ -1,11 +1,4 @@
-/**
- * quickOpenCore — recent-first + transcript-snippet Quick Open engine
- * ported from OpenCode's `features/switcher/src/quick_open.rs`.
- *
- * Empty query lists the top 5 most recent sessions/symbols immediately;
- * typing fuzzy-matches across session titles, message transcript snippets,
- * symbols, and skills in one ranked list.
- */
+/** The search over chats, their text, coins and skills in one list. Without a text, the 5 newest. */
 
 export const QUICK_OPEN_RECENT_LIMIT = 5;
 

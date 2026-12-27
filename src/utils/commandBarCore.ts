@@ -1,17 +1,4 @@
-/**
- * commandBarCore — the pure command vocabulary and ranking for the unified
- * Ctrl+K command bar.
- *
- * The bar is ONE entry point to every app-level verb (it UPGRADES the old
- * Ctrl+K = New chat chord, it does not sit beside it). This module owns the
- * DATA: what commands exist, how they group, and how a query ranks them.
- * Execution stays with the callers that hold each command's target (App for
- * app-level verbs, the workspace stores for session-scoped ones) — a command
- * list that ran things itself would need the world imported into a util.
- *
- * Pure TypeScript: ZERO React, DOM, window, storage, or network imports
- * (`check:boundaries` enforces this).
- */
+/** The commands of the bar on Ctrl+K, their groups, and the search in them. Carrying them out is up to the caller. */
 
 type CommandBarGroup = 'desk' | 'symbols' | 'timeframes' | 'agent' | 'conversations';
 
@@ -51,10 +38,7 @@ export const COMMAND_BAR_GROUP_LABELS: Record<CommandBarGroup, string> = {
 /** The default timeframe ladder — the same set the chart toolbar ships with. */
 export const DEFAULT_COMMAND_BAR_TIMEFRAMES: readonly string[] = ['1m', '5m', '15m', '1h', '4h', '1D'];
 
-/**
- * The full command list for one snapshot of the app. Group order is display
- * order; ids are stable so tests and the executor can key on them.
- */
+/** All commands, in the order they show. Their ids never change. */
 export const buildCommandBarItems = (ctx: CommandBarContext): CommandBarItem[] => {
     const items: CommandBarItem[] = [
         {
@@ -175,10 +159,8 @@ const scoreItem = (item: CommandBarItem, query: string, index: number): number =
 };
 
 /**
- * Deterministic scorer: prefix > word-boundary > substring > keyword >
- * category, ties broken by list order (which is group order). An empty query
- * returns the list as-is. Non-matching items are dropped; a query that
- * matches nothing yields an empty list and the modal shows its empty state.
+ * Best first: the start of the name, the start of a word, inside the name, keywords, the group. Without a search text,
+ * all of them.
  */
 export const filterAndRankCommands = (items: CommandBarItem[], query: string): CommandBarItem[] => {
     const q = query.trim().toLowerCase();

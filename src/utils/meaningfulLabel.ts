@@ -1,11 +1,6 @@
 /**
- * Labels that flow back from the model layer (pattern families, IF/THEN
- * clause text, lesson lines) are sometimes placeholder junk rather than
- * absent — e.g. the analysis schema defaults empty marketConditions fields
- * to the literal string 'N/A'. Everything that builds learned artifacts
- * (skill drafts, skill descriptions, pattern-memory sections) must treat
- * those placeholders as missing, or the notebook fills up with skills about
- * the "N/A pattern".
+ * Models sometimes write 'N/A' or similar instead of leaving a field empty. This recognizes such words, so that no
+ * skill about the "N/A pattern" is made.
  */
 
 const JUNK_LABELS = new Set([

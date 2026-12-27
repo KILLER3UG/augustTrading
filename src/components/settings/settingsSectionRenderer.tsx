@@ -1,18 +1,6 @@
 /**
- * settingsSections — the four former surfaces, rendered as sections of the
- * Settings modal. Extracted from App.tsx (plan O-105).
- *
- * Same components, same props — a section of the modal instead of a rail
- * route. Settings → Journal's launcher cards route to the JOURNAL SURFACE;
- * they used to call a handler that re-opened Settings at its own Journal tab
- * — a launcher loop the audit caught. One route now, the same one every other
- * affordance uses.
- *
- * A render FUNCTION, not a component, on purpose: `SettingsMenu` reads a
- * `null` return as "this section is the modal's own" (Memory) and falls
- * through to its own page. An element would never be null.
- *
- * The lazy declarations live HERE, next to the only place that mounts them.
+ * The larger sections of Settings: journal, learning and skills. A function and not a component, because `SettingsMenu`
+ * must see the `null` that means "this section is your own".
  */
 
 import React from 'react';
@@ -22,10 +10,7 @@ import type { SettingsTab } from './SettingsMenu';
 import type { JournalUIState } from '../../hooks/useJournalUI';
 import { SurfaceSkeleton } from '../shell/SurfaceOutlet';
 
-// The Journal pulls recharts + react-virtuoso into its chunk — statically
-// importing it put both on the startup path for a surface most users open
-// after days of logging. Lazy-once like the other surfaces; the deep-link
-// (hash router + openJournal) only mounts it, so Suspense below is enough.
+// Loaded only when opened, because it brings the charts with it.
 const Journal = React.lazy(() => import('../journal/Journal').then(m => ({ default: m.Journal })));
 const LearnView = React.lazy(() => import('../learn/LearnView'));
 const SkillsLibrary = React.lazy(() => import('../skills/SkillsLibrary'));
@@ -35,7 +20,7 @@ interface SettingsSectionContext {
     onClose: () => void;
     username: string | null;
     trades: LoggedTrade[];
-    /* ── Journal ─────────────────────────────────────────────────────────── */
+    /* Journal */
     journalTab: JournalUIState['tab'];
     journalOpenNonce: number;
     onDeleteTrades: (ids: string[]) => void;
@@ -45,7 +30,7 @@ interface SettingsSectionContext {
     onUpdateInsights: (ids: string[]) => void;
     isSummarizing: boolean;
     currentInsightIds: string[];
-    /* ── Learning / Skills ───────────────────────────────────────────────── */
+    /* Learning and skills */
     memoryConfig: ProviderConfig | null;
     isGlobalMemoryEnabled: boolean;
     setIsGlobalMemoryEnabled: (enabled: boolean) => void;
@@ -116,10 +101,7 @@ export const renderSettingsSection = (section: SettingsTab, ctx: SettingsSection
                 />
             </React.Suspense>;
         case 'memory':
-            // The modal renders its OWN Memory page here (the organized
-            // behavior card + folder cards + entries index) — renderSection
-            // returning null is the "this section is the modal's own"
-            // signal the pane falls through on.
+            // The memory page belongs to SettingsMenu.
             return null;
         default:
             return null;

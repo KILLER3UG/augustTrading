@@ -1,11 +1,6 @@
 /**
- * dragQuantizeCore — live split-pane drag dimension quantization
- * ported from OpenCode's `features/panels/src/width.rs` (`quantize_drag_w`).
- *
- * Quantizes live drag widths/heights to `stepPx` (default 8px) buckets while
- * dragging so heavy children (`lightweight-charts` canvas, `Virtuoso` list)
- * avoid 60Hz layout thrashing, while snapping cleanly to the exact clamped
- * pixel width on release.
+ * While a size is dragged it changes in steps of 8 px, so that chart and lists aren't laid out for every pixel. At the
+ * end it gets the exact size.
  */
 
 export const DEFAULT_DRAG_QUANTIZE_STEP_PX = 8;

@@ -1,9 +1,6 @@
 /**
- * ProviderConfigJsonModal — read-only redacted JSON viewer for Settings → Models.
- *
- * Opened from `Open configuration` on the Provider Roster. Always passes configs
- * through `redactProviderConfigsForView` so raw API keys are NEVER displayed,
- * copied, or exported in plaintext.
+ * Shows the configuration of the providers as JSON. Always through `redactProviderConfigsForView`, so that no key is
+ * shown or copied.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';

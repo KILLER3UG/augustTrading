@@ -4,11 +4,8 @@ import type { LiveSession } from '../services/trade/chatStore';
 import { getQueuedVersion, sendReleased, subscribeQueued } from '../services/trade/queuedFollowUp';
 
 /**
- * Sends the queue of the chat on screen. It lives in the panel so the message
- * goes out with what the trader is looking at: a closed panel cannot send, and
- * after a chat switch it waits until the panel shows that chat's own coin,
- * interval and conversation (each arrives a render later).
- * Runs after every render: each reason to wait ends in one.
+ * Sends the waiting messages of the open chat. It is part of the panel, so that a message goes with what the trader
+ * sees; after a change of chat it waits until the panel shows the right coin. Runs after every render.
  */
 export function useQueuedFollowUp(
     chat: LiveSession,

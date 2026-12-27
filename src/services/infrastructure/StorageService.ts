@@ -1,15 +1,4 @@
-
-/**
- * StorageService.ts
- * 
- * Unified Storage Facade for August Trading.
- * 
- * Purpose:
- * - Abstracts underlying storage mechanisms (IndexedDB, SQLite, LocalStorage).
- * - Provides a single API for persistent data access.
- * - Delegate large data (Trades, Profiles) to dbService (IndexedDB/SQLite).
- * - Delegate settings/preferences to LocalStorage (or Capacitor Preferences).
- */
+/** Stores the app's data: trades and profiles through dbService, settings in localStorage. */
 
 import * as dbService from './dbService';
 import { UserProfile, LoggedTrade, LearningRule } from '../../types';
@@ -24,9 +13,7 @@ enum StorageKey {
 
 class UnifiedStorageService {
 
-    // ========================================================================
-    // PREFERENCES & SETTINGS (Small Data) -> LocalStorage
-    // ========================================================================
+    // Settings
 
     /**
      * Save a simple value or object to local storage
@@ -61,9 +48,7 @@ class UnifiedStorageService {
         localStorage.removeItem(key);
     }
 
-    // ========================================================================
-    // DOMAIN DATA (Large Data) -> dbService (IndexedDB/SQLite)
-    // ========================================================================
+    // Trades and profiles
 
     /**
      * Save the entire user profile (delegates to dbService)
@@ -86,15 +71,9 @@ class UnifiedStorageService {
         return dbService.getAllUsernames();
     }
 
-    // ========================================================================
-    // SPECIALIZED ADAPTERS (Helpers for specific features)
-    // ========================================================================
+    // Other data
 
-    /**
-     * User-scoped storage key. Learning state is per-profile (GlobalLearningService
-     * keys calibration the same way) — a global key let user A's loss-rules
-     * inject into user B's analyses.
-     */
+    /** Per profile, or one trader's rules would reach another's analyses. */
     private scopedKey(key: string): string {
         const username = localStorage.getItem('last_active_user') || 'default';
         return `${key}_${username}`;
@@ -107,9 +86,7 @@ class UnifiedStorageService {
         const scoped = this.scopedKey(StorageKey.LEARNING_RULES);
         const stored = this.loadSetting<{ rules: LearningRule[]; lastUpdated: string; version?: number } | null>(scoped, null);
         if (stored) {
-            // Pre-2026-10-30 rows carry ifCondition/thenAction; normalize on
-            // read and persist the converted store once, so a profile/backup
-            // restore of old bytes heals on first load.
+            // Older rules had other fields. Change them and store them once.
             const normalized = normalizeLearningRules(stored.rules);
             const lastUpdated = stored.lastUpdated || new Date().toISOString();
             if (normalized.migrated) {
@@ -118,9 +95,7 @@ class UnifiedStorageService {
             return { version: 2, rules: normalized.rules, lastUpdated };
         }
 
-        // Legacy (pre-multi-user) key — migrate ONCE: the legacy value is
-        // removed after the copy so a later-created user can't inherit a
-        // stale snapshot of the first user's pre-upgrade rules.
+        // An older key without a profile. Move it once and delete it, or the next new profile would get it too.
         const legacy = this.loadSetting<{ rules?: LearningRule[]; lastUpdated?: string } | null>(StorageKey.LEARNING_RULES, null);
         if (legacy && (legacy.rules?.length || legacy.lastUpdated)) {
             const normalized = normalizeLearningRules(legacy.rules);
@@ -140,11 +115,7 @@ class UnifiedStorageService {
         return { version: 2, rules: [], lastUpdated: new Date().toISOString() };
     }
 
-    /**
-     * Save Learning Rules (per active user). Normalizes at the write edge too,
-     * because the profile loader can seed this store from a backup whose rows
-     * predate the `when`/`action` shape.
-     */
+    /** Also changes older rules when writing, because a backup can bring them in. */
     saveLearningRules(data: { rules: LearningRule[]; lastUpdated: string; version: number }): void {
         const normalized = normalizeLearningRules(data.rules);
         this.saveSetting(this.scopedKey(StorageKey.LEARNING_RULES), {
@@ -158,9 +129,7 @@ class UnifiedStorageService {
      * Helper: Get Trade Logs for current user (for dashboard stats)
      */
     async getTradeLogs(): Promise<LoggedTrade[]> {
-        // read via getItem — the value is a RAW string (App writes it with
-        // setItem); loadSetting's JSON.parse threw and fell back to the
-        // default user, so dashboards always showed the default user's trades.
+        // A plain text, not JSON, so read it with getItem.
         const username = localStorage.getItem('last_active_user') || 'default';
         const profile = await this.getUserProfile(username);
         return profile?.tradeLog || [];

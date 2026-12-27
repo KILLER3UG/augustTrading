@@ -1,14 +1,7 @@
 /**
- * steeringProtocol — the mid-turn steering wire format (pi-style two-speed
- * input), as ONE pure builder both the loop and the tests read.
- *
- * THE PAIRING RULE is the whole module: when steering interrupts a batch of
- * emitted-but-unexecuted tool calls, a strict OpenAI-compatible provider
- * requires an assistant `tool_calls` message to be followed by a `tool` reply
- * for EVERY id it named. The steering therefore ships a synthetic
- * "Skipped: user steered mid-turn" reply per id before the steering user
- * message lands — the model reads a complete, honest transcript of what was
- * skipped and why, and the seat never 400s.
+ * What is sent when the trader writes while a model is working. Every tool call the model has announced needs an
+ * answer, or the provider refuses the request. So the calls that didn't run are answered with "Skipped: user steered
+ * mid-turn", and then the trader's message follows.
  */
 
 import type { ChatMessage } from '../providers/GenericProviderService';
@@ -17,16 +10,13 @@ import type { ChatMessage } from '../providers/GenericProviderService';
 export const STEER_SKIPPED_TEXT = 'Skipped: user steered mid-turn.';
 
 interface ExecutedRound {
-    /** The assistant message as the transport built it (tool_calls present on
-     *  native transports; null on the text protocol). */
+    /** The model's message with its tool calls, null when they are in the text. */
     assistantMessage: import('../providers/GenericProviderService').ChatMessage | null;
     /** The round's raw text (tags included) — used on the text protocol. */
     text: string;
 }
 
-/** Build the messages a steering injection appends: the assistant turn, the
- *  synthetic per-id replies (native transport only), and the steering itself
- *  as a user message. */
+/** The messages to add: the model's, an answer for each call, and the trader's. */
 export const buildSteerSyntheticMessages = (round: ExecutedRound, steeringText: string): ChatMessage[] => {
     const out: ChatMessage[] = [];
     if (round.assistantMessage?.tool_calls?.length) {
@@ -40,8 +30,7 @@ export const buildSteerSyntheticMessages = (round: ExecutedRound, steeringText: 
             } as ChatMessage);
         }
     } else {
-        // Text protocol: strip the transport tags — the attempted call is
-        // transport, not prose — and say honestly that nothing ran.
+        // When calls are in the text, remove them and say that nothing ran.
         out.push({ role: 'assistant', content: round.text.replace(/<tool_call[\s\S]*?<\/tool_call>/g, '').trim() });
         out.push({
             role: 'user',

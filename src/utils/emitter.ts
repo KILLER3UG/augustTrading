@@ -1,13 +1,6 @@
 /**
- * emitter — the one pub/sub pair behind the app's in-memory stores.
- *
- * A store keeps a Set of listeners, hands out `subscribe` (which returns the
- * unsubscribe closure `useSyncExternalStore` expects) and calls `emit` after a
- * write. This module owns that arithmetic so a store never grows a second copy
- * of the add/delete/notify loop.
- *
- * Dependency-free and generic: `T` is the payload a listener receives (`void`
- * for a store that only says "something changed").
+ * Tells others that something changed. `subscribe` returns the function to stop, as `useSyncExternalStore` wants it.
+ * `T` is what a listener gets.
  */
 
 interface Emitter<T = void> {
@@ -18,15 +11,9 @@ interface Emitter<T = void> {
 }
 
 interface EmitterOptions {
-    /**
-     * Contain a listener's throw so the remaining listeners still run.
-     * Off matches a plain `Set` loop, where the error escapes to the writer.
-     */
+    /** An error in one listener doesn't stop the others. Off: the error goes to the caller. */
     isolateErrors?: boolean;
-    /**
-     * Notify a copy of the set, so a listener added during an emit waits for
-     * the next one. Off matches `Set` iteration, which visits added entries.
-     */
+    /** A listener added meanwhile waits for the next time. Off: it is called at once. */
     snapshot?: boolean;
 }
 

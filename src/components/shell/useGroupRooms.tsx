@@ -25,12 +25,8 @@ interface GroupRoomsInput {
 }
 
 /**
- * ─── Groups ARE the debate room ─────────────────
- * The room runner (one prompt fans out to the members serially), the 1:1
- * bot mailbox (per-target serial queues; a reply's [[dm:@…]] markers deliver
- * the next hop or wake the sender), and the room view both chat homes render
- * from the SAME runners. Returns the mailbox so the caller can write it into
- * the pipeline bridge's ref during render. Lifted out of `App` (O-105).
+ * Runs the group chats and the private messages between bots, and draws the group chat for both chat pages. Returns the
+ * mailbox, which the caller passes on while drawing.
  */
 export function useGroupRooms({
     activeThread, bots, groups, messages, messagesRef, updateMessages, providerConfigs, activeUsername,
@@ -51,8 +47,7 @@ export function useGroupRooms({
         // Hybrid Intelligence room toggle: shares the main hybrid
         // switch — the same live-data gate the debate pipeline uses.
         hybridEnabled: isHybridIntelligenceEnabled,
-        // WS-3: room turns teach their speakers too — same write-back the
-        // 1:1 mailbox gets (lesson → memory.md, closed trades → evidence).
+        // Bots learn from what is said here.
         loggedTradesRef,
     });
     const toggleGroupHybrid = useCallback(() => {
@@ -68,8 +63,7 @@ export function useGroupRooms({
         // Same live-data gate the rooms use: with Hybrid Intelligence ON,
         // a bot in its own thread reasons over live prices too.
         hybridEnabled: isHybridIntelligenceEnabled,
-        // WS-3: bot turns fold closed bot-authored trades back into the
-        // shared learning loop (skills + evidence), same as chart AI closes.
+        // Bots learn from their closed trades.
         loggedTradesRef,
     });
     const sendGroupThread = useCallback((prompt: string) => {
@@ -77,18 +71,13 @@ export function useGroupRooms({
         const group = groups.find(g => g.id === activeThread.groupId);
         if (group) void runGroupThread(group, prompt, bots);
     }, [activeThread, groups, bots, runGroupThread]);
-    // Reply in thread: a direct @everyone round into the SAME room —
-    // members' incremental context (lastSeenIndex) already carries the
-    // prior thread, so the round continues it in place. Same shape as a
-    // new-thread send; GroupChatView gates the affordance on this prop.
+    // Answers in the same group to everyone. The members remember what was said.
     const sendGroupReply = useCallback((prompt: string) => {
         if (activeThread.kind !== 'group') return;
         const group = groups.find(g => g.id === activeThread.groupId);
         if (group) void runGroupThread(group, prompt, bots);
     }, [activeThread, groups, bots, runGroupThread]);
-    /** The room view, hoisted so both the Chart AI dock and the Agents surface
-     *  render the SAME room from the SAME runners instead of two copies that
-     *  can drift. */
+    /** One view for both pages. */
     const renderGroupSurface = useCallback((groupId: string): React.ReactNode => {
         const group = groups.find(g => g.id === groupId);
         return (

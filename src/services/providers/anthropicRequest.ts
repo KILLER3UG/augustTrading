@@ -1,9 +1,6 @@
 /**
- * The Anthropic `messages` request as this renderer sends it, and the parts of
- * the answer the other wire formats do not have. The rules are the shared
- * policy's (shared/claudeRequestPolicy.cjs, shared/anthropicMessages.cjs); this
- * module only applies them to a ProviderConfig. GenericProviderService owns the
- * call itself.
+ * Builds a request to Anthropic and reads what is special in its answer. The rules are in
+ * shared/claudeRequestPolicy.cjs and shared/anthropicMessages.cjs.
  */
 
 import type { ProviderConfig, WireAuditEntry } from '../../types/provider';
@@ -88,8 +85,7 @@ export function buildAnthropicRequest(
 ): { body: Record<string, unknown>; audit: WireAuditEntry } {
     const systemText = joinSystemMessages(messages);
     const conversation = conversationFor(config, messages, options);
-    // Tools go in before the cache policy runs: the last definition is one of
-    // its breakpoints (system + last tool + trailing message).
+    // The tools must be in before the marks for the cache are set, because the last tool gets one.
     const body = applyAnthropicCacheBreakpoints(
         {
             model: config.selectedModel,
@@ -107,8 +103,7 @@ export function buildAnthropicRequest(
     };
 }
 
-/** The tool calls of an Anthropic response body: parsed for the tool loop, and
- *  OpenAI-shaped for the assistant row that goes back into the history. */
+/** The tool calls of an answer, once for running them and once for the message history. */
 export function readAnthropicToolCalls(data: unknown): {
     toolCalls: ChatTurnResult['toolCalls'];
     assistantFields: Pick<ChatMessage, 'tool_calls'>;

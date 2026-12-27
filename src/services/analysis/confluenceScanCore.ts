@@ -1,12 +1,6 @@
 /**
- * confluenceScanCore — the pure half of `scan_confluence` (Hermes-style
- * composite tool): input normalization with hard caps, bounded-concurrency
- * mapping, and the ranking that turns N symbol×timeframe rows into ONE ranked
- * summary a single inference turn can read.
- *
- * The executor (DeskToolsService) does the I/O; everything that decides caps,
- * agreement and order lives here so the caps are unit-testable facts, not
- * inline numbers nobody can see.
+ * The rules of the tool `scan_confluence`: its limits, how many requests run at once, and the ranking of coins over
+ * several timeframes. The tool itself loads the data.
  */
 
 export const SCAN_MAX_SYMBOLS = 8;
@@ -24,8 +18,7 @@ export interface ScanPair {
     error?: string;
 }
 
-/** Normalize + cap the tool input. Returns an error string for an unusable
- *  call (empty list, non-array) — the executor refuses instead of guessing. */
+/** Checks the input and shortens it to the limits. An error text when it can't be used. */
 export const normalizeScanInput = (
     rawSymbols: unknown,
     rawTimeframes: unknown,
@@ -50,8 +43,7 @@ export const normalizeScanInput = (
     return { symbols, timeframes };
 };
 
-/** Bounded-concurrency map: at most `limit` promises in flight, results in
- *  INPUT order (the ranking is deterministic regardless of fetch order). */
+/** At most `limit` at once. The results are in the order of the input. */
 export const mapPool = async <T, R>(
     items: readonly T[],
     limit: number,
@@ -88,10 +80,7 @@ export interface RankedSymbolScan {
     failedPairs: string[];
 }
 
-/** Rank the fetched pairs into per-symbol rows: multi-TF agreement is the
- *  score's backbone (confluence, not noise), setups break ties. Deterministic:
- *  equal scores sort by symbol so a scan result is reproducible byte-for-byte
- *  from the same tape. */
+/** One row per coin. Timeframes that agree count most, then setups, then the name. */
 export const rankConfluenceRows = (pairs: readonly ScanPair[]): RankedSymbolScan[] => {
     const bySymbol = new Map<string, ScanPair[]>();
     for (const pair of pairs) {

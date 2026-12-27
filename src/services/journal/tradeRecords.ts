@@ -1,10 +1,6 @@
 /**
- * tradeRecords — one record per trade, for the Trade Log's Records tab and its
- * CSV and Markdown files. The paper ledger settles every exit as its own row; a
- * trade that sold at two targets is still ONE trade with one result, so exits
- * are grouped here. A detail the trade never saved is null and is shown as "not
- * recorded": nothing is filled in after the fact, and any pre-trade field
- * backfilled after a close is explicitly tagged in `postHocFields`.
+ * One record per trade, for the list and its CSV and Markdown files. A paper trade sold in parts is still one trade.
+ * What wasn't noted is null and shows as "not recorded"; something added later is named in `postHocFields`.
  */
 import type { LoggedTrade, TradeIndicatorSnapshot, TradeOutcomeAttribution } from '../../types/trade';
 import { TradeOutcome } from '../../types/enums';
@@ -166,8 +162,8 @@ const paperRecord = (
     const moved = (price: number | undefined, towards: 1 | -1): number | null =>
         (price === undefined || distance === 0 ? null : Math.max(0, ((price - base.entryPrice) * (long ? 1 : -1) * towards) / distance));
 
-    // Prefer exact tick-tracked extremes captured during the hold (including open position);
-    // fall back to stored candle move (honestly marked partial when entry/exit bars were omitted).
+    // The best and worst price measured while the trade was open, else from candles. Those are marked as partial when
+    // the first or last candle is missing.
     const tickMove = tickPriceMoveOf(ordered, open);
     const move = tickMove ?? notes.move ?? null;
     const moveSource = move ? (move.source ?? (tickMove ? 'ticks' : 'candles')) : null;
@@ -319,9 +315,7 @@ export const buildTradeRecords = (
     const seen = new Set<string>();
     const incompleteJournalIds = new Set<string>();
 
-    // Account closed/past ledger comes first (lessons and notes live there).
-    // Journal rows fill gaps, keeping `paperStillOpen` flags intact so a reset
-    // never marks a half-sold trade as finished.
+    // The paper account comes first, because it has the notes. The journal fills in what is missing.
     const fromJournal: PaperSettledTrade[] = [];
     for (const t of logged) {
         if (!t.paper) continue;
@@ -354,8 +348,7 @@ export const buildTradeRecords = (
     );
     return [
         ...[...ids].map(id => {
-            // If the account's own closed/past ledger finished it (not in positions),
-            // it is complete; otherwise respect `paperStillOpen` from the journal.
+            // Finished when the account says so, otherwise as the journal says.
             const incomplete = !accountClosedIds.has(id) && incompleteJournalIds.has(id);
             return paperRecord(id, exits.get(id) ?? [], { positions }, incomplete);
         }),

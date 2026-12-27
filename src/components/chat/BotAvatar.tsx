@@ -1,9 +1,4 @@
-/**
- * BotAvatar — renders a bot's stored avatar: one of the 10 built-in
- * geometric faces, our existing pixel avatar (role-based), or Auto
- * ("face follows the name"). The single identity mark used by the
- * roster, thread headers, group rows, and message bylines.
- */
+/** A bot's face: a built-in one, a pixel face, or one that follows from its name. */
 
 import React from 'react';
 import { BotFace } from './BotFace';

@@ -5,20 +5,11 @@ import { DONE } from '../../utils/runStatus';
 import { downloadPercent, shouldShowUpdateButton } from '../../utils/updateAvailability';
 
 /**
- * Header-level entry point for the desktop auto-update flow.
- *
- * Hidden completely when idle, checking, up-to-date, errored, installing, or
- * when the offered version is not strictly newer than the running build.
- * Renders ONLY when a strictly newer release is available, downloading, or
- * downloaded and ready to install, using a clean monochrome Download icon.
- *
- * Manual update checks live in Settings → Profile (`CheckForUpdatesRow`).
+ * The button for updates in the header. Shown only when there is a newer version, while it loads, and when it is ready.
+ * To check by hand, use Settings > Profile.
  */
 
-/**
- * Compact status indicator dot for collapsed surfaces, shown ONLY when a
- * strictly newer update is available/downloading/downloaded.
- */
+/** A dot when there is an update, for when the column is hidden. */
 export const useUpdateStatusDot = (): React.ReactNode => {
     const { isElectron, appVersion, updateStatus } = useAutoUpdate();
     if (!isElectron || !shouldShowUpdateButton(updateStatus, appVersion)) return null;

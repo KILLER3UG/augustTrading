@@ -1,11 +1,6 @@
 /**
- * drawingCommandStack — pure, immutable undo/redo history for chart drawings
- * (both user-origin and agent-origin layers).
- *
- * Every mutating commit bumps `version` on changed shapes so Phase 1's
- * `computeChartRevision` and Tier 0 manifest stay automatically synchronized
- * across creates, handle drags, body drags, inspector edits, deletes, and
- * one-click Clear AI Drawings.
+ * Undo and redo for drawings, the trader's and the model's. Every change raises the `version` of the drawing, so that
+ * others notice it.
  */
 
 import type { ChartDrawing } from './chartDrawings';
@@ -49,9 +44,10 @@ export const createDrawingHistory = (
     future: [],
 });
 
-/** Sync external loads/updates (e.g. AI tool adding a drawing or coin switch)
- *  into `present` without blowing away or fabricating an undo entry when
- *  `preserveHistory` is true, or resetting stacks on coin/session switch. */
+/**
+ * Takes over drawings changed elsewhere. With `preserveHistory` the steps to undo stay; without it, for another coin,
+ * they are cleared.
+ */
 export const syncDrawingHistoryPresent = (
     history: DrawingCommandHistory,
     next: DrawingLayerSnapshot,
@@ -111,12 +107,7 @@ export const countAgentDrawings = (snap: DrawingLayerSnapshot): number => {
     return userAgentCount + modelAgentCount;
 };
 
-/**
- * One-click Clear AI Drawings: removes ONLY `origin === 'agent'` shapes
- * (all agent-origin model drawings + any agent-origin shapes in userDrawings),
- * never touching user-origin drawings. Pushes an undoable command so `Ctrl+Z`
- * restores the cleared AI shapes cleanly.
- */
+/** Removes only the model's drawings, in one step that can be undone. */
 export const clearAgentDrawingsFromHistory = (
     history: DrawingCommandHistory,
 ): { history: DrawingCommandHistory; removedCount: number } => {

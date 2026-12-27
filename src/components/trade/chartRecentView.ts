@@ -12,17 +12,16 @@ const BAR_PX = 6;
 const LEFT_PAD = 5;
 const RIGHT_PAD = 2;
 
-/** Counted from the bars, never from the range on screen: the library applies a
- *  range on its next frame, so what it reports now is still the old view. */
+/** Worked out from the candles, because the chart applies a new view only in its next frame. */
 export const recentBarsRange = (bars: number, widthPx: number): { from: number; to: number } => ({
     from: bars - Math.round(widthPx / BAR_PX) - LEFT_PAD,
     to: bars + RIGHT_PAD,
 });
 
-/** A chart loaded while hidden (August restarted on the Chat page) has no width,
- *  and a range set then squeezes every candle to the library's thinnest size for
- *  good. So it waits for the first real width.
- *  Returns a cleanup that drops the wait, for a load that gets replaced. */
+/**
+ * A hidden chart has no width, and a view set then would make all candles tiny for good. So wait for a width. Returns
+ * the function to stop waiting.
+ */
 export const openOnRecentBars = (scale: TimeScale | undefined, bars: () => number): (() => void) | undefined => {
     const open = (): boolean => {
         const width = scale?.width?.() ?? 0;
@@ -39,9 +38,9 @@ export const openOnRecentBars = (scale: TimeScale | undefined, bars: () => numbe
     return stop;
 };
 
-/** A live bar goes on the chart only when the chart holds that same coin and
- *  timeframe's history, and never behind its last bar: the library throws on an
- *  older bar, which took the whole chart down when a 15m tick beat the 15m
- *  history onto a chart still showing 5m. */
+/**
+ * A live candle goes on the chart only when the chart has the same coin and timeframe, and never before its last
+ * candle, or the chart library would crash.
+ */
 export const takesLiveBar = (chartHolds: string, barView: string, lastTime: number | undefined, time: number): boolean =>
     chartHolds === barView && (lastTime === undefined || time >= lastTime);

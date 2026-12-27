@@ -1,11 +1,6 @@
 /**
- * crossExchangeDerivatives — compares live perpetual funding rate, mark price,
- * and basis across Binance, OKX, Bybit, and Bitget so the trader can spot
- * single-venue crowding or price dispersion before entering.
- *
- * Reuses `fetchVenueFuturesSnapshot` from `ExchangeAdapterService` for Binance,
- * OKX, and Bybit, and reads Bitget's public USDT-M ticker endpoint with no keys.
- * Every missing or failed venue is named explicitly in `unavailableVenues`.
+ * Compares funding and prices on Binance, OKX, Bybit and Bitget, to see when one of them stands out. Those that don't
+ * answer are in `unavailableVenues`.
  */
 
 import { fetchVenueFuturesSnapshot } from './ExchangeAdapterService';

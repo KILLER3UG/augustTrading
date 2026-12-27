@@ -1,10 +1,6 @@
 /**
- * chartSnapshotAnnotator — offscreen bounded chart screenshot compositor that
- * paints crisp `#D1` / `#D2` drawing ID badges onto the chart capture so visual
- * snapshots match structured JSON `shortId`s 1:1.
- *
- * Defaults to `image/jpeg` (quality 0.85) capped at `1280×720` for universal
- * cloud & local-VLM compatibility while keeping vision token budgets bounded.
+ * Makes the picture of the chart for models, with the ids `#D1`, `#D2` on the drawings, which are the same as in the
+ * text. JPEG, at most 1280×720, to keep it small.
  */
 
 import { chartFont } from '../../utils/themeColors';
@@ -38,8 +34,7 @@ interface AnnotatedSnapshotOptions {
     quality?: number;
 }
 
-/** Pure dimension scaler: fits `(width, height)` inside `(maxWidth, maxHeight)`
- *  preserving aspect ratio and never upscaling. */
+/** Fits the size into the limits. Never enlarges. */
 export const computeSnapshotDimensions = (
     width: number,
     height: number,
@@ -56,8 +51,7 @@ export const computeSnapshotDimensions = (
     };
 };
 
-/** Composite base chart + drawing overlay + `#D1..#Dn` badges onto an offscreen
- *  canvas bounded to `<= 1280×720` and export as JPEG (default) data URL. */
+/** Puts chart, drawings and labels together into one picture. */
 export const renderAnnotatedChartSnapshot = (opts: AnnotatedSnapshotOptions): string | null => {
     try {
         if (typeof document === 'undefined' || !opts.baseCanvas) return null;

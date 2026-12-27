@@ -1,12 +1,4 @@
-/**
- * useAutoScrollMachine — React binding for `utils/autoScrollMachine.ts`.
- *
- * Drives auto-scroll on a transcript scroller with:
- *  - programmatic `flight` tracking (own `scrollTop` writes never trigger pause),
- *  - 300ms post-stream `settling` tail,
- *  - instant pause on `selectionchange` while streaming (`selectPausesOnSelection`),
- *  - dynamic `overflow-anchor` (`auto` while paused, `none` while following).
- */
+/** Uses `utils/autoScrollMachine.ts`, which decides whether the chat follows new text, for a scrolling element. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {

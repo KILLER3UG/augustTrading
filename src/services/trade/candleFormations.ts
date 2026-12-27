@@ -1,9 +1,6 @@
 /**
- * candleFormations — pure, code-calculated candle-formation + market-structure
- * read for the desk tools. Feeds get_all_timeframes so the model gets the
- * SAME visual read the user gets from staring at the candles: engulfings,
- * pins, inside bars, exhaustion bars and the swing structure (HH/HL vs LH/LL)
- * over the recent window. No React, no network — unit-testable.
+ * Names candle patterns (engulfing, pin bar, inside bar and so on) and the trend by highs and lows, for the tool
+ * get_all_timeframes.
  */
 
 import { fmtPriceShort } from '../../utils/formatters';
@@ -25,11 +22,7 @@ const upperWick = (c: FormationCandle): number => c.high - Math.max(c.open, c.cl
 const lowerWick = (c: FormationCandle): number => Math.min(c.open, c.close) - c.low;
 const isBull = (c: FormationCandle): boolean => c.close >= c.open;
 
-/**
- * Detect named formations over the trailing window. Returns one human line
- * per hit, newest last, e.g. "bullish engulfing at 77,100 (2 bars ago)".
- * Tolerant by design: each rule is independent and a candle may match none.
- */
+/** One line per pattern, the newest last: "bullish engulfing at 77,100 (2 bars ago)". A candle may have none. */
 export const detectCandleFormations = (candles: FormationCandle[]): string[] => {
     const out: string[] = [];
     if (candles.length < 2) return out;
@@ -87,10 +80,8 @@ export const detectCandleFormations = (candles: FormationCandle[]): string[] => 
 };
 
 /**
- * Swing-structure read over the window: compare the last two swing highs and
- * lows (a swing = bar higher than one neighbor on each side). Returns one
- * line like "uptrend structure — higher highs and higher lows" or
- * "range — highs and lows flat" / "not enough swings".
+ * Compares the last two highs and lows. One line such as "uptrend structure — higher highs and higher lows" or "not
+ * enough swings".
  */
 export const describeMarketStructure = (candles: FormationCandle[]): string => {
     if (candles.length < 5) return 'not enough candles for structure';

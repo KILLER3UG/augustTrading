@@ -1,13 +1,9 @@
 /**
- * csmfGateCore — pure deterministic TypeScript mirror of `crates/august-cli/src/csmf_gate.rs`
- * and `K2-CSMF-v2`'s verified causal `--csmf-gate`.
- *
- * Keeps the browser/desktop TradeProposalCard, `present_trade`, `buildTradePlan`,
- * and the native Rust CLI/MCP on ONE exact set of 4 rules:
- *   1. `csmf_neutral_gate`       — block `present_trade` on non-entry signals
- *   2. `csmf_direction_mismatch` — block direction opposing causal CSMF signal
- *   3. `csmf_missing_hedge`      — require opposing structured `hedgeLeg` or standalone token citation in rationale
- *   4. `csmf_positive_ev_hold`   — Look-Before-You-Leap hold on first decline against positive-EV entry
+ * The same four rules as `crates/august-cli/src/csmf_gate.rs`, so that app and command line agree:
+ * 1. `csmf_neutral_gate`: no plan without an entry signal
+ * 2. `csmf_direction_mismatch`: no plan against the signal
+ * 3. `csmf_missing_hedge`: needs a `hedgeLeg` in the other direction, or a token named in the reasons
+ * 4. `csmf_positive_ev_hold`: holds the first refusal of an entry with positive expected value
  */
 
 export const ALLOWED_VETO_CATEGORIES = [
@@ -235,10 +231,7 @@ const finNum = (v: unknown): number | undefined => {
     return Number.isFinite(n) ? n : undefined;
 };
 
-/** Parse optional `hedgeLeg` and `csmfSignal` fields from `present_trade` args.
- *  Preserves malformed `hedgeLeg` objects and blank `csmfSignal` objects so
- *  `evaluateProposalCsmf` rejects them identically to `evaluateCsmfGate` instead
- *  of silently bypassing the gate. */
+/** Reads `hedgeLeg` and `csmfSignal`. Broken ones are kept, so that the rules refuse them instead of being skipped. */
 export const parseCsmfProposalFields = (
     args: Record<string, unknown>,
 ): { hedgeLeg?: TradeProposalHedge; csmfSignal?: CsmfSignalContext } => {

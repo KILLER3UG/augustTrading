@@ -1,10 +1,4 @@
-/**
- * levelProximity — is the mark close enough to a level that it is "armed"?
- *
- * Price within ARMED_LEVEL_BPS of a key level is the moment a trader needs to
- * look at that level. The card marks it once; it never loops (an always-on
- * pulse stops being information).
- */
+/** Is the price within ARMED_LEVEL_BPS of a level? The card then marks it once. */
 
 /** 15 bps = 0.15% of price. */
 export const ARMED_LEVEL_BPS = 15;

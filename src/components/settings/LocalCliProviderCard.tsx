@@ -1,11 +1,6 @@
 /**
- * LocalCliProviderCard — Settings → AI Setup card for allowlisted Local CLI
- * Subscription Bridges (`Claude CLI`, `Codex CLI`, `Gemini CLI`).
- *
- * Runs read-only binary + auth config detection via Rust (`cli_provider_detect`),
- * discloses exact capabilities (`Streaming: Yes · Tools: Text-only · Vision: No`),
- * lets the trader enter any runtime model ID (zero hardcoded models), and adds
- * or updates the provider in Preferences.
+ * Uses the Claude, Codex or Gemini command line on this computer as a provider. It looks whether they are installed and
+ * signed in, says what they can do, and lets the trader type the model.
  */
 import React, { useCallback, useState } from 'react';
 import type { ProviderConfig } from '../../types/provider';

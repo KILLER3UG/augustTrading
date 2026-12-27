@@ -1,10 +1,6 @@
 /**
- * modelCatalogCore — pure, DOM-free core for provider presets, fetch-all
- * `/models` catalog normalization, non-destructive `Choose models` merge,
- * catalog reordering, modal filtering, per-model override resolution, and
- * redacted configuration export.
- *
- * Zero React, DOM, `window`, `localStorage`, or network imports (`check:boundaries`).
+ * The known providers, and the work on their lists of models: reading them, choosing, ordering, filtering, own settings
+ * per model, and showing the configuration without keys.
  */
 
 import type {
@@ -412,11 +408,7 @@ const extractEntryId = (item: unknown): string | null => {
     return null;
 };
 
-/**
- * Normalize a raw `/models` or `/api/tags` payload from OpenRouter, OpenAI,
- * Ollama, Anthropic, or Google Gemini into structured `ModelCatalogEntry[]`.
- * Deduplicates by `id` while preserving provider ordering.
- */
+/** Reads the list of models as OpenRouter, OpenAI, Ollama, Anthropic or Google sends it. Each id once, in their order. */
 export const normalizeFetchedCatalog = (
     protocol: ApiFormat,
     rawPayload: unknown,
@@ -471,11 +463,8 @@ export const normalizeFetchedCatalog = (
 };
 
 /**
- * Non-destructive merge for the `Choose models` modal's "Update list" action:
- *  - Preserves ALL user-customized overrides on models that remain checked.
- *  - Fills only missing metadata fields from `fetchedCatalog`.
- *  - Appends newly checked models hydrated from `fetchedCatalog`.
- *  - Removes unchecked models while preserving existing relative order of kept models.
+ * Updates the list after the trader has chosen. Models that stay keep their place and own settings and only get missing
+ * details; new ones are added and unticked ones removed.
  */
 export const mergeChosenModels = (
     existingEntries: readonly ModelCatalogEntry[],
@@ -738,11 +727,7 @@ export const resolveModelOverride = (
 
 /** Resolve effective display label for a model on a provider. */
 
-/**
- * Resolve effective retry ATTEMPTS for a provider's retryPolicy — the budget
- * handed to `withRetry`/`withStreamOpenRetry` (total attempts, not retries:
- * 11 attempts = 10 automatic retries under the default policy).
- */
+/** How often a request is tried in all: the default of 11 is one try and 10 more. */
 export const retryAttemptsForPolicy = (policy?: ProviderRetryPolicy): number => {
     if (policy === 'off') return 1;
     if (policy === 'aggressive') return 16;
@@ -794,10 +779,7 @@ export const parseModelOverrides = (raw: unknown): Record<string, ModelOverride>
 export const parseRetryPolicy = (raw: unknown): ProviderRetryPolicy | undefined =>
     raw === 'default' || raw === 'aggressive' || raw === 'off' ? raw : undefined;
 
-/**
- * Redact all provider API keys for read-only inspection (`Open configuration`
- * viewer & copy/export) so raw credentials are never rendered or leaked.
- */
+/** Replaces all keys before the configuration is shown or copied. */
 export const redactProviderConfigsForView = (
     configs: readonly ProviderConfig[],
 ): Array<Omit<ProviderConfig, 'apiKey'> & { apiKey: string }> =>

@@ -1,11 +1,6 @@
 /**
- * paperMultiProfileMonitor — keeps EVERY profile's paper positions and pending
- * limit orders ticking in the background (stops, targets, liquidations,
- * funding, candle invalidations), not only whichever profile happens to be on
- * screen.
- *
- * Purely dependency-injected so `PaperBrokerService` can call it without
- * creating any import cycle or growing past its file-size ceiling.
+ * Follows the open paper positions and orders of all profiles, not only the one on screen. It gets everything it needs
+ * from `PaperBrokerService`, so that there is no circle of imports.
  */
 
 import { getAllUsernames } from '../infrastructure/dbService';
@@ -45,11 +40,7 @@ export const getAllProfileUsernames = async (): Promise<string[]> => {
     return Array.from(new Set<string>([...stored, active]));
 };
 
-/**
- * Sweep all profiles with open paper positions or pending orders. Fetches each
- * unique exposed symbol's live tick ONCE per sweep and applies it to every
- * profile holding that symbol.
- */
+/** One round over all profiles. Each coin's price is loaded once. */
 export const sweepAllProfilePaperAccounts = async (deps: MultiProfileSweepDeps): Promise<void> => {
     const users = await (deps.listUsers ? deps.listUsers() : getAllProfileUsernames());
     const exposedByUser: Array<{ username: string; account: PaperAccount; symbols: Set<string> }> = [];
@@ -70,8 +61,7 @@ export const sweepAllProfilePaperAccounts = async (deps: MultiProfileSweepDeps):
     deps.syncWs(allSymbols);
     if (allSymbols.size === 0) return;
 
-    // 1. Catch up any closed 1m/5m candles missed while the app was offline,
-    // restarting, sleeping, or reconnecting WS — never drop a TP/SL/limit wick.
+    // First the candles missed while the app was closed or offline.
     if (!deps.skipCandleCatchup) {
         try {
             await catchUpMissedPaperCandles(
@@ -106,10 +96,7 @@ export const sweepAllProfilePaperAccounts = async (deps: MultiProfileSweepDeps):
     }
 };
 
-/**
- * Evaluate a cut WS frame across EVERY profile holding `symbol` before a new
- * order opens, so cutting the shared frame never drops a wick for another profile.
- */
+/** Before a new order, the prices so far must reach all profiles with this coin, because they are cleared afterwards. */
 export const evaluateCutFrameForAllProfiles = async (
     symbol: string,
     frame: PaperLiveFrame,
@@ -141,11 +128,7 @@ export const evaluateCutFrameForAllProfiles = async (
     }
 };
 
-/**
- * Drain incoming real-time WS frames across ALL profiles with exposure on
- * `symbolsToCheck` — consumes each symbol's frame once and feeds it to every
- * profile holding that symbol.
- */
+/** Gives the arrived prices to every profile with these coins. Each is used once. */
 export const drainWsTicksForAllProfiles = async (
     symbolsToCheck: string[],
     deps: MultiProfileWsDeps,

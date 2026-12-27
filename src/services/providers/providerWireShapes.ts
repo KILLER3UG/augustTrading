@@ -1,9 +1,4 @@
-/**
- * The fields the provider readers look at on a wire body or on one parsed
- * stream event, across the four API formats (chat_completions, Anthropic
- * `messages`, OpenAI `responses`, Google). Provider JSON is untrusted: every
- * field is optional, and typed only as far as a reader relies on it.
- */
+/** The parts of a provider's answer that August reads, for all four formats. Every field may be missing. */
 
 /** One native tool call on a chat_completions message or delta. */
 export interface WireToolCall {

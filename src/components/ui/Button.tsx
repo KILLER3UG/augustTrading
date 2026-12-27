@@ -27,10 +27,8 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 /**
- * The one text button. Variant and size are the whole vocabulary; layout
- * (`w-full`, `ml-auto`, a gap for an icon) is the caller's `className`.
- * `type` defaults to `button`, so a button inside a form never submits it by
- * accident. Icon-only controls keep their own square classes.
+ * The button with text. `className` is for its place and width. `type` is `button`, so that it never sends a form by
+ * accident.
  */
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ({ variant = 'secondary', size = 'sm', type = 'button', className = '', children, ...rest }, ref) => (

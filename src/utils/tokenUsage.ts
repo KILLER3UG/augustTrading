@@ -2,9 +2,7 @@ export interface TokenUsage {
     promptTokens: number;
     completionTokens: number;
     totalTokens: number;
-    /** Input tokens served from the provider's prompt cache — a SUBSET of
-     *  promptTokens. Absent when the provider reported no cache frame; never
-     *  inferred from the prompt size. */
+    /** How many of the promptTokens came from the provider's cache. Left out when it didn't say. */
     cachedPromptTokens?: number;
 }
 
@@ -33,12 +31,7 @@ export const extractTokenUsage = (data: unknown): TokenUsage | null => {
     const usage = (data as { usage?: Record<string, unknown> }).usage;
     const meta = (data as { usageMetadata?: Record<string, unknown> }).usageMetadata;
     if (usage && typeof usage === 'object') {
-        // The two families disagree about whether the cache is inside the
-        // prompt count: Anthropic's `input_tokens` EXCLUDES cache reads and
-        // writes, while OpenAI's `prompt_tokens` / the Responses API's
-        // `input_tokens` INCLUDE them. Normalize to one meaning — promptTokens
-        // is the whole prompt, cachedPromptTokens the subset — or a cached
-        // turn would report a prompt that collapsed to its uncached sliver.
+        // Anthropic counts the cache apart, OpenAI includes it. Here promptTokens is always the whole prompt.
         const cacheRead = Number(usage.cache_read_input_tokens ?? 0) || 0;
         const cacheWritten = Number(usage.cache_creation_input_tokens ?? 0) || 0;
         const cached = cacheRead
@@ -85,5 +78,4 @@ export const estimateCostUsd = (
         (usage.completionTokens / 1000) * (output ?? 0);
     return Number.isFinite(cost) ? cost : undefined;
 };
-
 

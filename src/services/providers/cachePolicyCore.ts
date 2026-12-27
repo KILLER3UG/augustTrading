@@ -1,18 +1,9 @@
 /**
- * cachePolicyCore — provider-aware automatic prompt cache breakpoint placement.
- *
- * Ported from OpenCode's cache-policy design for August's multi-round tool loops:
- *  - Anthropic (`messages` format or `anthropic/*` gateway ids): places up to 4
- *    ephemeral breakpoints across (1) the last tool definition, (2) the first
- *    and last distinct system blocks, and (3) the trailing conversation message.
- *  - Alibaba Qwen (`qwen/*`, `alibaba/qwen*`): ignores tool-level breakpoints,
- *    so marks system + conversation tail only.
- *  - Google Gemini (`google` format or `gemini*` / `google/*` gateway ids):
- *    uses only the LAST explicit breakpoint, so a moving conversation-tail
- *    breakpoint writes a fresh cache every round and costs MORE than none —
- *    explicit tail breakpoints are skipped.
- *  - Manual `cache_control` hints already present on any block are preserved
- *    and count toward the 4-breakpoint budget.
+ * Marks which parts of a request the provider should cache, for turns with many rounds:
+ * - Anthropic: up to 4 marks, on the last tool, the first and last part of the system prompt, and the newest message.
+ * - Qwen: no mark on tools.
+ * - Gemini: none on the newest message, because each round would write a new cache and cost more.
+ * Marks that are already there stay and count.
  */
 
 export interface CacheTargets {
@@ -45,10 +36,7 @@ export const QWEN_EXPLICIT_CACHE: CacheTargets = Object.freeze({
 
 export const EPHEMERAL_CACHE_CONTROL = Object.freeze({ type: 'ephemeral' as const });
 
-/**
- * Determine which explicit `cache_control` breakpoints a route benefits from.
- * Pure, provider-agnostic: inspects `apiFormat`, `modelId`, and `baseUrl`.
- */
+/** Which marks this provider and model can use. */
 export function resolveCacheTargets(input: {
     apiFormat?: string;
     modelId?: string;
@@ -84,12 +72,7 @@ const countBlockCaches = (blocks: unknown): number => {
     return count;
 };
 
-/**
- * Apply explicit cache breakpoints to an Anthropic `/v1/messages` request body.
- * Returns a shallow-cloned body with `cache_control: { type: 'ephemeral' }`
- * placed on (1) the last tool definition, (2) first & last system blocks, and
- * (3) the last cacheable content block of the trailing `messagesTail` messages.
- */
+/** Adds the marks to an Anthropic request. Returns a copy. */
 export function applyAnthropicCacheBreakpoints(
     body: Record<string, unknown>,
     targets: CacheTargets = ANTHROPIC_EXPLICIT_CACHE,
@@ -191,11 +174,7 @@ export function applyAnthropicCacheBreakpoints(
     return next;
 }
 
-/**
- * Apply OpenRouter / OpenAI-compatible gateway cache_control markers for
- * upstream Anthropic or Qwen models routed through `chat_completions`.
- * Leaves standard OpenAI / DeepSeek / Gemini / local models completely untouched.
- */
+/** The same for Anthropic and Qwen models behind OpenRouter and similar services. Others stay unchanged. */
 export function applyGatewayChatCompletionsCache<T extends { role: string; content: unknown }>(
     messages: readonly T[],
     targets: CacheTargets,

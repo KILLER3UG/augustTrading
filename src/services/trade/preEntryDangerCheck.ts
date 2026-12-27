@@ -1,15 +1,6 @@
 /**
- * preEntryDangerCheck — deterministic, evidence-backed pre-entry warning engine.
- *
- * Pure TypeScript: ZERO React, DOM, or network imports. Reuses canonical
- * `plannedRiskRewardSigned` and `computeCorrelatedPortfolioHeat` so numbers
- * never drift from the Paper Broker or risk gate.
- *
- * Honesty rules:
- *  - Every warning states the exact measured number behind it.
- *  - Never claims "all clear" when live indicators are absent — surfaces an
- *    explicit `unavailableNotes` disclosure instead.
- *  - Informational only: never silently blocks the trader.
+ * Warnings before an entry, each with the number behind it. When live data is missing, it says so instead of saying all
+ * is well. It never blocks a trade.
  */
 
 import type { TradeIndicatorSnapshot } from '../../types/paper';

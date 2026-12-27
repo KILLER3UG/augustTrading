@@ -1,5 +1,7 @@
-/** The paper order behind the chart menu's "Stage Paper Limit": one ATR to the
- *  stop, two to the target, at the trader's own risk per trade. */
+/**
+ * "Stage Paper Limit" in the chart's menu: a paper order with one ATR to the stop, two to the target, and the trader's
+ * usual risk.
+ */
 import { paperFreeMargin, type PaperOrderInput, type PaperReceipt } from '../../services/paper/paperCore';
 import { getPaperAccount, submitPaperOrder, type SubmitPaperOrderDeps } from '../../services/paper/PaperBrokerService';
 import { fmtChartPrice } from '../../utils/axisPriceFormat';
@@ -26,9 +28,10 @@ export const chartPaperLimit = (
     };
 };
 
-/** A very tight stop needs a bigger position than the account can carry at this
- *  leverage. Then the order goes in at the size it can carry, which risks less
- *  than asked, and `cut` says so. Never more risk, never another stop. */
+/**
+ * With a very near stop the position could be too large for the account. Then it is made smaller, which risks less, and
+ * `cut` says so. The stop stays.
+ */
 export const placeChartPaperLimit = async (
     order: PaperOrderInput,
     deps: SubmitPaperOrderDeps = {},

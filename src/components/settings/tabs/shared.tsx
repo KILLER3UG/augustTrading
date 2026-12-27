@@ -1,12 +1,5 @@
-// ─── Shared UI Helpers ────────────────────────────────────────────────────────
-// One settings page language. A page is a title + description over SECTION
-// LABELS; each label sits above one rounded card whose rows are separated by
-// thin DASHED dividers. Every tab composes these helpers instead of
-// hand-rolling a card — a tab that hand-rolls its own header is how one page
-// kept a 28px title with a kicker while its neighbour had none.
-//
-// `data-settings-row` is the search contract: SettingsMenu's search box jumps
-// to a page, then finds the row by its title and scrolls it into view.
+// The parts that all settings pages are made of: section, card, row, button. Use these, so that the pages look the
+// same. The search in Settings finds a row by `data-settings-row`.
 import React from 'react';
 import { toneClass, TONE } from '../../../utils/runStatus';
 
@@ -36,8 +29,7 @@ const SettingsRow: React.FC<{
     title: string;
     description?: React.ReactNode;
     control?: React.ReactNode;
-    /** For a control that needs the row's full width (an editor, not a
-     *  switch) — it drops below the label instead of squeezing the text. */
+    /** For a control that needs the whole width; it goes below the label. */
     stacked?: boolean;
 }> = ({ icon, title, description, control, stacked = false }) => (
     <div
@@ -69,8 +61,7 @@ const SettingsPageHeader: React.FC<{ title: string; description?: string; action
     </header>
 );
 
-/** One button shape for every settings row. `danger` is the ONLY red control —
- *  used for destructive actions, never for emphasis. */
+/** The button in a row. `danger` (red) is only for deleting. */
 const SettingsButton: React.FC<{
     onClick: () => void;
     children: React.ReactNode;
@@ -95,8 +86,7 @@ const SettingsButton: React.FC<{
     </button>
 );
 
-/** Two-choice setting that belongs INSIDE a row rather than as two full-width
- *  cards — the reference keeps the control on the row's right edge. */
+/** A choice of two, at the right of a row. */
 const SegmentedControl: React.FC<{
     value: string;
     options: Array<{ id: string; label: string; title?: string }>;

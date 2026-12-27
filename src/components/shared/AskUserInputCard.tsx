@@ -8,14 +8,8 @@ import {
 } from '../../services/analysis/askUserInput';
 
 /**
- * The trader's half of `ask_user_input`: the questions a seat parked its turn on.
- *
- * It is deliberately NOT a modal. The trader may need the chart, the journal or
- * the order book to answer ("which of these two setups?"), so the card floats
- * above the composer without a backdrop and without a focus trap. One card at a
- * time — the service supersedes an older question — and it disappears the moment
- * the turn is answered, stopped, or the window closes, because it renders from
- * the service's live state rather than from its own copy.
+ * The questions a model asks with `ask_user_input`. The card lies above the composer and blocks nothing, because the
+ * trader may need the chart to answer. One at a time; it goes when the question is answered or the turn ends.
  */
 export const AskUserInputCard: React.FC = () => {
     const [request, setRequest] = useState<AskRequest | null>(null);

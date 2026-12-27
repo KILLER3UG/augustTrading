@@ -1,8 +1,6 @@
 /**
- * Local models (O-161) — find LM Studio / Ollama running on this machine, add
- * either as a provider in one click, keep its model list current, and pull a
- * new model into Ollama with live progress. August stays the client: the local
- * server owns the weights and the GPU (services/providers/localModelServers).
+ * Finds LM Studio and Ollama on this computer, adds them as providers, and downloads models for Ollama
+ * (services/providers/localModelServers).
  */
 import React, { useCallback, useState } from 'react';
 import type { ProviderConfig } from '../../types/provider';

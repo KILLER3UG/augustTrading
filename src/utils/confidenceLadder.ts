@@ -1,10 +1,4 @@
-/**
- * confidenceLadder - the ONE probability ladder.
- *
- * The harness contract prompt and the AI-boundary schema both derive their
- * High/Medium cut-offs here, so a model told "High ≥ 70" can never be parsed
- * as High only at 80. Low stays the residual band below Medium.
- */
+/** From which percentage a confidence is High or Medium. Prompt and code both use this. Below Medium is Low. */
 export const CONFIDENCE_LADDER = {
     high: 70,
     medium: 55,

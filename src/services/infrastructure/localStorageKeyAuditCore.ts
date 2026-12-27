@@ -1,12 +1,6 @@
 /**
- * localStorageKeyAuditCore — the static half of "every raw key is either in a
- * backup list or explicitly ephemeral".
- *
- * The export sweep can only see keys it already knows about. This scanner finds
- * every `localStorage.setItem(...)` in `src/**`, resolves the common key shapes
- * (literal, template prefix, same-file const/function), and returns the ones
- * that are neither backed up nor allowlisted. Pure: source text in, findings
- * out — no storage, React, DOM or network.
+ * Finds every `localStorage.setItem(...)` in the code whose key is neither in the backups nor on the list of
+ * exceptions. It gets the code as text.
  */
 
 export interface LocalStorageKeySource {
@@ -81,8 +75,7 @@ const literalPrefix = (
     if (template) {
         const head = template[1].split('${')[0];
         if (head) return head;
-        // A template that OPENS with an interpolation (`${TRADE_MODE_KEY}_…`,
-        // `${DAY_LATCH_KEY_PREFIX}${user}`) names its prefix through a const.
+        // A key that begins with a constant, `${TRADE_MODE_KEY}_…`: look up the constant.
         const first = /\$\{([A-Za-z_$][\w$]*)/.exec(template[1]);
         if (first && text && depth < 4) {
             return resolveExpression(first[1], text, prefKeys, depth + 1);
@@ -163,8 +156,7 @@ const firstLiteralIn = (
     depth: number,
 ): string | null => {
     const all = [...body.matchAll(/`[\s\S]*?`|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g)].map(m => m[0]);
-    // A template is the key shape; a quoted string in the same body is often a
-    // fallback (`'default'`, `'last_active_user'`), so prefer the template.
+    // Prefer the template; a plain text beside it is often only a default.
     const chosen = all.find(literal => literal.startsWith('`')) ?? all[0];
     if (!chosen) return null;
     return literalPrefix(chosen, text, prefKeys, depth);

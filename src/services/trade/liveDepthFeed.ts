@@ -1,17 +1,9 @@
-/**
- * liveDepthFeed — the order book's own live store.
- *
- * The book is pushed ten times a second. Held as React state in the feed hook, each
- * push re-rendered the whole trade screen, chart and dock included, to move one
- * line of text. Only the components that draw the book subscribe here.
- */
+/** The live order book. It changes ten times a second, so only the parts that show it listen here. */
 import type { LiveDepth } from './futuresStreams';
 
 interface LiveDepthSnapshot {
     depth: LiveDepth | null;
-    /** Whether the depth20 push itself is current. Deliberately NOT the same
-     *  question as the feed's `status`: the book has its own socket and address,
-     *  and one can be silent while the other flows. */
+    /** Is the order book itself current? It has its own connection, so the other prices can be live while it isn't. */
     live: boolean;
 }
 

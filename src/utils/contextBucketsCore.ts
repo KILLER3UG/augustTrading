@@ -1,10 +1,6 @@
 /**
- * contextBucketsCore — content-aware token attribution by semantic bucket
- * ported from OpenCode's `packages/core/src/session/context-usage-classify.ts`.
- *
- * Uses 3.5 chars/token for dense schemas, JSON, and tool I/O vs 4.0 chars/token
- * for prose, classifying outbound messages into clean trading-desk buckets:
- * `system`, `skills`, `memory`, `market_packets`, `tools`, `notices`, `history`.
+ * What takes up the context of a request: system prompt, skills, memory, market data, tools, notes and messages.
+ * Estimated with 3.5 letters per token for data and 4 for text.
  */
 
 export type ContextBucketId =

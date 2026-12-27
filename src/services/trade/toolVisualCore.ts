@@ -1,12 +1,6 @@
 /**
- * toolVisualCore — pure, DOM-free parsers & formatters for:
- *   1. Deterministic Inline Interactive Tool Visualizers (`scout_market`,
- *      `spot_vs_perp`, `setup_replay`) rendered from `toolPayloadStore` payloads.
- *   2. Descriptive collapsed work summary lines in `ChatWorkTimeline`.
- *   3. Live mark drift & SL-breach guard math for `TradeProposalCard`.
- *   4. Back/Forward session navigation history stack.
- *
- * Zero React, DOM, `window`, `localStorage`, or network imports (`check:boundaries`).
+ * Prepares the small charts for tool results (`scout_market`, `spot_vs_perp`, `setup_replay`), the line that sums up
+ * what a turn did, the distance of the price from a plan, and back and forward between chats.
  */
 
 import { isAmtToolPayloadName, parseAmtVisual } from './amtVisualCore';
@@ -311,7 +305,7 @@ export const parseToolVisualsFromPayloads = (
     return out;
 };
 
-// ─── Descriptive Collapsed Work Summary ──────────────────────────────────────
+// The line that sums up a turn
 
 const friendlyToolPhrase = (rawLabel: string): string => {
     const lower = rawLabel.toLowerCase();
@@ -333,11 +327,7 @@ const friendlyToolPhrase = (rawLabel: string): string => {
     return rawLabel.replace(/_/g, ' ').trim();
 };
 
-/**
- * Turn completed tool call labels into a concise, human-readable 1-line
- * collapsed summary (e.g., `Checked BTC 15m structure, spot vs. perp CVD & math gate · 2s`).
- * Returns `null` when no tools ran so 0-tool turns keep `Thought for Ns`.
- */
+/** Such as `Checked BTC 15m structure, spot vs. perp CVD & math gate · 2s`. `null` without tools. */
 export const buildDescriptiveWorkSummary = (
     pairedCalls: ReadonlyArray<{ label: string }>,
     opts?: { symbol?: string; interval?: string; seconds?: number | null },
@@ -372,7 +362,7 @@ export const buildDescriptiveWorkSummary = (
     return `${prefix}${body}${sec}`;
 };
 
-// ─── Live Mark Drift & SL Breach Guard ───────────────────────────────────────
+// The price against the plan
 
 interface ProposalLiveDrift {
     markPrice: number;
@@ -413,7 +403,7 @@ export const computeProposalLiveDrift = (
     };
 };
 
-// ─── Back / Forward Session Navigation History Stack ─────────────────────────
+// Back and forward
 
 export interface NavHistoryState {
     stack: string[];

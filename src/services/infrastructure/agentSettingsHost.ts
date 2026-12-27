@@ -1,9 +1,6 @@
 /**
- * agentSettingsHost — the settings App holds in React state, handed to the
- * agent settings tools (`agentSettings`). Everything else in Settings lives in
- * a store a service can read; these do not, so the mounted App registers a
- * reader here (`hooks/useAgentBridge`). It answers null until the trader's
- * profile has loaded: a value written before that would be overwritten by it.
+ * Gives the agent settings tools access to the settings that only the running app has. The app registers itself in
+ * `hooks/useAgentBridge`. Null until the profile has loaded, because loading would overwrite a change.
  */
 import type { CustomInstructionsMap } from '../../types/user';
 import type { ProviderConfig } from '../../types/provider';

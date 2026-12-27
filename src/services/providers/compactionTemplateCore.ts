@@ -1,10 +1,6 @@
 /**
- * compactionTemplateCore — strict trading-desk handoff summary template
- * ported from OpenCode's `SUMMARY_TEMPLATE` (`compaction.ts`).
- *
- * Enforces terse single-line bullets across trading-specific sections, forbids
- * restating static system instructions / AGENTS.md (injected fresh separately),
- * and preserves exact prices, invalidations, symbols, and unanswered questions.
+ * The instructions for summarizing a long conversation: short lines per topic, exact prices, levels and coins, open
+ * questions, and nothing that is in the system prompt anyway.
  */
 
 export const TRADING_COMPACTION_TEMPLATE = `You MUST use this exact format (omit sections only if "(none)"). Do not include <template> tags.

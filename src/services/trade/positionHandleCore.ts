@@ -1,13 +1,7 @@
 /**
- * positionHandleCore — pure, DOM-free math for:
- *  1. Smart Long/Short Position Box readouts (Net R:R after fees, Risk $,
- *     Qty, Notional, Margin, Isolated Liq buffer %).
- *  2. Deterministic paper handle ID parsing (`paper:<posId>:sl`,
- *     `paper:<posId>:tp:<idx>`) and live drag preview (`$ PnL`, `R-multiple`).
- *  3. Live pre-approval AI plan line drag recalculation (`TradeProposal` +
- *     deterministic `proposal.math` sync with geometry guard).
- *
- * Zero React, DOM, `window`, `localStorage`, or network imports (`check:boundaries`).
+ * The numbers for boxes and lines the trader drags on the chart: profit against risk after fees, size, margin and
+ * liquidation of a position box; the profit at a dragged paper stop or target; and the new values of a plan that isn't
+ * approved yet.
  */
 
 import type { DrawPoint } from './chartDrawings';
@@ -83,11 +77,7 @@ const sizeForStop = (
     return { riskUsd, qty, notionalUsd, marginUsd, leverageNeeded };
 };
 
-/**
- * Compute full tabular risk/size/liquidation readout for a Long/Short Position
- * drawing box using the app's canonical `computePositionBoxMetrics`,
- * `roundTripCostR`, and `isolatedLiquidationPrice`.
- */
+/** All numbers of a position box. */
 export const computePositionBoxReadout = (
     kind: PositionBoxKind,
     points: ReadonlyArray<DrawPoint>,
@@ -283,11 +273,7 @@ interface AiProposalDragResult {
     reason?: string;
 }
 
-/**
- * Apply a dragged AI horizontal line price to an unapproved `TradeProposal`
- * and recompute its deterministic `proposal.math`. Returns `{ ok: false }`
- * without mutating if the dragged level would invert Long/Short geometry.
- */
+/** Moves one level of a plan and works out its numbers again. `{ ok: false }` when the level would be on the wrong side. */
 export const applyAiLevelDragToProposal = (
     proposal: TradeProposal,
     levelKind: AiPlanLevelKind,
@@ -390,9 +376,8 @@ export const buildPositionBoxAuditPrompt = (
 export type PlanSpotlightLevel = 'entry' | 'stop' | 'tp';
 
 /**
- * Which AI plan line a hovered plan tile names: the newest agent `hline` whose
- * label classifies to that level (TP2/TP3 never answer for "Target"; the tile
- * names TP1). Pure, so the card↔chart link is testable without a canvas.
+ * Which line on the chart belongs to a level on the card: the newest one with that name. "Target" is only the first
+ * target.
  */
 export const findPlanLevelDrawingId = (
     drawings: ReadonlyArray<{ id: string; kind: string; label?: string }>,
@@ -407,9 +392,7 @@ export const findPlanLevelDrawingId = (
     return null;
 };
 
-/** The plain-English name the chart's `Guide` toggle prints beside a plan
- *  line — "Buy zone" reads where "Entry" assumes the jargon. Null for a line
- *  that is not a plan level, which then keeps its own label. */
+/** The simpler name shown when `Guide` is on, "Buy zone" for "Entry". Null for other lines. */
 export const guideLabelFor = (label: string | undefined, direction: 'Long' | 'Short' = 'Long'): string | null => {
     const kind = classifyAiPlanLevelLabel(label);
     if (kind === 'entry') return direction === 'Short' ? 'Sell zone' : 'Buy zone';

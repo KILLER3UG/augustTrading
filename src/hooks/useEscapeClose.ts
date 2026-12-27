@@ -1,14 +1,8 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * Calls the provided handler when the Escape key is pressed while active.
- *
- * Uses a single LIFO stack so when multiple modals/dialogs are open (e.g. a
- * ConfirmDialog over Settings), ONLY the topmost active layer consumes Escape.
- *
- * An open flyout owns this Escape FIRST: while any component marks
- * `data-menu-open` on <body> (SelectMenu does while open), this hook stands
- * down — the menu closes, and the NEXT Escape reaches the host.
+ * Calls the function when Escape is pressed. With several windows open, only the top one gets it. While a menu is open
+ * (`data-menu-open` on the body), nothing happens here, because the menu closes first.
  */
 const escapeStack: Array<() => void> = [];
 let listenerAttached = false;

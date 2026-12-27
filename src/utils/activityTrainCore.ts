@@ -1,10 +1,6 @@
 /**
- * activityTrainCore — self-verbed priority-ordered activity summary builder
- * ported from OpenCode's `session-view/src/turns/labels.rs`.
- *
- * Turns paired tool calls into calm, high-signal trading summaries like:
- *   `Emitted signal · Checked derivatives, order book · Read 3 timeframes`
- * with width-aware overflow trimming into a `+N` monochrome micro-badge.
+ * Sums up what a turn did: `Emitted signal · Checked derivatives, order book · Read 3 timeframes`. What doesn't fit
+ * becomes `+N`.
  */
 
 import { pairToolRows, isHarnessNoticeLine } from './turnStatus';

@@ -1,8 +1,6 @@
 /**
- * AmendmentsInbox — the Learning → Approvals surface for model-proposed notebook
- * corrections. Approve applies the change through the notebook write lock
- * (provenance preserved); reject tombstones the proposal so repeat
- * suggestions of the same correction stay visible.
+ * Corrections to the notebook that models propose. Approving writes them; rejecting notes that, so that the same
+ * proposal is recognized later.
  */
 
 import React from 'react';
@@ -46,12 +44,7 @@ export const AmendmentsInbox: React.FC = () => {
         setSaveError(null);
         try {
             if (apply) {
-                // WRITE FIRST, MARK SECOND. This used to flip the queue row to
-                // approved and only then apply the content, so a deleted target
-                // was "approved" with nothing written, and a refused notebook
-                // write left the row approved while the message said it was still
-                // pending (the 2026-10-27 audit M-4). The applier lives in the service
-                // because the model's own auto-apply needs the same one.
+                // First write, then mark as approved, so that nothing counts as approved that wasn't written.
                 const applied = await applyAmendmentContent(a, getActiveUsername());
                 if (!applied.ok) {
                     setSaveError(applied.error ?? 'That correction could not be applied, so it is still pending.');
@@ -64,12 +57,8 @@ export const AmendmentsInbox: React.FC = () => {
             }
             refresh();
         } catch (e) {
-            // The queue write is recorded and rethrown now, which is what makes
-            // it visible at all — but "visible" to this component means the
-            // trader is told, because the two failure modes land very
-            // differently: a refused quota left the proposal PENDING and
-            // retryable, while an error after approve() already burned the
-            // in-memory status. Say which, rather than claiming it is safe.
+            // Say what went wrong: when the storage is full the proposal stays and can be tried again; after other
+            // errors it may not.
             const quota = /quota|exceed|full/i.test(e instanceof Error ? `${e.name} ${e.message}` : String(e));
             setSaveError(quota
                 ? 'Storage is full, so this was not saved. The proposal is still pending — free space or delete old backups, then try again.'

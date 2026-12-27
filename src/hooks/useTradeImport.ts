@@ -1,19 +1,14 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
 import type { LoggedTrade } from '../types';
 
-/**
- * Exchange CSV fills arrive as real journal rows: append by fingerprint, then
- * rebuild the model-performance ledger from the same canonical list. Lifted
- * out of `App` (O-105) unchanged.
- */
+/** Adds trades from an exchange's CSV file to the journal and works out the results per model again. */
 export function useTradeImport(
     loggedTradesRef: { current: LoggedTrade[] },
     setLoggedTrades: Dispatch<SetStateAction<LoggedTrade[]>>,
 ) {
     return useCallback(async (rows: LoggedTrade[]): Promise<void> => {
         const seen = new Set(loggedTradesRef.current.map(t => t.id));
-        // The set grows as rows are accepted: two identical rows inside one
-        // imported file are one trade, not a duplicate key in the journal.
+        // Also compared with the rows before, because a file can have the same trade twice.
         const fresh = rows.filter(row => {
             if (seen.has(row.id)) return false;
             seen.add(row.id);

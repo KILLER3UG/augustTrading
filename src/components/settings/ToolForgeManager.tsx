@@ -1,8 +1,6 @@
 /**
- * ToolForgeManager — Settings → AI Models panel for model-authored tools.
- * Candidates land here when a seat calls `forge_tool`; nothing runs
- * network until a human approves. Shows uses/success stats for
- * confirmed tools; retire/delete available on every row.
+ * The tools that models proposed with `forge_tool`. None can use the network until the trader approves it. Shows how
+ * often each was used and worked.
  */
 
 import React from 'react';
@@ -23,11 +21,7 @@ const StatusBadge: React.FC<{ tool: ForgedTool }> = ({ tool }) => {
     );
 };
 
-/** Cheap identity guard: loadForgedTools always returns a fresh array, so a
- *  plain reference compare would never bail. The list only meaningfully
- *  changes on proposal/approve/retire/delete — id + status + usage stamps
- *  cover all four (stats drift between renders is accepted: the panel
- *  re-syncs on the same events and remounts whenever Settings opens). */
+/** Are the lists the same? loadForgedTools returns a new list each time, so compare id, state and use. */
 const sameTools = (a: ForgedTool[], b: ForgedTool[]): boolean =>
     a.length === b.length
     && a.every((t, i) => t === b[i]
@@ -38,11 +32,7 @@ export const ToolForgeManager: React.FC = () => {
     const [saveError, setSaveError] = React.useState<string | null>(null);
 
     React.useEffect(() => {
-        // Initial load, then re-read only when the forge ANNOUNCES a change
-        // (FORGED_PROPOSAL_EVENT fires per proposal, and the panel's own
-        // actions re-read below) — the old 5s setInterval polled localStorage
-        // + JSON.parse forever while Settings was open, for an event that is
-        // already a push.
+        // Reads again only when something changed.
         const sync = (): void => {
             const next = loadForgedTools();
             setTools(prev => (sameTools(prev, next) ? prev : next));
@@ -52,8 +42,7 @@ export const ToolForgeManager: React.FC = () => {
         return () => window.removeEventListener(FORGED_PROPOSAL_EVENT, sync);
     }, []);
 
-    /** Every writer here now reports whether its bytes landed, so a refused write
-     *  cannot render as a state change that a reload silently undoes. */
+    /** If storing failed, the list must not show the change. */
     const act = (fn: () => unknown): void => {
         let result: unknown;
         try {

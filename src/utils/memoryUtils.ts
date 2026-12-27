@@ -1,17 +1,8 @@
-
 import { Message, GlobalMemory } from '../types';
 
 /**
- * Index-layer memory injection (Batch 5, — the ZCode memory
- * pattern): a tiny always-loaded INDEX instead of the whole GlobalMemory
- * JSON dump. One line per entry with status; full content is fetched
- * on demand through the desk `recall` tool (handleRecallTool). Tokens
- * saved scale with library size; salience goes UP because each seat
- * sees a menu, not a wall.
- *
- * Migration constraint: `familyPerformance` is genuinely read by
- * the model — it stays injected verbatim as computed stats, never demoted
- * to "call recall".
+ * What the prompt says about the memory: only a short list, one line per entry. The model loads the rest with `recall`.
+ * The results per pattern family are given in full.
  */
 const INDEX_LINE_CAP = 5;      // newest N lines per list section
 const INDEX_TOTAL_CAP = 900;   // chars — snapshot-cap discipline 
@@ -38,9 +29,7 @@ export const buildGlobalMemoryIndex = (globalMemory: GlobalMemory): string => {
         lines.push(`PREFERENCES: leverage default ${prefs.leverageDefault}x${favs ? ` · favorites: ${favs}` : ''}${prefs.preferredSetup ? ` · preferred setup: ${prefs.preferredSetup}` : ''}`);
     }
 
-    // (The frozen GlobalMemory.insightKnowledgeBase is gone: its entries
-    // migrated into the notebook's distilled/ folder, which the prompt
-    // includes through its own index.)
+    // The notebook has a list of its own.
 
     if (lines.length === 0) return 'INDEX: empty (no journal history distilled yet).';
     const body = lines.join('\n');
@@ -54,22 +43,14 @@ export const constructOptimizedContext = (
 ): string => {
     let context = "";
 
-    // Layer 3: Global Long-Term Memory — INDEX only. The old
-    // JSON.stringify dump scaled with library size and buried the signal;
-    // seats pull detail via the recall desk tool when a setup matches.
+    // The long-term memory, as a list
     if (globalMemory) {
         context += `\n\n**🧠 LAYER 3: GLOBAL MEMORY INDEX (LONG-TERM — detail via the recall tool):**\nMacro-context only; one line per entry. Need the full text of any line? Call recall with its topic.\n${buildGlobalMemoryIndex(globalMemory)}\n`;
     } else {
         context += `\n\n**🧠 LAYER 3: GLOBAL MEMORY:** No global memory initialized yet.\n`;
     }
 
-    // Layer 2: Compressed Conversation Summary - DISABLED to save tokens
-    // if (threadSummary) {
-    //     context += `\n\n**LAYER 2: CURRENT CONVERSATION SUMMARY**\n${threadSummary}\n`;
-    // }
-
-    // Layer 1 is implicitly handled by the message history passed to the API, 
-    // but we ensure the prompt knows this is the immediate context.
+    // The messages themselves are sent with the request.
     context += `\n\n**LAYER 1: IMMEDIATE CONTEXT (Recent Messages)**\nThe messages below are the most recent interactions.\n`;
 
     return context;

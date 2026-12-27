@@ -25,27 +25,19 @@ interface ActiveModelConfigs {
 }
 
 /**
- * SINGLE ACTIVE MODEL: every background pass (memory, review, insights,
- * vision) resolves from the composer's one pick, with the stored per-feature
- * picks kept only as legacy fallbacks. Lifted out of `App` (O-105) unchanged.
+ * Which model works in the background (memory, reviews, images): the one chosen in the composer. Older separate choices
+ * are used only when it has none.
  */
 export function useActiveModelConfigs({
     readyProviders, memoryConfig, storedMemoryModel, visionModel, selectedOcrModel,
 }: ActiveModelConfigsInput): ActiveModelConfigs {
-    // SINGLE ACTIVE MODEL: the composer's persisted pick drives the memory and
-    // learning passes too; the stored memoryModel preference is a legacy
-    // fallback for installs that had one. Read from the persisted pair so the
-    // value is correct regardless of declaration order in the caller.
+    // The stored choice of the composer.
     const activeModelPairValue = activeModelPair();
     const memoryModel = activeModelPairValue
         ? (activeModelPairValue.split('::').slice(1).join('::') || storedMemoryModel)
         : storedMemoryModel;
 
-    // The fallback provider. The global moderator picker is gone, and so is
-    // the scheduled run that used to name a model of its own; this is now only
-    // the last-resort provider for the memory/vision/strategy fallbacks
-    // below. Prefer a provider that is not benched (P4 cooldown:
-    // ≥3 persisted errors in 15 min).
+    // The last resort: a ready provider, if possible one without recent errors.
     const moderatorConfig: ProviderConfig = useMemo(() => {
         const healthy = readyProviders.find(p => !isProviderOnCooldown(p.id));
         if (healthy) return healthy;
@@ -56,9 +48,7 @@ export function useActiveModelConfigs({
         };
     }, [readyProviders]);
 
-    // Single active brain for memory/review/insights: follow the active composer
-    // model dynamically and fall back to legacy stored `memoryConfig` only when
-    // no composer model resolves.
+    // For memory and reviews: the composer's model, else the older choice.
     const effectiveMemoryConfig: ProviderConfig | null = useMemo(() => {
         const pair = activeModelPairValue;
         if (pair) {
@@ -76,13 +66,9 @@ export function useActiveModelConfigs({
         return memoryConfig;
     }, [activeModelPairValue, readyProviders, memoryConfig]);
 
-    // ONE vision model for EVERY vision feature (chart OCR, post-trade
-    // uploads, PDF book OCR). Resolution: the composer's SINGLE ACTIVE MODEL
-    // → the stored global vision pick (legacy) → the per-conversation OCR
-    // model (legacy, saved conversations) → first ready provider → moderator.
+    // For everything with images: the composer's model, else the older choices, else the first ready provider.
     const visionConfig: ProviderConfig = useMemo(() => {
-        // The resolved pair is a useMemo dep below, so switching the composer
-        // model re-runs this and the vision features follow the new pick.
+        // Used below, so that a new choice takes effect.
         const pair = activeModelPairValue;
         if (pair) {
             const [pid, ...rest] = pair.split('::');

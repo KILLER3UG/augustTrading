@@ -1,10 +1,6 @@
 /**
- * turnHandoffCore — synchronized `Working → Footer` turn-end handoff machine
- * ported from OpenCode's `session-view/src/working/handoff.rs`.
- *
- * Holds the live working indicator until the adaptive drip reveal finishes
- * draining (with a 280ms stall watchdog), then releases the settled footer
- * (`Copy / Pin / Retry`) in one clean beat so nothing flashes or vanishes early.
+ * The end of a turn: "Working" stays until all text is shown, then Copy, Pin and Retry appear. If the text stops for
+ * 280 ms, they appear anyway.
  */
 
 export const HANDOFF_STALL_MS = 280;

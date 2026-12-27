@@ -1,24 +1,10 @@
-/**
- * useDragResize — the ONE pointer-drag core behind a resizable edge.
- *
- * `useRightPanel` and `useColumnResize` differ in where the width is stored and
- * which way a handle grows, but the gesture itself is the same: capture the
- * start width, follow the pointer without waiting on a render, and release the
- * listeners on pointerup (and on unmount, with the SAME functions that were
- * added). That gesture lives here so the two hooks cannot drift apart.
- *
- * The caller owns direction and persistence: it receives the pointer delta and
- * the width the gesture started from.
- */
+/** Dragging an edge to change a size. The caller decides the direction and stores the result. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 interface UseDragResizeOptions {
     /** Width at the moment the gesture starts. */
     width: number;
-    /**
-     * Called on every pointermove with the horizontal delta since the gesture
-     * started (positive to the right) and the width it started from.
-     */
+    /** While dragging: how far to the right since the start, and the width at the start. */
     onDrag: (deltaX: number, startWidth: number) => void;
     /** Also end the gesture on pointercancel. A column handle opts in. */
     cancelOnPointerCancel?: boolean;
@@ -36,17 +22,12 @@ export function useDragResize(options: UseDragResizeOptions): UseDragResize {
     // The width lives in a ref during the drag so a pointermove never waits on
     // a render.
     const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
-    // The live listeners, held so unmount can remove the SAME functions that
-    // were added. Removing fresh arrow instances is a no-op that leaks the
-    // drag, which then keeps resizing a panel that is no longer mounted.
+    // Kept, so that exactly these listeners are removed at the end.
     const listenersRef = useRef<{ move: (e: PointerEvent) => void; up: () => void } | null>(null);
 
     const startResize = useCallback((event: React.PointerEvent) => {
         event.preventDefault();
-        // A prior drag can end abnormally without firing pointerup (for example
-        // pointercancel when cancelOnPointerCancel is false), leaving its
-        // listeners attached. Remove them with the SAME functions before a new
-        // gesture attaches its own, or the stale pair keeps resizing.
+        // A drag can end without pointerup. Remove its listeners before the next one, or both would work.
         const stale = listenersRef.current;
         if (stale) {
             window.removeEventListener('pointermove', stale.move);

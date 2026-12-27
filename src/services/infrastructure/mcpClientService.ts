@@ -1,11 +1,7 @@
 /**
- * mcpClientService — the renderer's outbound-MCP half.
- *
- * The sockets and processes live in `crates/august-runtime/src/mcp.rs` (main). This module
- * persists the trader's server list, encrypts secret headers/env at rest on
- * desktop, caches discovered tool schemas, and executes `mcp__*` calls through
- * the host. On a plain web build there is no bridge: every read is empty and
- * every write answers "desktop only" — never a throw.
+ * The MCP servers the trader has added: their list, their keys (encrypted on the desktop), their tools, and calling
+ * them. The connections are in `crates/august-runtime/src/mcp.rs`. In a browser there are none, and changes answer
+ * "desktop only".
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -149,8 +145,7 @@ export const saveMcpServers = async (
     }
     try {
         localStorage.setItem(storageKey(username), JSON.stringify(clean));
-        // A disabled or deleted stdio server must not keep its child alive —
-        // only touch live host connections when saving the active UI profile's list.
+        // A server that was turned off must also stop. Only for the open profile.
         const activeUser = getActiveUsername() || 'default';
         const api = bridge();
         if (api && username.toLowerCase() === activeUser.toLowerCase()) {
@@ -207,8 +202,7 @@ const build = async (): Promise<McpCache> => {
     const api = bridge();
     if (!api) return { servers: [], definitions: [], catalog: [], byName: new Map(), statuses: [] };
     const servers = await loadMcpServers();
-    // Drop hosts for anything no longer enabled/present. The host is the only
-    // place with a live child process, so it must hear the removal.
+    // Tell the desktop app which ones are gone, because it runs them.
     const desired = new Set(servers.filter(s => s.enabled).map(s => s.id));
     const live = await api.status().catch(() => [] as McpServerStatus[]);
     for (const row of live) {

@@ -1,11 +1,6 @@
 /**
- * effortResultCore — the Wyckoff effort-vs-result read, pure math.
- *
- * Effort is volume vs the same-time-of-day average (rvol); result is the
- * spread a bar travels and how much of it it keeps. The Wyckoff vocabulary
- * (climax, no-result effort, effortless progress) is DOCUMENTED method, not
- * measured edge — thresholds are declared parameters in the output so the
- * ablation can judge them.
+ * Wyckoff's effort against result: the volume, compared with the same hour on other days, against how far the price
+ * moved. The limits are from the method, not proven, and shown in the result.
  */
 
 import type { Kline } from '../../types/message';
@@ -23,8 +18,7 @@ interface EffortBar {
 
 interface EffortRead {
     bars: EffortBar[];
-    /** Volume-vs-price correlation over the recent window (−1..1); a
-     *  strongly negative value on a rising tape is the classic divergence. */
+    /** Do volume and price go together? −1 to 1; clearly negative while the price rises is a warning. */
     volumePriceCorrelation: number | null;
     divergence: 'bullish' | 'bearish' | null;
     /** Time-of-day baseline had enough history (≥3 samples per bucket)? */
@@ -32,9 +26,10 @@ interface EffortRead {
     thresholds: { rvolDrive: number; rvolClimax: number; spreadClimaxAtr: number; spreadNoResultAtr: number };
 }
 
-/** Same-time-of-day relative volume. Buckets are UTC hours; a bucket with
- *  fewer than 3 historical samples falls back to the global mean (stated in
- *  `baselineKnown`). */
+/**
+ * The volume against the average of the same UTC hour, or of all candles with fewer than 3 for that hour
+ * (`baselineKnown`).
+ */
 const relativeVolumeByHour = (candles: Kline[]): { rvol: (c: Kline) => number; known: boolean } => {
     const byHour = new Map<number, number[]>();
     let globalSum = 0;
@@ -85,11 +80,7 @@ const correlation = (xs: number[], ys: number[]): number | null => {
     return num / Math.sqrt(dx * dy);
 };
 
-/**
- * The effort read over the recent bars. `atr` (price units) must be > 0 —
- * without it the result half of the read is not computable and the module
- * returns null rather than guessing.
- */
+/** `atr` must be above zero, else null. */
 export const effortVsResult = (
     candles: Kline[],
     atr: number,
@@ -98,9 +89,7 @@ export const effortVsResult = (
     if (candles.length < 20 || !(atr > 0)) return null;
     const recentBars = Math.min(options.recentBars ?? 12, candles.length);
     const historyBars = Math.min(options.historyBars ?? 168, candles.length); // ~1 week of 1h
-    // The baseline pool EXCLUDES the recent window: a bar classified against
-    // a mean that includes itself damps exactly the climax/churn signal this
-    // read exists to find (a 3× bar inside its own baseline reads as 2.4×).
+    // The average leaves out the newest candles, or a strong one would hide itself.
     const recentStart = Math.max(0, candles.length - recentBars);
     const baselinePool = candles.slice(0, recentStart);
     const history = baselinePool.slice(Math.max(0, baselinePool.length - historyBars));
@@ -130,9 +119,7 @@ export const effortVsResult = (
     const corrCandles = candles.slice(candles.length - window);
     const corr = correlation(corrCandles.map(c => c.volume), corrCandles.map(c => c.close));
 
-    // Volume-price divergence by halves, the same shape as the CVD read:
-    // higher highs on falling volume (bearish) / lower lows on rising
-    // volume (bullish).
+    // Compares two halves: higher highs with less volume (bearish), or lower lows with more (bullish).
     const half = Math.floor(window / 2);
     const first = corrCandles.slice(0, half);
     const second = corrCandles.slice(half);

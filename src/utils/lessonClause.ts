@@ -1,11 +1,6 @@
 import { isMeaningfulLabel } from './meaningfulLabel';
 
-/**
- * A journal lesson in the ONE shape the app stores: a trigger and an action.
- * This replaced the IF/THEN clause pair on 2026-10-30. The parser still reads
- * the old prose because post-mortems written before that date are stored text;
- * everything it RETURNS is the new shape.
- */
+/** A lesson from a trade: when it applies, and what to do. Older notes with IF and THEN can still be read. */
 export interface LessonClause {
     when: string;
     action: string;
@@ -14,13 +9,9 @@ export interface LessonClause {
 const clean = (value: string): string =>
     value.replace(/^[\s*•\-–:：]+/, '').replace(/\s+/g, ' ').trim();
 
-/** Pull lesson pairs from post-mortem or moderator text.
- *
- *  Current shape first — `When <trigger>, do <action>.` — then the legacy
- *  `IF <trigger> THEN <action>` and `When <trigger>, then <action>` forms, so a
- *  note written before 2026-10-30 still yields its lesson instead of going
- *  silent. Each side is sliced at 240 (the stored clause cap) and a placeholder
- *  side ("not applicable", "unknown", …) is dropped because it carries no claim.
+/**
+ * Finds lessons in a text: `When <trigger>, do <action>.`, and the older `IF … THEN …` and `When …, then …`. Each half
+ * has at most 240 letters. Empty words such as "not applicable" are left out.
  */
 export const parseLessonClauses = (text: string): LessonClause[] => {
     if (!text || text.length < 12) return [];

@@ -1,15 +1,4 @@
-/**
- * One candle row, one unit.
- *
- * `KlineService` stores `Kline.time` in epoch MILLISECONDS (the chart divides
- * by 1000 only at the lightweight-charts boundary). The desk tools used to
- * stamp these rows with `phtStamp(k.time * 1000)`, multiplying a millisecond
- * epoch by 1000 again: every bar landed in a far-future year whose month/day
- * cycle scaled with the timeframe, so a 5m series read 3.5 days apart, 1h read
- * 42 days apart and 1d read years apart. The row looked like stale monthly
- * candles while its OHLC was the real tape. The stamp lives here, beside the
- * unit it assumes, so both desk-tool readers share one conversion.
- */
+/** A candle as one line of text. `Kline.time` is in milliseconds, as `phtStamp` wants it; only the chart uses seconds. */
 
 import { phtStamp } from './timezone';
 

@@ -1,9 +1,7 @@
 /**
- * The result a trade counts with in the Trade Log, the win rate and the exports.
- *
- * Once part of a trade is closed, it counts with the money that part made or lost after costs. When the
- * rest closes, the net of all parts decides, so a win can still turn into a loss. `outcome` itself stays pending
- * until then: lessons are written once, so they wait for the final result.
+ * The result a trade counts with in lists, win rate and exports. As soon as a part is closed, that part's result after
+ * costs counts; at the end the sum of all parts, so a win can still become a loss. `outcome` stays open until then,
+ * because a lesson is written only once.
  */
 import { TradeOutcome } from '../types/enums';
 import type { LoggedTrade } from '../types/trade';
@@ -25,10 +23,7 @@ export const countedOutcome = (t: LoggedTrade): TradeOutcome => {
 export const countedOutcomeText = (t: LoggedTrade): string =>
     isPartlyClosed(t) ? `${countedOutcome(t)} (partly open)` : t.outcome;
 
-/**
- * The R a trade counts with. A partly closed trade is measured on the risk of the whole trade: half sold at 2R is
- * 1R. Undefined when its full size was not saved.
- */
+/** In R, on the risk of the whole trade: half sold at 2R is 1R. Undefined when the full size isn't known. */
 export const countedR = (t: LoggedTrade): number | undefined => {
     const r = [t.realizedR, t.rMultiple].find(n => typeof n === 'number' && Number.isFinite(n));
     if (r === undefined || !isPartlyClosed(t)) return r;

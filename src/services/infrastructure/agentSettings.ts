@@ -1,15 +1,7 @@
 /**
- * agentSettings — `settings_read` and `settings_update`, the two tools that let
- * an agent the trader connected manage August's settings
- * (`agentSettingsCatalog` holds the settings and who may change each).
- *
- * BRIDGE ONLY, on purpose. August's own seat keeps its proposal cards: it runs
- * the paper account, and a seat that could raise its own caps mid-trade is the
- * reward hack `PaperBrokerService` is built to stop. The owner gave this to
- * the agents the trader connects (2026-12-27), so it lives where only they can call it.
- *
- * All or nothing on validation: one bad key or value and no setting moves.
- * Every change is on the activity feed with its old and new value.
+ * The tools `settings_read` and `settings_update`, with which an agent the trader connected manages August's settings.
+ * `agentSettingsCatalog` says who may change what. Never give them to August's own model: it runs the paper account and
+ * could raise its own limits. If one value is wrong, nothing is changed. Every change is in the activity list.
  */
 import type { DeskToolResult } from '../analysis/deskTools/types';
 import { appendAutonomyRecord } from '../trade/autonomyLedger';

@@ -1,11 +1,6 @@
 /**
- * TradeLogRow — one journal entry as a scan line: what was traded and how it
- * ended on the left, the plan it was traded on at the right. Clicking it
- * NAVIGATES to the full trade detail (with its own Back button).
- *
- * The row used to leave its right half empty, so comparing two plans meant
- * opening both. Entry, stop and target now sit in fixed columns, so they read
- * down the list. A trade with no levels shows none rather than three dashes.
+ * One line of the trade log: coin and result on the left, entry, stop and target in columns on the right. A click opens
+ * the trade.
  */
 import React from 'react';
 import { LoggedTrade, TradeOutcome } from '../../types';
@@ -54,8 +49,7 @@ const TradeLogRowImpl: React.FC<{
     const { analysis, timestamp, pnlPercent, pnlAmount } = trade;
     const coinName = analysis?.coinName || 'Unknown';
     const direction = analysis?.direction || 'Neutral';
-    // The class the type filter sorts on, shown so the filter can be checked
-    // by eye. Same glyph the chips use, one vocabulary.
+    // The same type and icon as in the filter.
     const tradeType = trade.tradeType || analysis?.tradeType;
     const rawStrategy = (analysis?.activeStrategies || [])[0] || analysis?.strategy || '';
     const cleanedStrategy = rawStrategy === LEGACY_PAPER_STRATEGY ? '' : rawStrategy;
@@ -97,8 +91,7 @@ const TradeLogRowImpl: React.FC<{
             : effectivePnlPct !== undefined
                 ? fmtPct(effectivePnlPct)
                 : null;
-    // Skill vs tide: alpha against holding the benchmark over the same window.
-    // Only rendered when the settle actually produced a number.
+    // How much better than just holding BTC or ETH. Only when it is known.
     const alphaLabel = trade.benchmark && Number.isFinite(trade.benchmark.alphaPct)
         ? `α ${signed(trade.benchmark.alphaPct, `${trade.benchmark.alphaPct.toFixed(1)}%`)}`
         : null;
@@ -195,8 +188,7 @@ const TradeLogRowImpl: React.FC<{
                 <ChevronRightIcon className="h-4 w-4 shrink-0 text-zinc-600" aria-hidden="true" />
             </button>
             {tradeTaughtLesson(trade) && (
-                // O-77: a settled trade that wrote a post-mortem says so, and
-                // the link lands on the detail view where the lesson is read.
+                // The trade has a lesson. The link opens it.
                 <button
                     type="button"
                     data-testid="trade-log-lesson-link"

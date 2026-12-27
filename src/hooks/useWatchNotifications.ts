@@ -6,12 +6,8 @@ import { setActiveSymbol } from '../services/trade/chatStore';
 import type { useToastActions } from '../components/shared/Toast';
 
 /**
- * The model's watches and the trade-plan level hits subscribe HERE, on the
- * surface that never unmounts — but only for the alert: the harness RECORD
- * is queued by the services themselves at the moment the state is deleted or
- * latched, so no trigger's record can depend on any component being mounted
- * (the review's zero-listener class). Every alert meant for the window (these,
- * standing triggers and market scans) is painted here as a toast.
+ * Shows alerts in the window, for watched prices, plan levels, rules and scans. It is always mounted. The services
+ * themselves tell the model, so nothing is lost if this isn't.
  */
 export function useWatchNotifications(toast: ReturnType<typeof useToastActions>): void {
     useEffect(() => {
@@ -32,9 +28,8 @@ export function useWatchNotifications(toast: ReturnType<typeof useToastActions>)
         });
         return () => { unwatch(); unlevel(); };
     }, []);
-    // While a standing alert or a background task runs, closing the window hides August to the
-    // tray instead of quitting: a quit would end it without a word.
-    // Loaded after the first paint: both pull the replay engine in behind them.
+    // While an alert or a background task runs, closing the window only hides August in the tray. Loaded after the
+    // start, because it brings a lot with it.
     useEffect(() => {
         let stop: (() => void) | null = null;
         let gone = false;

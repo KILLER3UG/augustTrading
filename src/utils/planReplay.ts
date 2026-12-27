@@ -1,16 +1,6 @@
 /**
- * planReplay — would today's deterministic code grade yesterday's plan the
- * same way?
- *
- * This is the measurement instrument for the plan-object / ratio / cost
- * changes. It is READ-ONLY over a journal export, needs no provider, and
- * re-derives every number through the SAME `buildTradePlan` the live card and
- * journal use. A copy of the arithmetic here would answer a different
- * question: "would a second implementation agree with itself?"
- *
- * It reports drift, it does not fix it. A row with no stored gate is counted
- * as `unstamped` rather than as drift — absence of a measurement is not a
- * disagreement with one.
+ * Rates old plans again with today's code (`buildTradePlan`) and reports what changed. It only reads. Trades that
+ * stored no rating are counted as `unstamped`.
  */
 
 import type { LoggedTrade } from '../types';
@@ -31,8 +21,7 @@ interface ReplayReport {
     compared: number;
     /** Rows with no usable levels / direction — nothing to replay. */
     skipped: number;
-    /** Rows with no stored gate: their recorded probability may predate the
-     *  current builder, so only ratio/confidence are compared. */
+    /** Trades without a stored rating. Only their ratio and confidence are compared. */
     unstamped: number;
     drift: ReplayDrift[];
     counts: { rr: number; confidence: number; probability: number };
@@ -43,8 +32,7 @@ const num = (v: unknown): number | undefined => {
     return Number.isFinite(n) ? n : undefined;
 };
 
-/** Rebuild the model's proposal from the stored analysis. The app's levels are
- *  the only inputs; everything else is derived. */
+/** The plan as the model gave it. Only its levels are used; the rest is worked out. */
 const proposalFromTrade = (trade: LoggedTrade): TradeProposal | null => {
     const a = trade.analysis;
     if (!a || (a.direction !== 'Long' && a.direction !== 'Short')) return null;

@@ -6,12 +6,8 @@ import { toneClass } from '../../utils/runStatus';
 import Disclosure from '../shared/Disclosure';
 
 /**
- * "Better to wait" — the calm protection card that replaced the rose "Why
- * Avoid?" block. A no-trade verdict is the desk protecting the trader, not an
- * alarm, so it reads in ink: one plain sentence, two or three short reasons
- * (hard blockers first, then confidence downgrades), the trigger that would
- * make the setup valid, and — when the host can arm one — a quiet "Watch for
- * pullback" control. The confidence timeline folds under a disclosure.
+ * "Better to wait": one sentence, two or three reasons, what would make the setup good, and a button to watch for that.
+ * Calm on purpose, because staying out protects the trader.
  */
 
 const dotTone = (tone: ConfidenceStep['tone']): string => {
@@ -25,8 +21,7 @@ const dotTone = (tone: ConfidenceStep['tone']): string => {
  *  wall of text the redesign removed. */
 const BETTER_TO_WAIT_MAX_REASONS = 3;
 
-/** The card's words, computed once: a one-sentence verdict and up to three
- *  reasons, hard blockers before downgrades. Pure, so the copy is testable. */
+/** The sentence and up to three reasons, the strongest first. */
 const betterToWaitSummary = (analysis: TradeAnalysis): { verdict: string; reasons: string[]; hard: boolean } => {
     const basis = classifyAvoidBasis(analysis);
     const reasons = [...basis.hard, ...basis.downgrades]
@@ -48,9 +43,7 @@ export const WhyAvoidPanel: React.FC<{
     onWatchLevel?: (trigger: { text: string; level?: string }) => void;
 }> = ({ analysis, onWatchLevel }) => {
     const { verdict, reasons } = betterToWaitSummary(analysis);
-    // The card renders the Invalidation line directly below this panel, so
-    // the "Would be valid if" line only adds sources the user cannot already
-    // see (entry timing, gate insights).
+    // The next line on the card already shows where the plan is wrong, so this names only the rest.
     const trigger = confirmationTrigger(analysis, { skipInvalidationSource: true });
     const steps = buildConfidenceTimeline(analysis);
     const showTimeline = steps.length > 1;
@@ -116,11 +109,7 @@ export const WhyAvoidPanel: React.FC<{
     );
 };
 
-/**
- * "Wait for confirmation" — for setups that are still a valid watch (Low /
- * Medium, or an explicit wait recommendation). Shows the exact trigger that
- * would make the setup tradeable instead of treating uncertainty as Avoid.
- */
+/** "Wait for confirmation", for setups that are still worth watching. Says what must happen first. */
 export const WaitForConfirmationBanner: React.FC<{ analysis: TradeAnalysis }> = ({ analysis }) => {
     const trigger = confirmationTrigger(analysis, { skipInvalidationSource: true });
     if (!trigger) return null;

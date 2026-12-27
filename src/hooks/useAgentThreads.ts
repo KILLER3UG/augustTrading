@@ -39,35 +39,21 @@ interface UseAgentThreadsResult {
 }
 
 /**
- * Chat-mode agent roster: named bots + group rooms, the active thread
- * selection, unread-badge bookkeeping, and roster CRUD (with the
- * delete-confirmation dialogs). State mirrors the persisted roster through
- * a pub/sub subscription, so any surface that saves a bot/group refreshes
- * every open surface without a reload.
+ * The bots and groups, which one is open, unread marks, and creating, changing and deleting them. Changes made
+ * elsewhere show at once.
  */
 export const useAgentThreads = (args: UseAgentThreadsArgs): UseAgentThreadsResult => {
     const { activeUsername, setSelectedChatModel, confirmDialog } = args;
 
-    // Boot surface = the main ensemble transcript ('team'). The chat-mode
-    // rework briefly defaulted to the Coach inbox, which orphaned the
-    // conversation: you booted into drafts-and-proposals while your actual
-    // trading session sat one click away. Coach is a roster row, not a
-    // landing page.
+    // Starts with the main conversation.
     const [activeThread, setActiveThread] = useState<ThreadSelection>({ kind: 'team' });
-    // Unread badges: per-thread last-opened timestamps, keyed
-    // by bot.id / group.id. Focusing a thread marks it opened (effect below).
+    // When each thread was last opened, by the id of the bot or group.
     const [threadOpenedMap, setThreadOpenedMap] = useState<Record<string, string>>(
         () => loadThreadOpenedMap(activeUsername ?? ''));
     const [bots, setBots] = useState<AgentBot[]>(() => getBots());
     const [groups, setGroups] = useState<AgentGroup[]>(() => getGroups());
-    // Re-read on a profile switch. The roster store keys every read on
-    // getActiveUsername() at CALL time, so a fresh getBots() after a switch
-    // returns the incoming user's bots — but this state was seeded once at
-    // mount and only refreshed by the roster pub/sub, which fires on a WRITE.
-    // Switching profiles therefore left the previous user's bots, groups and
-    // teams on the Agents surface for the rest of the session, and editing one
-    // wrote into the NEW user's roster. Mirrors the opened-map effect a few
-    // lines below, which already handled the switch for the other store.
+    // Read again when the profile changes. Otherwise the last profile's bots would stay, and a change would be stored
+    // in the new one.
     useEffect(() => {
         setBots(getBots());
         setGroups(getGroups());
@@ -82,22 +68,19 @@ export const useAgentThreads = (args: UseAgentThreadsArgs): UseAgentThreadsResul
     // becomes update-membership. Null = plain create.
     const [groupEditTarget, setGroupEditTarget] = useState<AgentGroup | null>(null);
 
-    // Opening a bot thread flips the composer target to that bot's model —
-    // the thread then shows exactly what a send does.
+    // Opening a bot also shows its model in the composer.
     const selectBotThread = useCallback((botId: string) => {
         setActiveThread({ kind: 'bot', botId });
         const bot = findBotById(bots, botId);
         if (bot?.modelId) setSelectedChatModel(bot.modelId);
     }, [bots, setSelectedChatModel]);
 
-    // Opening a GROUP selects the room. There is no mode to arm any more:
-    // a send is the same tool turn whether it comes from a bot or a room.
+    // Opening a group needs nothing else.
     const selectGroupThread = useCallback((groupId: string) => {
         setActiveThread({ kind: 'group', groupId });
     }, []);
 
-    // Unread badges: focusing a bot/group thread marks it opened
-    // (markThreadOpened + persist). Team/coach have no badge key.
+    // An opened thread is read.
     useEffect(() => {
         if ((activeThread.kind !== 'bot' && activeThread.kind !== 'group') || !activeUsername) return;
         const key = activeThread.kind === 'bot' ? activeThread.botId : activeThread.groupId;
@@ -116,9 +99,7 @@ export const useAgentThreads = (args: UseAgentThreadsArgs): UseAgentThreadsResul
     const createBot = useCallback((draft: Omit<AgentBot, 'id' | 'createdAt'>) => {
         const bot: AgentBot = { ...draft, id: `bot-${Date.now()}`, createdAt: new Date().toISOString() };
         saveBot(bot);
-        // Select directly with the bot object: `bots` state is still stale
-        // here (the roster subscriber hasn't re-rendered yet), so
-        // selectBotThread would miss the lookup and skip the model flip.
+        // With the bot itself, because the list here doesn't have it yet.
         setActiveThread({ kind: 'bot', botId: bot.id });
         if (bot.modelId) setSelectedChatModel(bot.modelId);
     }, [setSelectedChatModel]);
@@ -129,17 +110,13 @@ export const useAgentThreads = (args: UseAgentThreadsArgs): UseAgentThreadsResul
         setActiveThread({ kind: 'group', groupId: group.id });
     }, []);
 
-    // the group header gear reuses the New Group dialog as an editor —
-    // the Create button becomes Save (update-membership + member roles)
-    // instead.
+    // Changes the members of a group, in the window for a new group.
     const updateGroupMembers = useCallback((groupId: string, memberIds: string[]) => {
         updateGroup(groupId, { memberIds });
     }, []);
 
-    // Deleting a bot pulls it from its groups (agentRoster.removeBot);
-    // deleting a group only drops the room. If the deleted surface is
-    // open, fall back to Team. The bot's messages stay in the
-    // conversation history — they just lose their byline.
+    // A deleted bot also leaves its groups. If it was open, the main conversation opens. Its messages stay, without its
+    // name.
     const deleteBot = useCallback((botId: string) => {
         const bot = findBotById(bots, botId);
         void confirmDialog({

@@ -1,11 +1,6 @@
 /**
- * zonesCore — support/resistance ZONES and the range state, pure math.
- *
- * Zones are clustered swing pivots (a zone is where the market TURNED more
- * than once, not a line), scored by touches and recency. The range state
- * REUSES `utils/smcStructure.computePremiumDiscount` — the dealing range the
- * packet already prints — and adds the width-vs-ATR and the premium/discount
- * verdict a rotation read needs.
+ * Zones of support and resistance: places where the price turned more than once, rated by how often and how recently.
+ * Also the current range, from `utils/smcStructure.computePremiumDiscount`, with its width in ATR.
  */
 
 import type { Kline } from '../../types/message';
@@ -30,12 +25,7 @@ interface ZonesRead {
     barsUsed: number;
 }
 
-/**
- * Cluster swing pivots into zones. Two pivots are the same zone when their
- * prices sit within `clusterToleranceAtr` (default 0.4) of the cluster's
- * current span. A zone with fewer than 2 touches is a swing, not a zone —
- * dropped rather than padded.
- */
+/** Turning points within `clusterToleranceAtr` (0.4) belong together. One alone is no zone. */
 export const readSrZones = (
     candles: Kline[],
     atr: number,
@@ -105,10 +95,7 @@ interface RangeStateRead {
     barsUsed: number;
 }
 
-/** The dealing range + premium/discount verdict over the lookback window.
- *  `computePremiumDiscount` already answers this for the packet; the wrap
- *  adds the width-vs-ATR and normalizes the verdict thresholds here
- *  (premium > 55, discount < 45 — a real neutral band, declared). */
+/** The range and where the price is in it: over 55% is high (premium), under 45% low (discount), between them neutral. */
 export const readRangeState = (candles: Kline[], atr: number, lookback = 60): RangeStateRead | null => {
     if (!(atr > 0) || candles.length < 20) return null;
     const pd = computePremiumDiscount(candles, lookback);

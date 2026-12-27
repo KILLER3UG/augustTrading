@@ -1,13 +1,6 @@
 /**
- * demoCandles — the sample price chart of the PUBLIC WEB DEMO, and nothing else.
- *
- * Binance is blocked in some countries, so a visitor there would open the demo
- * on an empty chart. These candles draw the setup the sample chat describes:
- * price sweeps the range low, closes back above it, and reaches the target.
- *
- * THEY ARE A PICTURE, NOT MARKET DATA. Only `DemoSampleChart` may read them. No
- * fetcher returns them, so no analysis, alert, paper trade or screenshot can
- * take one for a real price. `time` is a bar number: they have no date.
+ * The sample chart of the public web demo, for countries where Binance is blocked. These are no real prices. Only
+ * `DemoSampleChart` may use them. `time` is just a number, not a date.
  */
 import { DEMO_CHART_PLAN } from './demoWorkspace';
 

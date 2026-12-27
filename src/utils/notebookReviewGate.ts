@@ -1,11 +1,6 @@
 /**
- * When a notebook change earns another model review.
- *
- * The review is a model call; the notebook changes in bursts (startup seeding,
- * a skill fold, a correction). The rule is "material change": a different
- * index signature, and the cooldown elapsed. Same signature is never material,
- * however long it has been. Pure so the review service and the contract read
- * one rule.
+ * When the notebook should be reviewed by a model again: when its content changed and some time has passed. Without a
+ * change never, however long it has been.
  */
 
 export interface NotebookReviewState {

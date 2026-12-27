@@ -1,17 +1,6 @@
 /**
- * useColumnResize — the ONE drag-to-size contract for a layout COLUMN.
- *
- * The three columns around the desk are the shell rail, the order book and the
- * Chart AI dock. The dock is a panel with lifecycle and its own richer hook
- * (`useRightPanel`); this hook is only geometry, so a column cannot grow a
- * second idea of how it is sized or where its width is stored.
- *
- * `edge` names the side the handle sits on: a right-edge handle grows when the
- * pointer moves right, a left-edge handle grows when it moves left.
- *
- * Width is persisted as a plain number and restored only when it is still
- * inside [minWidth, maxWidth]; a stale or hand-edited value falls back to the
- * default rather than opening the app at a width that hides the chart.
+ * The width of a column that can be dragged. `edge` says on which side the handle is, and so in which direction it
+ * grows. A stored width outside the limits is replaced by the default.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useDragResize } from './useDragResize';
@@ -53,9 +42,7 @@ export function useColumnResize(options: UseColumnResizeOptions): UseColumnResiz
         try { localStorage.setItem(storageKey, String(clamped)); } catch { /* private mode */ }
     }, [storageKey, minWidth, maxWidth]);
 
-    // The gesture is shared with the panel handle (useDragResize). A right-edge
-    // handle grows when the pointer moves right; a left-edge handle grows when
-    // it moves left.
+    // Dragging itself is in useDragResize.
     const handleDrag = useCallback((deltaX: number, startWidth: number) => {
         commitWidth(edge === 'right' ? startWidth + deltaX : startWidth - deltaX);
     }, [edge, commitWidth]);

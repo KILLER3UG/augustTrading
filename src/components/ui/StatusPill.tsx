@@ -3,11 +3,7 @@ import { TONE } from '../../utils/runStatus';
 
 export type PillTone = 'up' | 'down' | 'warn' | 'info' | 'neutral';
 
-/**
- * The theme's semantic colors, declared once. `up`/`down` come from the one
- * tone scale in `utils/runStatus`, so a pill that reads green here means GAIN
- * or BULLISH everywhere in the app.
- */
+/** `up` and `down` use the colours from `utils/runStatus`, so green always means a gain or a rising market. */
 const PILL_TONE: Record<PillTone, string> = {
     up: `${TONE.positive.border} ${TONE.positive.surface} ${TONE.positive.text}`,
     down: `${TONE.negative.border} ${TONE.negative.surface} ${TONE.negative.text}`,
@@ -27,9 +23,7 @@ interface StatusPillProps {
     'data-testid'?: string;
 }
 
-/** Small semantic pill — the one place a colored "this is up / this is a
- *  warning" chip is assembled, so tables and headers stop hand-rolling the
- *  same three border/bg/text classes. */
+/** A small coloured label. */
 const StatusPill: React.FC<StatusPillProps> = ({
     tone = 'neutral',
     icon,
@@ -53,14 +47,10 @@ const StatusPill: React.FC<StatusPillProps> = ({
 
 export default React.memo(StatusPill);
 
-/** The quarantined-verdict badge — ONE home, now that two surfaces draw it.
- *
- *  A `verdictReview` stamp means an integrity gate OVERRODE the direction (no
- *  aligned analyst cited, ungrounded levels, an unparseable or truncated plan),
- *  so the Neutral on the card is a MEASUREMENT FAILURE, never a deliberate
- *  no-trade. The Journal's row and the conversation's verdict card each used to
- *  carry a hand-copied twin; that is how the trade surface shipped a quarantined
- *  plan as a confident Neutral while the Journal called the same plan out. */
+/**
+ * Shown when a check rejected the direction of an analysis (`verdictReview`). Its Neutral is then a failed result, not
+ * advice to stay out.
+ */
 export const VerdictReviewPill: React.FC<{
     reason: string;
     className?: string;

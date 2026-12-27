@@ -1,13 +1,9 @@
 /**
- * autoScrollMachine — explicit 5-state auto-scroll controller ported from
- * OpenCode's `packages/ui/src/hooks/auto-scroll-machine.ts`.
- *
- * Guarantees:
- *  - Programmatic `scrollTop` writes (`flight`) never falsely trip "user scrolled away".
- *  - `settling` (300ms tail after streaming ends) keeps pinned while final blocks settle.
- *  - Selecting text while `following` or `settling` immediately pauses auto-scroll
- *    so text never rips out from under the trader's cursor.
- *  - Dynamic `overflow-anchor`: `'auto'` while paused, `'none'` while following.
+ * Whether the chat follows new text:
+ * - August's own scrolling (`flight`) never counts as the trader scrolling away.
+ * - It follows for 300 ms after the end (`settling`), because the last parts still change size.
+ * - Selecting text stops it at once.
+ * - `overflow-anchor` is `auto` while stopped, else `none`.
  */
 
 export const AUTO_SCROLL_SETTLE_MS = 300;

@@ -1,17 +1,6 @@
 /**
- * nextStepsCore — the end-of-turn "next step" strip.
- *
- * A turn that leaves the trader a decision ends with one short question and
- * one to three buttons, so the trader taps instead of typing levels back. The
- * seat proposes the strip with the `suggest_next` desk tool; the result is
- * stored like every tool payload and the transcript renders it under the
- * LATEST answer only (an old question is not a live one).
- *
- * Two button kinds, both deterministic:
- *   - `reply`  sends the button's text as the trader's next message;
- *   - `watch`  arms a price alert at a level (watchService.armLevelWatch) —
- *              the same arm the key-level bell uses, no model in the click.
- * Nothing here can place an order: the app has no exchange access.
+ * The question with up to three buttons below an answer, from the tool `suggest_next`. Shown only below the newest
+ * answer. `reply` sends the button's text, and `watch` sets a price alert. No button can place an order.
  */
 
 export interface NextStepOption {

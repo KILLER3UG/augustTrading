@@ -2,8 +2,7 @@ import { TradeAnalysis } from '../types';
 import { parsePriceNear, readPrice } from './parsePrice';
 import { formatLevel } from './verdictLevels';
 
-/** Whether two prices can belong to one coin. "BTC loses 82,000" on a SOL plan
- *  is nowhere near SOL. False when either is not a number. */
+/** Can both prices belong to the same coin? "BTC loses 82,000" in a plan for SOL doesn't. False when one isn't a number. */
 const sameCoin = (a: number, b: number): boolean => a <= b * 2 && b <= a * 2;
 
 export const describeWatchTick = (
@@ -22,9 +21,8 @@ export const describeWatchTick = (
         // entry's own text may have been misread.
         const zone = entry && sameCoin(level, entry.value) ? entry : null;
         if (!zone && !sameCoin(level, price)) return false;
-        // Price was already past this one when the plan was made ("Fails to
-        // reclaim 84,500" on a Long from 84,200), so passing it says nothing.
-        // One inside the entry zone counts once price has left the zone.
+        // The price had already passed this level when the plan was made, so passing it means nothing. A level inside
+        // the entry zone counts once the price has left the zone.
         if (analysis.direction === 'Long') return zone ? level <= zone.high && price < Math.min(level, zone.low) : price < level;
         if (analysis.direction === 'Short') return zone ? level >= zone.low && price > Math.max(level, zone.high) : price > level;
         return Math.abs(price - level) / level < 0.001;

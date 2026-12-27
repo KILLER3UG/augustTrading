@@ -1,10 +1,6 @@
 /**
- * spotVsPerpCore — deterministic Spot vs. Perpetual taker CVD, basis, and flow regime.
- *
- * Pure TypeScript: ZERO React, DOM, `window`, `localStorage`, or network
- * imports. Aligns closed Spot (`/api/v3/klines`) and Perp (`/fapi/v1/klines`)
- * bars by open timestamp so a missing or delisted spot leg never masquerades
- * as zero delta.
+ * Compares buying and selling on spot and futures, and the difference in price. Candles are matched by their time, so a
+ * missing spot candle never counts as 0.
  */
 
 import type { Kline } from '../../types/message';

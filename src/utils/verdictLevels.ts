@@ -1,11 +1,6 @@
 /**
- * verdictLevels — how a plan's price levels are printed and compared.
- *
- * A level arrives as the model's own string: "84210.5", "84,200 - 84,300",
- * "94500 4h". Only a plain number is regrouped, and no digit is ever dropped:
- * `fmtPrice` stops at six decimals, which on a sub-cent coin prints the entry
- * and the stop as the same number. Anything else is shown as written, because
- * reformatting a zone would print a midpoint the plan never named.
+ * How the levels of a plan are written and compared. They come as the model wrote them, such as "84,200 - 84,300". Only
+ * a plain number is formatted, with all its digits, because very cheap coins need them. Anything else stays as it is.
  */
 
 import { formatDist } from './formatters';
@@ -21,13 +16,8 @@ export const formatLevel = (raw: string | number | null | undefined): string => 
 };
 
 /**
- * What the verdict card prints beside a stop or a target: how far that level
- * sits from the entry, in percent. Not in R, because the card already prints
- * the R:R and the ruler ticks each R. `null` prints nothing.
- *
- * A level on the wrong side of the entry gets words instead of a number: the
- * ruler refuses to draw such a plan, and "+1.19%" beside a Long's stop would
- * read as an ordinary distance.
+ * How far a stop or target is from the entry, in percent. `null` shows nothing. For a level on the wrong side it gives
+ * words instead of a number.
  */
 export const describeLevelDistance = (
     direction: string | undefined,

@@ -1,19 +1,6 @@
 /**
- * DeskToolCatalogue — what the desk can actually call.
- *
- * Settings had ONE line about the desk's tools: a toggle that lets the desk
- * call live tools "anytime — web search, funding/OI, order book, liquidations,
- * BTC context, session timing". Six named tools out of forty. A trader
- * deciding whether to let the desk hold the tools has no way to see the other
- * thirty-four — and the ones nobody names are exactly the ones that write.
- *
- * So the catalogue lists them all, grouped BY KIND (the same kinds the
- * transcript's rows wear, from `utils/toolKinds.ts`), each with the name the
- * transcript shows, the name the tool is actually called, and what it does.
- *
- * It is a READER. The switch above it is the only control: the allow-lists
- * are code, not preferences, and a per-tool switch here would be a promise
- * the app does not keep. The catalogue says what the switch turns on.
+ * The list of all tools a model can use, by kind (`utils/toolKinds.ts`), with their names and what they do. Only to
+ * read; the switch above turns them on together.
  */
 import React, { useMemo } from 'react';
 import { DESK_TOOL_DEFINITIONS, SILENT_LEGACY_TOOL_ALIASES } from '../../../services/analysis/deskTools/definitions';
@@ -29,8 +16,7 @@ interface CatalogueEntry {
     description: string;
 }
 
-/** The first sentence of a tool's description — enough to know what it does,
- *  short enough that forty of them stay a list rather than a wall. */
+/** The first sentence is enough for a list. */
 const firstSentence = (text: string): string => {
     const flat = text.replace(/\s+/g, ' ').trim();
     const stop = flat.indexOf('. ');

@@ -1,16 +1,6 @@
 /**
- * useFlipList — rows that change order SLIDE to their new place.
- *
- * A list that re-sorts (a filter, a status change, a dismissed toast) used to
- * jump-cut, so the eye lost the row it was following. This is FLIP: the "first"
- * positions are read from the DOM during render — before React commits, the DOM
- * still shows the previous order (the deliberate render-time ref idiom, see
- * docs/engineering/conventions.md) — the "last" positions after commit, and
- * each moved row plays the inverse translate back to zero. Transform only, so
- * the list's layout is never animated.
- *
- * Rows opt in with `data-flip-key`. Positions are offsets inside the list
- * (offsetTop/offsetLeft), so scrolling the container never reads as a move.
+ * Rows that change their order slide to the new place. The old places are read while drawing, when the page still shows
+ * them, and the new ones afterwards (see docs/engineering/conventions.md). Rows need `data-flip-key`.
  */
 import { useLayoutEffect, useRef } from 'react';
 import { FLIP_MS, flipDeltas, playMotion, type FlipPositions } from '../utils/motion';
@@ -41,9 +31,7 @@ export const useFlipList = <T extends HTMLElement>(signature: string) => {
         const container = containerRef.current;
         if (!before || !container) return;
         const deltas = flipDeltas(before, measure(container));
-        // Only rows on screen animate: a 400-row list that re-filters must not
-        // start 400 animations nobody can see. Offsets are inside the list
-        // when it is the rows' offsetParent (give it `position: relative`).
+        // Only visible rows move. The list needs `position: relative`, so that places are measured inside it.
         const top = container.scrollTop;
         const bottom = top + (container.clientHeight || Number.POSITIVE_INFINITY);
         for (const [key, { dx, dy }] of deltas) {

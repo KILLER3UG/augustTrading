@@ -1,12 +1,6 @@
 /**
- * steadyStatusCore — anti-flap dwell/settle state machine for the live
- * activity label, ported from OpenCode's `session-view/src/working/steady.rs`.
- *
- * Fast tool loops can flip the raw status label (`Working → Thinking → Working`)
- * for 10–30ms between rounds. This machine requires a new non-urgent label to
- * stay steady for `STATUS_SETTLE_MS` (180ms) AND holds the current label for
- * at least `STATUS_DWELL_MS` (450ms) before switching, while letting urgent
- * labels (`Retrying`, `Waiting`, `Preparing`) appear immediately.
+ * Keeps the status line from flickering between short steps. A new text must last 180 ms (`STATUS_SETTLE_MS`), and the
+ * old one shows for at least 450 ms (`STATUS_DWELL_MS`). `Retrying`, `Waiting` and `Preparing` show at once.
  */
 
 export const STATUS_SETTLE_MS = 180;

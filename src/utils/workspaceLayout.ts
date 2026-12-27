@@ -1,17 +1,6 @@
 /**
- * workspaceLayout — the [Desk | Chat] layout mode of the ONE workspace
- * (owner ruling 2026-11-17: a layout toggle, never a second surface).
- *
- * - `desk`: the chart canvas + the AI Dock side by side (the shipped default).
- * - `chat`: the chart pane hides and the conversation stream becomes a
- *   centered reading column (~760px).
- *
- * Both modes render the same `TradeView` over the same `chatStore` — switching
- * mid-stream or with a pending decision card is instant and zero-loss, because
- * nothing unmounts but the chart pane's visibility.
- *
- * Persisted per browser (`workspace_layout_v1`) — it is a viewing preference,
- * not profile data.
+ * The layout: `desk` shows chart and chat side by side, `chat` only the chat. Both are the same page, so switching
+ * loses nothing. Stored per browser, not per profile.
  */
 
 import { createEmitter } from './emitter';

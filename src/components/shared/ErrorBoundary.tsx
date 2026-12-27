@@ -5,14 +5,11 @@ interface Props {
     children: ReactNode;
     /** Compact inline fallback (e.g. per-message) instead of the full-screen one. */
     compact?: boolean;
-    /** A surface-sized fallback: fills its own box instead of the viewport, so
-     *  a chart that throws leaves the rest of the screen usable. */
+    /** Shows the error only in its own area, so that the rest stays usable. */
     pane?: boolean;
     /** What failed, for the fallback's heading ("The chart"). */
     label?: string;
-    /** Changing this clears the error. A chart is remounted on every symbol and
-     *  interval change, so the same boundary must survive one bad render and
-     *  try again for the next — without it the fallback becomes permanent. */
+    /** When this changes, the error is cleared, for example for another coin. Otherwise it would stay forever. */
     resetKey?: string;
 }
 
@@ -23,10 +20,7 @@ interface State {
     resetKey?: string;
 }
 
-/**
- * ErrorBoundary - Catches React rendering errors and prevents blank screen crashes
- * Particularly important for Android WebView where unhandled errors cause black screens
- */
+/** Catches errors while drawing. Otherwise the whole page would go blank, or black on Android. */
 class ErrorBoundary extends Component<Props, State> {
     state: State = {
         hasError: false,
@@ -92,9 +86,7 @@ class ErrorBoundary extends Component<Props, State> {
     render(): ReactNode {
         if (this.state.hasError) {
             if (this.props.pane) {
-                // Surface-sized fallback. The chart owns a flex box of its own;
-                // a full-screen overlay from a study that threw would take the
-                // trader's whole workspace down for one broken line.
+                // Only the area of the chart, not the whole page
                 return (
                     <div role="alert" data-testid="pane-error-boundary" className={`flex h-full min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-control border ${TONE.negative.softBorder} ${TONE.negative.faintSurface} p-6 text-center`}>
                         <div className={`text-ui-sm font-bold first-letter:uppercase ${toneClass('negative', 'softText')}`}>
