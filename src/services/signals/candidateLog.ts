@@ -1,31 +1,11 @@
 /**
- * candidateLog — the scheduled candidate scan (open-items O-51 / E-35), and
- * the scanner's own track record.
+ * Tests the market scanner. Every few hours it saves the scanner's best coins, then checks what their price did 4 and 24
+ * hours later. That shows whether a higher score means a better move.
  *
- * WHY. The desk learns from what price did, not from what the trader logged
- * (docs/product/focus.md). The screener already ranks the market with one
- * traceable confluence score (`services/trade/bestSetups`), but it only ran
- * when someone asked, and nobody ever checked whether a high score meant
- * anything. This module runs that SAME ranking on a clock, writes down what it
- * named, and later grades every row against the tape: the signed move in the
- * named direction 4h and 24h after the scan. That turns "the scanner liked
- * SOL long" into a number the desk can read back — does a score of 8 beat a
- * score of 4, or is the score noise?
+ * No model is called and no order, signal or trade is made, so nothing here touches the trader's results. It does not scan
+ * while the background work is paused, and a failed scan saves nothing.
  *
- * WHAT IT IS NOT. No model call, no order, no signal row, no journal row. A
- * candidate is a SHADOW: it never reaches the signal ledger's hit rate or the
- * trader's stats. Paused autonomy skips the scan (it still spends exchange
- * requests), and a failed universe fetch writes nothing — a blind scan is not
- * an empty market.
- *
- * STORAGE. `candidate_log_v1:<user>` in localStorage, one JSON envelope with
- * compact rows, pruned to 365 days and a byte cap. The owner's design named a
- * `userData/candidates/` file; this ships the same 365-day log through the
- * store every other ledger here uses (and the backup/export prefix lists), so
- * it works in the browser build too. Moving it to a file is a storage swap,
- * not a format change.
- *
- * The pure half (pick, grade, score) is exported for the contracts.
+ * Saved in localStorage under `candidate_log_v1:<user>`, for at most 365 days.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -33,35 +13,32 @@ import { rankBestSetups, type RankedSetup } from '../trade/bestSetups';
 import { fetchKlines } from '../analysis/KlineService';
 
 export const CANDIDATE_LOG_KEY = 'candidate_log_v1';
-/** How often the clock scans. Four hours: six reads a day is enough to grade
- *  a 4h and a 24h horizon without spending the exchange budget. */
+/** Often enough to check the moves after 4 and 24 hours without many exchange requests. */
 export const CANDIDATE_SCAN_INTERVAL_MS = 4 * 60 * 60 * 1000;
-/** Rows kept per scan — the head of the ranking, not the whole table. */
+/** How many of the best coins are saved per scan. */
 export const CANDIDATES_PER_SCAN = 3;
-/** The scan's own floor: the same default `find_best_setups` uses. */
+/** Lower scores are not saved. The same default as `find_best_setups`. */
 export const CANDIDATE_MIN_SCORE = 3;
 export const CANDIDATE_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
 export const CANDIDATE_LOG_BYTE_CAP = 480 * 1024;
-/** Grades per run, oldest first — each one is a kline fetch. */
+/** Each check is one request to an exchange. */
 export const MAX_GRADES_PER_RUN = 12;
 export const HORIZONS_MS = { h4: 4 * 60 * 60 * 1000, h24: 24 * 60 * 60 * 1000 } as const;
 
 export interface CandidateRow {
     id: string;
-    /** Scan time, epoch ms. */
+    /** Time of the scan, in ms. */
     at: number;
     symbol: string;
     dir: 'long' | 'short';
     score: number;
-    /** The first reasons the score printed, clipped — enough to audit a row. */
+    /** The first reasons for the score, shortened. */
     why: string[];
-    /** Last price the screener measured. */
+    /** The price at the scan. */
     px: number;
-    /** The screener's EMA regime for the row (up/down/range) — the situation
-     *  key the case book matches on. Absent on rows from before it shipped. */
+    /** The trend at the scan (up, down or range). The case book matches on it. Missing on older rows. */
     rg?: string;
-    /** Signed % move IN `dir` from `px` to the close nearest at+4h / at+24h.
-     *  undefined = not due or not graded yet; null = the tape could not be read. */
+    /** The move in % in the named direction after 4 and 24 hours. Undefined: not checked yet. Null: no price was found. */
     r4h?: number | null;
     r24h?: number | null;
 }
@@ -98,7 +75,7 @@ export const readCandidateEnvelope = (user: string = getActiveUsername()): Candi
 export const readCandidates = (user: string = getActiveUsername()): CandidateRow[] =>
     readCandidateEnvelope(user).rows;
 
-/** Age first, then bytes, oldest out. Pure. */
+/** Drops rows that are too old, then the oldest until it fits the size limit. */
 export const pruneCandidates = (rows: readonly CandidateRow[], nowMs: number, byteCap: number = CANDIDATE_LOG_BYTE_CAP): CandidateRow[] => {
     const kept = rows.filter(r => nowMs - r.at <= CANDIDATE_RETENTION_MS).sort((a, b) => a.at - b.at);
     let bytes = JSON.stringify(kept).length;
@@ -120,7 +97,7 @@ const writeEnvelope = (env: CandidateEnvelope, user: string, nowMs: number): boo
     }
 };
 
-/** The head of a ranking, as candidate rows. Pure. */
+/** The best coins of a ranking, as rows to save. */
 export const pickCandidates = (ranked: readonly RankedSetup[], nowMs: number, max: number = CANDIDATES_PER_SCAN): CandidateRow[] =>
     ranked
         .filter(r => Number.isFinite(r.price) && r.price > 0 && Number.isFinite(r.score))
@@ -136,18 +113,14 @@ export const pickCandidates = (ranked: readonly RankedSetup[], nowMs: number, ma
             ...(r.regime ? { rg: r.regime } : {}),
         }));
 
-/** A grading bar must open within this of the horizon, or the row grades
- *  null: a fetch window that starts after the horizon (the app was shut for
- *  days) must not grade a 24h call on a bar from day three. */
+/** The bar used for the check must open within this time after the 4 or 24 hours. Otherwise the result is null, because a
+ *  price from days later says nothing about 24 hours. */
 export const GRADE_BAR_TOLERANCE_MS = 2 * 60 * 60 * 1000;
 
-/** When a horizon can be graded. The grading bar is the first 1h bar to OPEN at
- *  or after it, up to an hour later, and it needs another hour to close. Asked
- *  sooner, that bar is missing or half-finished, and the grade is final. */
+/** Whether the check can be done yet. It uses the first 1-hour bar that opens after the 4 or 24 hours, and that bar must be closed. */
 const isGradeable = (row: CandidateRow, horizonMs: number, now: number): boolean => now >= row.at + horizonMs + 2 * 60 * 60 * 1000;
 
-/** Signed % move in the candidate's direction from `px` to the first close at
- *  or after `targetMs`. null when no bar lands within the tolerance. Pure. */
+/** The move in % in the named direction, up to the first close at or after `targetMs`. Null when no bar is close enough. */
 export const directionalMovePct = (
     row: Pick<CandidateRow, 'px' | 'dir'>,
     candles: readonly { time: number; close: number }[],
@@ -162,13 +135,13 @@ export const directionalMovePct = (
 };
 
 export interface CandidateBucket {
-    /** Score band label, e.g. "3-4". */
+    /** The range of scores, such as "3-4". */
     band: string;
     n: number;
-    /** Mean signed move at 4h / 24h, %; null when no graded row. */
+    /** The average move in %. Null when nothing was checked. */
     mean4h: number | null;
     mean24h: number | null;
-    /** Share of graded rows that moved the named way at 24h. */
+    /** The share that moved the named way after 24 hours. */
     hit24h: number | null;
 }
 
@@ -176,7 +149,7 @@ export interface CandidateScorecard {
     scans: number;
     graded24h: number;
     buckets: CandidateBucket[];
-    /** Does a higher score buy a better 24h move? 'thin' below the sample floor. */
+    /** Whether a higher score meant a better move after 24 hours. `thin` means too few rows to say. */
     verdict: 'thin' | 'score_tracks' | 'score_flat' | 'score_inverts';
 }
 
@@ -190,7 +163,7 @@ const BANDS: { band: string; lo: number; hi: number }[] = [
 const mean = (xs: number[]): number | null =>
     xs.length === 0 ? null : Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 1000) / 1000;
 
-/** Score bands vs graded outcomes. Pure. */
+/** The results by range of scores. */
 export const candidateScorecard = (rows: readonly CandidateRow[]): CandidateScorecard => {
     const scans = new Set(rows.map(r => r.at)).size;
     const graded = rows.filter(r => typeof r.r24h === 'number');
@@ -216,7 +189,7 @@ export const candidateScorecard = (rows: readonly CandidateRow[]): CandidateScor
     return { scans, graded24h: graded.length, buckets, verdict };
 };
 
-/** One plain paragraph for a model or a panel. Pure. */
+/** The results in one paragraph, for a model or the screen. */
 export const candidateScorecardLine = (card: CandidateScorecard): string => {
     if (card.graded24h === 0) return `Scanner track record: ${card.scans} scheduled scan(s), nothing graded at 24h yet.`;
     const parts = card.buckets
@@ -244,8 +217,7 @@ export interface CandidateRunResult {
     skipped?: 'paused' | 'not_due' | 'universe_failed';
 }
 
-/** Grade due rows oldest first, then scan when the clock says so. Every
- *  dependency is injected so the contracts drive it without a network. */
+/** Checks the rows that are due, oldest first, then scans when it is time. */
 export const runCandidateCycle = async (deps: CandidateScanDeps, user: string = getActiveUsername()): Promise<CandidateRunResult> => {
     const now = (deps.now ?? Date.now)();
     if (deps.paused()) return { scanned: false, recorded: 0, graded: 0, skipped: 'paused' };
@@ -264,7 +236,7 @@ export const runCandidateCycle = async (deps: CandidateScanDeps, user: string = 
             if (row.r24h === undefined && isGradeable(row, HORIZONS_MS.h24, now)) row.r24h = directionalMovePct(row, candles, row.at + HORIZONS_MS.h24);
             graded += 1;
         } catch {
-            // The tape read failed: leave the row ungraded, the next run retries.
+        // No prices this time. The next run tries again.
         }
     }
 
@@ -290,9 +262,7 @@ export const runCandidateCycle = async (deps: CandidateScanDeps, user: string = 
     return { scanned, recorded, graded, ...(skipped ? { skipped } : {}) };
 };
 
-/** The production wiring: the screener + bestSetups ranking, 1h klines for
- *  grading, and the autonomy switch. The screener and the autonomy switch load
- *  lazily so the pure half stays importable from the contracts. */
+/** The same with the real scanner and prices. Both load only when needed. */
 export const runCandidateScanIfDue = async (user: string = getActiveUsername(), trades: unknown[] = []): Promise<CandidateRunResult> => {
     const [{ runScreenerWithStatus }, { getAutonomyMode }] = await Promise.all([
         import('../trade/screener'),
@@ -308,8 +278,7 @@ export const runCandidateScanIfDue = async (user: string = getActiveUsername(), 
             };
         },
         fetchCandles: async (symbol, sinceMs) => {
-            // 1h bars covering scan → +24h (plus slack); a row older than the
-            // window simply grades null rather than reading a wrong bar.
+            // 60 bars cover the 24 hours after a recent scan. A much older row gets null.
             const bars = await fetchKlines(symbol, '1h', 60);
             return bars.filter(b => b.time >= sinceMs).map(b => ({ time: b.time, close: b.close }));
         },

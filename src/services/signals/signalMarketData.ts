@@ -1,23 +1,10 @@
 /**
- * signalMarketData — the public, keyless tape the resolver reads.
+ * Fetches the public prices that signals are graded on. No account is needed.
  *
- * OKX is the PRIMARY series (`/api/v5/market/candles`, no key, no account) and
- * Binance is the CROSS-CHECK (`MarketDataService.fetchOHLCV`, the same public
- * klines the chart already uses). Neither call places an order or touches an
- * exchange account.
+ * OKX comes first, and Binance is used to check it. Only the bars that decided the result are compared, because a difference
+ * on another bar changes nothing. When Binance lacks one of those bars, the check is `unavailable`, never `agree`.
  *
- * The cross-check compares the bars that DECIDED a resolution, not the whole
- * series: a disagreement on an idle bar cannot change the outcome, and a
- * whole-series comparison would drown the deciding bar in noise. Agreement
- * means high, low and close are within 10 bps on every deciding bar; a bar the
- * cross series does not cover makes the check `unavailable` — never `agree`.
- *
- * Settlement REFUSES to run when the primary series does not reach back to the
- * signal's emission (`tapeCoversEmission`). A 300-bar window is 25 hours; an
- * app closed for a weekend would otherwise settle every old signal as
- * "never triggered" from a tape that simply starts later. An uncovered window
- * is graded on Binance's history instead (`signalTape`), or left open and the
- * feed says why.
+ * OKX gives the last 25 hours. For an older signal see `signalTape`.
  */
 
 import type { SignalCandle } from './signalResolver';
@@ -27,15 +14,13 @@ import { OKX_API_BASE } from '../../config/exchangeEndpoints';
 
 const OKX_BASE = OKX_API_BASE;
 const OKX_TIMEOUT_MS = 8000;
-/** 10 bps. Two venues aggregate different trades; a wider tolerance would hide
- *  a real mismatch, a tighter one would flag every thin bar. */
+/** 0.1%. Two exchanges never have exactly the same prices. */
 export const CROSS_CHECK_TOLERANCE = 0.001;
 
 export const normalizeCoin = (raw: string): string =>
     (raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-/** BTCUSDT → BTC-USDT. Null when the quote is not one OKX lists this way —
- *  a guessed instrument id would settle one coin's signal on another's tape. */
+/** BTCUSDT as OKX writes it, BTC-USDT. Null when it is unclear, because a guess could use another coin's prices. */
 export const okxInstId = (raw: string): string | null => {
     const coin = normalizeCoin(raw);
     const match = /^(.+?)(USDT|USDC|USD)$/.exec(coin);
@@ -48,7 +33,7 @@ export const parseOkxCandles = (json: unknown): SignalCandle[] => {
     const out: SignalCandle[] = [];
     for (const row of body.data) {
         if (!Array.isArray(row) || row.length < 9) continue;
-        // [ts, o, h, l, c, vol, volCcy, volCcyQuote, confirm]
+        // Skip a bar that is still open. The columns are: ts, open, high, low, close, vol, volCcy, volCcyQuote, confirm.
         if (String(row[8]) !== '1') continue; // closed bars only — a forming bar is not evidence
         const [time, open, high, low, close] = row.map(Number);
         const volume = Number(row[5]);
@@ -58,9 +43,7 @@ export const parseOkxCandles = (json: unknown): SignalCandle[] => {
             ...(Number.isFinite(volume) ? { volume } : {}),
         });
     }
-    // The resolver's tape obeys the shared shape rule (utils/candleShape): a
-    // candle that violates its own OHLC is a broken row, dropped and named —
-    // never a quieter bar the ledger grades on.
+    // A bar with impossible prices, such as a high below its low, is dropped.
     const { kept, dropped } = coerceCandles(out);
     if (dropped > 0) {
         console.warn(`[signalMarketData] dropped ${dropped} incoherent OKX candle(s) (OHLC shape)`);
@@ -102,8 +85,7 @@ const fromKlines = (klines: readonly Kline[]): SignalCandle[] => {
             ...(Number.isFinite(k.volume) ? { volume: k.volume } : {}),
         }))
         .filter(c => [c.time, c.open, c.high, c.low, c.close].every(Number.isFinite));
-    // The cross-check series obeys the same shape rule as the primary — a
-    // broken row here would fabricate a disagreement.
+    // The same check here. A broken bar would look like a difference between the exchanges.
     const { kept, dropped } = coerceCandles(rows);
     if (dropped > 0) {
         console.warn(`[signalMarketData] dropped ${dropped} incoherent Binance candle(s) (OHLC shape)`);
@@ -111,8 +93,7 @@ const fromKlines = (klines: readonly Kline[]): SignalCandle[] => {
     return kept.sort((a, b) => a.time - b.time);
 };
 
-/** Binance is the cross-check, never the silent primary. Throws are an
- *  unavailable check, not a disagreement. */
+/** An error means that no check is possible, not that the prices differ. */
 export const fetchBinanceCandles = async (
     coin: string,
     interval: '5m' | '1m',
@@ -125,7 +106,7 @@ export const fetchBinanceCandles = async (
     }
 };
 
-/** The same candles for a window in the past (at most 1000 bars). */
+/** The same candles for a time in the past, at most 1000 bars. */
 export const fetchBinanceCandlesFrom = async (
     coin: string,
     interval: '5m' | '1m',
@@ -139,7 +120,7 @@ export const fetchBinanceCandlesFrom = async (
     }
 };
 
-/** Does the primary series reach back to the emission? */
+/** Whether the prices go back to the time of the signal. */
 export const tapeCoversEmission = (candles: readonly SignalCandle[], emittedAt: number): boolean =>
     candles.length > 0 && candles[0].time <= emittedAt;
 

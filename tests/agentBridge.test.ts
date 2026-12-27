@@ -23,7 +23,8 @@ const svc = await import('../src/services/infrastructure/agentBridgeService');
 const desk = await import('../src/services/analysis/DeskToolsService');
 const ledger = await import('../src/services/trade/autonomyLedger');
 const chartSink = await import('../src/services/infrastructure/agentChartSink');
-const signals = await import('../src/services/signals/signalService');
+const signals = await import('../src/services/signals/signalTrackRecord');
+const { emitSignal } = await import('../src/services/signals/emitSignal');
 
 const ALL = desk.DESK_TOOL_DEFINITIONS.map(d => d.function.name);
 const req = (method: string, params: Record<string, unknown> = {}, scope: 'read' | 'full' = 'full') => ({ id: `r-${Math.random()}`, method, params, agent: 'test-agent', scope });
@@ -250,8 +251,8 @@ test('open signals: an agent with read access sees each open call and its levels
     assert.deepEqual([(await list()).open, (await list()).signals], [0, []]);
 
     const base = { direction: 'Long', entry: 100, stop: 98, target: 106, expiresInMinutes: 60, thesis: 'Reclaim of the shelf.', evidence: ['get_key_levels'] };
-    const eth = signals.emitSignal({ ...base, coin: 'ETHUSDT', trigger: '15m close above 100' }, { defaultSymbol: 'ETHUSDT', harness: 'agent:codex' });
-    const sol = signals.emitSignal({ ...base, coin: 'SOLUSDT' }, { defaultSymbol: 'SOLUSDT' });
+    const eth = emitSignal({ ...base, coin: 'ETHUSDT', trigger: '15m close above 100' }, { defaultSymbol: 'ETHUSDT', harness: 'agent:codex' });
+    const sol = emitSignal({ ...base, coin: 'SOLUSDT' }, { defaultSymbol: 'SOLUSDT' });
     assert.ok(eth.ok && sol.ok);
     if (!eth.ok || !sol.ok) return;
 
@@ -274,7 +275,7 @@ test('open signals: an agent with read access sees each open call and its levels
 
     // A long list still arrives as signals: the newest that fit, and a count of the rest.
     for (let i = 0; i < 40; i += 1) {
-        const more = signals.emitSignal({ ...base, coin: `C${i}USDT`, trigger: 't'.repeat(158), thesis: 'x'.repeat(600) }, { defaultSymbol: `C${i}USDT` });
+        const more = emitSignal({ ...base, coin: `C${i}USDT`, trigger: 't'.repeat(158), thesis: 'x'.repeat(600) }, { defaultSymbol: `C${i}USDT` });
         assert.ok(more.ok, more.ok ? '' : more.error);
     }
     const long = await list();
@@ -357,7 +358,7 @@ test('clients: native august-cli and august-mcp reach the desk through the confi
     assert.match(`${refusedAsk.stdout}\n${refusedAsk.stderr}`, /full/);
 
     // `signals` is two desk calls, and read access is enough for both.
-    const emitted = signals.emitSignal({
+    const emitted = emitSignal({
         coin: 'ETHUSDT', direction: 'Long', entry: 100, stop: 98, target: 106, expiresInMinutes: 60, thesis: 'Reclaim of the shelf.', evidence: ['get_key_levels'],
     }, { defaultSymbol: 'ETHUSDT' });
     assert.ok(emitted.ok);

@@ -52,7 +52,7 @@ export const ACTION_TOOL_DEFINITIONS: DeskToolDefinition[] = [
             parameters: {
                 type: 'object',
                 properties: {
-                    path: { type: 'string', description: 'Repo-relative path, e.g. src/services/signals/signalService.ts. Omit to list the root.' },
+                    path: { type: 'string', description: 'Repo-relative path, e.g. src/services/signals/signalResolver.ts. Omit to list the root.' },
                 },
                 additionalProperties: false,
             },

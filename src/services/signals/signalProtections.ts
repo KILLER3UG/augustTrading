@@ -1,50 +1,34 @@
 /**
- * signalProtections — the four "stop digging" rules a desk applies to itself,
- * expressed in R rather than in dollars.
+ * The rules that stop August from giving more signals while it is losing. They read only graded signals and count in R, so
+ * no money amounts are needed. A signal that was never entered counts as neither a win nor a loss.
  *
- * The reference's bots carry protections (stoploss guards, cooldowns, drawdown
- * breakers, low-profit retirement). August shipped signals with only a shadow
- * gate: it would emit the eleventh losing call in a row and merely record the
- * outcome. These rules read SETTLED signals only — no new fetch, no model —
- * and answer one question at emission time: is this seat currently allowed to
- * speak on this instrument?
- *
- *  1. Cooldown — the last N settled calls all lost, and the newest loss is
- *     inside the cooldown window.
- *  2. Drawdown breaker — the last W settled calls sum to at most −X R.
- *  3. Low-profit retirement — a full window that still sums to ≤ 0 R: the
- *     setup family is not paying for its own costs.
- *  4. Family cooldown — the SAME instrument and direction keeps stopping out
- *     while the rest of the book is fine. The global rules average across
- *     coins, so one refuted setup could dig forever under a healthy book;
- *     this one refuses that coin+direction until the window cools.
- *
- * `never_triggered` fills are not losses and are excluded (outcomeR is 0 by
- * the resolver's own definition). A blocked emission does NOT write a signal:
- * the record must not claim a call the app refused to stand behind.
+ *  1. Cooldown: the last few signals all lost, and the newest loss is recent.
+ *  2. Drawdown: the recent signals together lost too much.
+ *  3. Low profit: enough recent signals, and together they made nothing.
+ *  4. Same setup: one coin in one direction keeps hitting its stop, even when the other coins do well.
  */
 import type { SignalDirection } from '../../types/signal';
 
 interface ProtectionHistory {
     coin: string;
     direction: SignalDirection;
-    /** Settled R after costs. Null for a call that never filled / is open. */
+    /** The result in R after costs. Null when open or never entered. */
     outcomeR: number | null;
-    /** When it settled, ms. Null while open. */
+    /** When it ended, in ms. Null while open. */
     settledAt: number | null;
 }
 
 interface ProtectionConfig {
-    /** How many settled calls the window reads. */
+    /** How many of the latest graded signals count. */
     window: number;
-    /** Consecutive losses that trip the cooldown. */
+    /** This many losses in a row start the cooldown. */
     cooldownLosses: number;
     cooldownMs: number;
-    /** Window sum at or below this R blocks emission. */
+    /** No signals when the total is at or below this many R. */
     maxDrawdownR: number;
-    /** Fills needed before the low-profit rule may fire. */
+    /** How many entered signals the low-profit rule needs. */
     minSample: number;
-    /** Same coin+direction stopouts that trip the family cooldown. */
+    /** This many stops on one coin and direction pause that pair. */
     familyLosses: number;
     familyCooldownMs: number;
 }
@@ -63,7 +47,7 @@ interface ProtectionVerdict {
     blocked: boolean;
     rule?: 'cooldown' | 'family-cooldown' | 'drawdown' | 'low-profit';
     reason?: string;
-    /** How many settled calls the rule read. */
+    /** How many graded signals the rule used. */
     sample: number;
     windowR: number;
 }
@@ -92,9 +76,7 @@ export const signalProtectionVerdict = (
             reason: `cooling down: the last ${cfg.cooldownLosses} settled calls lost (${r1(tail.reduce((s, h) => s + (h.outcomeR as number), 0))}R); no new signal for ${Math.ceil((cfg.cooldownMs - (now - newest)) / 60_000)} more minutes`,
         };
     }
-    // Family cooldown (rule 4): stopouts on THIS coin+direction, counted over
-    // the settled window regardless of what the rest of the book did. A
-    // stopout is any fill at or beyond −1R (a gap can make it worse).
+    // Rule 4. A stop is any result of -1R or worse, since a price gap can lose more.
     const mine = settled.filter(h => h.coin === candidate.coin && h.direction === candidate.direction);
     const mineTail = mine.slice(-cfg.familyLosses);
     if (mineTail.length === cfg.familyLosses && mineTail.every(h => (h.outcomeR as number) <= -1)) {

@@ -1,15 +1,8 @@
-/**
- * openSignals — the calls that are still open, as the `signal_list` desk tool
- * returns them.
- *
- * `august signals` and the `august_signals` MCP tool ask for this next to the
- * graded track record, so an agent sees the calls August already recorded
- * before it adds one. Pure: the executor passes the ledger rows in.
- */
+/** The open signals as the `signal_list` tool returns them, so an agent sees what August already called before it adds one. */
 import type { SignalRow } from '../../types/signal';
 import { fitRows } from '../../utils/fitRows';
 import { askedCoin, baseOf } from '../../utils/symbol';
-import { harnessOf } from './signalService';
+import { harnessOf } from './signalTrackRecord';
 
 const THESIS_CHARS = 200;
 
@@ -22,7 +15,7 @@ export const openSignalsReport = (
     filter: { harness?: string; coin?: string } = {},
     now: number = Date.now(),
 ): { open: number; signals: Record<string, unknown>[]; olderNotListed?: number; note: string } => {
-    // Any spelling of the coin finds it: a false "none open" is the costly answer.
+    // Any way of writing the coin must find it. A wrong "none open" would lead to a double call.
     const coin = filter.coin ? askedCoin(filter.coin) : '';
     const open = rows
         .filter(r => r.status === 'open' && (!coin || baseOf(r.signal.coin) === coin) && (!filter.harness || harnessOf(r) === filter.harness))

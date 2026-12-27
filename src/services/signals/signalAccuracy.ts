@@ -1,24 +1,11 @@
 /**
- * signalAccuracy — the fold that makes the signal ledger mean something.
+ * Shows whether the signals add anything. A hit rate alone says little, because any stop and target hit sometimes. So each
+ * signal is compared with its base rate: the same distances and the same time, entered at every bar of the same prices.
  *
- * A hit rate alone is not accuracy: every bracket geometry has a hit rate you
- * would get by entering at a RANDOM time. So each resolution carries its own
- * baseline — the SAME risk/reward percentages and the SAME time to expiry,
- * entered at every bar of the same tape, resolved by the same resolver. The
- * signal's hit rate minus that base rate is the only honest "did the read add
- * anything" number this phase can produce.
- *
- * Base rates are computed at settlement (where the tape already is) and stored
- * on the resolution, so the feed needs no network and an old resolution keeps
- * the baseline it was graded against.
- *
- * Deliberate limits, stated so they are not mistaken for completeness:
- *  · the baseline enters at each bar's CLOSE (immediate fill); a signal that
- *    waits for a pullback is compared against an always-in trader, which is
- *    the harder baseline;
- *  · no costs enter the base rate — both sides are gross hit rates;
- *  · the sample floor (`MIN_ACCURACY_FILLS`) is per SIGNAL SET, not per signal;
- *    one resolution's base is descriptive, not a measured edge.
+ * The base rate is worked out when the signal is graded, and saved with it.
+ *  - It enters at once, while a signal may wait for a better price, so it is hard to beat.
+ *  - Both hit rates leave out costs.
+ *  - The base rate of one signal describes that signal only. `MIN_ACCURACY_FILLS` is for the whole group.
  */
 
 import type { SignalBaseRate, SignalRecord, SignalRow } from '../../types/signal';
@@ -33,14 +20,10 @@ import { resolveSignal, SIGNAL_BAR_MS, type SignalCandle } from './signalResolve
 
 export { calibrateByDimensions, type SignalCalibrationBucket };
 
-/** Below this many filled signals the scorecard says THIN and the desk must
- *  not claim an edge. 20 is the smallest count where a 10-point lift is not
- *  pure noise at this hit-rate range (0.5 ± ~0.22 at 1σ). */
+/** With fewer entered signals the result is called thin and proves nothing: at 20, chance alone moves a hit rate by about 11 points. */
 export const MIN_ACCURACY_FILLS = 20;
 
-/** The 95% Wilson score interval on a binomial proportion. Chosen over the
- *  naive ±1.96·√(p(1−p)/n) because it stays inside [0,1] at small n — exactly
- *  the regime this ledger lives in. */
+/** The range the true hit rate is likely in (95% Wilson interval). Unlike the simple formula, it stays between 0 and 1 for few signals. */
 export const wilsonInterval95 = (wins: number, n: number): { low: number; high: number } | null => {
     if (!(n > 0) || !(wins >= 0) || wins > n) return null;
     const z = 1.959963984540054;
@@ -56,39 +39,27 @@ export interface SignalScorecard {
     thin: boolean;
     hitRate: number | null;
     baseRate: number | null;
-    /** hitRate − baseRate, probability points. */
+    /** The hit rate minus the base rate. */
     lift: number | null;
     expectancyR: number | null;
     ambiguityRate: number | null;
-    /** Mean winning outcomeR over |mean losing outcomeR| — how big the wins
-     *  are relative to the losses. Null unless BOTH sides have fills; a
-     *  one-sided sample has no slugging, not an infinite one. */
+    /** The average win divided by the average loss, in R. Null without at least one of each. */
     slugging: number | null;
-    /** 95% Wilson interval on hitRate. Null when nothing has filled. A wide
-     *  interval IS the honest display at small samples. */
+    /** The likely range of the hit rate. Null when nothing was entered. */
     hitCi: { low: number; high: number } | null;
-    /** How far the assumed entry and exit fills sat from the bar the resolver
-     *  actually saw. Every other number on this card is priced as if the level
-     *  printed; this is the measurement of how often it did not. `n` is the
-     *  fill count it was computed from — `0` means nothing has filled yet, and
-     *  the means are null rather than zero. */
+    /** How far the real prices were from the assumed entry and exit. The other numbers here assume the exact price was filled. */
     fillRealism: FillRealism;
-    /** Mean peak favorable / adverse excursion in R across fills carrying
-     *  excursion readings. Null when no fill has recorded them. */
+    /** The average best and worst point of a trade in R. Null when none was recorded. */
     meanMfeR?: number | null;
     meanMaeR?: number | null;
-    /** O-08: does the desk beat a rule with no model at all? */
+    /** Whether August beats a simple rule without a model. */
     vsRule: VsRuleVerdict;
 }
 
 /**
- * O-08, the paired comparison. Each filled call carries the fixed rule's mean
- * net R on the SAME tape (baselineLane, resolved by the same resolver), so the
- * per-call difference `outcomeR − ruleExpectancyR` controls for the market the
- * call was made in. The verdict reads the 95 % interval on the mean
- * difference, declared before any run: low > 0 → the desk beats the rule;
- * high < 0 → the rule beats the desk; otherwise it cannot tell. Under
- * `MIN_RULE_PAIRS` pairs the verdict is `thin` — no interval is drawn.
+ * Compares each signal with what the fixed rule in `baselineLane` made on the same prices, so the market itself cancels
+ * out. August wins or loses the comparison only when the whole 95% range of the average difference is on one side of
+ * zero. With fewer pairs than this the answer is `thin`.
  */
 export const MIN_RULE_PAIRS = 20;
 export interface VsRuleVerdict {
@@ -100,8 +71,7 @@ export interface VsRuleVerdict {
     verdict: 'thin' | 'beats_rule' | 'loses_to_rule' | 'cannot_tell';
 }
 
-/** Two-sided 95 % t critical value; exact for the small df a ledger lives at,
- *  1.96 from df 120. */
+/** The t values for a 95% range, by degrees of freedom. 1.96 from 120 up. */
 const T95: Record<number, number> = { 19: 2.093, 24: 2.064, 29: 2.045, 39: 2.023, 59: 2.001, 119: 1.98 };
 const tCrit95 = (df: number): number => {
     const keys = Object.keys(T95).map(Number).sort((a, b) => a - b);
@@ -130,11 +100,7 @@ export const compareToRule = (rows: readonly SignalRow[]): VsRuleVerdict => {
     return { n, modelR, ruleR, diffR, ci, verdict };
 };
 
-/**
- * What the same levels would have done entering at every bar of this tape.
- * Null when the bracket has no risk/reward distance or no bar resolves with
- * enough future tape to be a sample.
- */
+/** What the same levels would have done when entered at every bar. Null when no bar can be graded. */
 export const baseRateFor = (
     signal: Pick<SignalRecord, 'direction' | 'entry' | 'stop' | 'target' | 'emittedAt' | 'expiresAt'>,
     candles: readonly SignalCandle[],
@@ -147,11 +113,8 @@ export const baseRateFor = (
     let samples = 0;
     let wins = 0;
     for (let i = 0; i < candles.length; i += 1) {
-        // The sample is a MARKET entry right after this bar: the first price a
-        // trader could actually get is the NEXT bar's open. Stamping the bar's
-        // own open time let the resolver grade the range that produced the
-        // close (lookahead), and keeping entry = close made it a LIMIT order
-        // that a gapping tape never fills.
+        // Enters at the open of the next bar, the first price a trader could really get. This bar's own range must not
+        // count, and its close as a limit price would never fill after a gap.
         const next = candles[i + 1];
         if (!next || !(next.open > 0)) continue;
         const entry = next.open;
@@ -169,10 +132,7 @@ export const baseRateFor = (
             [],
             emittedAt + duration,
         );
-        // A null draft means the tape does not extend past this entry's
-        // expiry. A never-triggered draft with NO evaluated bar is the same
-        // truncated tape: it never had a full evaluation window, so it is not
-        // a sample (counting it would score the truncation as a loss).
+        // The prices stop before this entry could end, so it does not count. Counting it would look like a loss.
         if (!draft || (draft.status === 'never_triggered' && draft.usedBarTimes.length === 0)) continue;
         samples += 1;
         if (draft.status === 'won') wins += 1;
@@ -190,7 +150,7 @@ export const baseRateFor = (
 const mean = (xs: readonly number[]): number | null =>
     xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length;
 
-/** The same fill definition the feed uses: won / (won + lost + expired). */
+/** The results of a group of signals. An expired trade counts as entered. */
 export const scoreSignals = (rows: readonly SignalRow[]): SignalScorecard => {
     const fills = rows.filter(r => r.status === 'won' || r.status === 'lost' || r.status === 'expired');
     const wins = fills.filter(r => r.status === 'won');
@@ -203,8 +163,7 @@ export const scoreSignals = (rows: readonly SignalRow[]): SignalScorecard => {
         .map(r => r.resolution?.outcomeR)
         .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
     const ambiguous = fills.filter(r => r.resolution?.ambiguous).length;
-    // Slugging reads NET outcomeR, so it answers "do the wins pay for the
-    // losses AND the costs" — the question the trader actually asks.
+    // After costs, because the trader pays them.
     const winRs = wins
         .map(r => r.resolution?.outcomeR)
         .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
@@ -227,10 +186,7 @@ export const scoreSignals = (rows: readonly SignalRow[]): SignalScorecard => {
         ambiguityRate: fills.length > 0 ? ambiguous / fills.length : null,
         slugging,
         hitCi: hitRate !== null ? wilsonInterval95(wins.length, fills.length) : null,
-        // Same fill set, second reader. Handed the ALREADY-filtered rows: the
-        // helper filters identically, so passing these or `rows` cannot produce
-        // two different denominators — and the floor it applies is its own,
-        // because a mean over three gaps is a rumour.
+        // Uses the same signals, and has its own minimum number.
         fillRealism: fillRealismSummary(fills),
         vsRule: compareToRule(fills),
         meanMfeR: excursionSummary(fills).meanMfeR,
