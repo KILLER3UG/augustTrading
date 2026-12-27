@@ -1,7 +1,8 @@
 /**
  * The training archive: every signal, skipped idea and trade, with what happened after.
  *
- * One file per user on desktop, IndexedDB on the web, and plain memory in tests.
+ * One file per user on desktop, IndexedDB on the web, and plain memory in tests. A saved archive that can't be read
+ * is never written over: it may still be whole, or be repaired by hand.
  */
 
 import { openDB, type IDBPDatabase } from 'idb';
@@ -27,6 +28,8 @@ const DB_VERSION = 1;
 const FILE_ROOT = 'training_archive';
 const SEGMENT_MAX = 120;
 const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 const memoryStore = new Map<string, TrainingArchiveEnvelope>();
 let dbPromise: Promise<IDBPDatabase | null> | null = null;
@@ -57,36 +60,59 @@ const openArchiveDb = async (): Promise<IDBPDatabase | null> => {
     return dbPromise;
 };
 
-const parseEnvelope = (raw: unknown): TrainingArchiveEnvelope => {
+/** Null when this is not an archive at all. */
+const recordsIn = (raw: unknown): UnifiedTrainingRecord[] | null => {
     const list = Array.isArray(raw)
         ? raw
         : isRecord(raw) && Array.isArray(raw.records)
             ? raw.records
             : isRecord(raw) && isRecord(raw.envelope) && Array.isArray(raw.envelope.records)
                 ? raw.envelope.records
-                : [];
-    return { v: ARCHIVE_VERSION, records: mergeTrainingArchive([], list as UnifiedTrainingRecord[]) };
+                : null;
+    return list && mergeTrainingArchive([], list as UnifiedTrainingRecord[]);
+};
+
+interface ArchiveRead {
+    records: UnifiedTrainingRecord[];
+    /** Set when the saved archive could not be read. `records` is then only what else was found: show it, don't save it. */
+    error?: string;
+}
+
+/** The web's copy, or what this session has in memory. */
+const loadBrowserArchive = async (user: string): Promise<ArchiveRead> => {
+    const inMemory = memoryStore.get(user)?.records ?? [];
+    const db = await openArchiveDb();
+    if (!db) return { records: inMemory };
+    try {
+        const row = await db.get(STORE_NAME, user) as { envelope?: unknown } | undefined;
+        if (!row) return { records: inMemory };
+        const records = recordsIn(row.envelope ?? row);
+        return records ? { records } : { records: inMemory, error: 'the saved archive is damaged' };
+    } catch (err) {
+        return { records: inMemory, error: errorText(err) };
+    }
+};
+
+const loadArchive = async (user: string): Promise<ArchiveRead> => {
+    const desk = desktopStore();
+    if (!desk) return loadBrowserArchive(user);
+    let problem: string;
+    try {
+        const res = await desk.read(fileKeyForUser(user));
+        // No file yet.
+        if (res.ok && res.value == null) return loadBrowserArchive(user);
+        const records = res.ok ? recordsIn(JSON.parse(res.value ?? '')) : null;
+        if (records) return { records };
+        problem = res.ok ? 'the saved file is damaged' : res.error ?? 'read failed';
+    } catch (err) {
+        problem = err instanceof SyntaxError ? 'the saved file is damaged' : errorText(err);
+    }
+    return { ...await loadBrowserArchive(user), error: problem };
 };
 
 export const readTrainingArchive = async (
     user: string = getActiveUsername(),
-): Promise<UnifiedTrainingRecord[]> => {
-    const desk = desktopStore();
-    if (desk) {
-        const res = await desk.read(fileKeyForUser(user));
-        if (res.ok && res.value) {
-            try { return parseEnvelope(JSON.parse(res.value)).records; } catch { /* fall through */ }
-        }
-    }
-    const db = await openArchiveDb();
-    if (db) {
-        try {
-            const row = await db.get(STORE_NAME, user) as { envelope?: unknown } | undefined;
-            if (row) return parseEnvelope(row.envelope ?? row).records;
-        } catch { /* fall through */ }
-    }
-    return memoryStore.get(user)?.records ?? [];
-};
+): Promise<UnifiedTrainingRecord[]> => (await loadArchive(user)).records;
 
 // One write at a time: each reads the archive, adds to it and saves it.
 let writeChain: Promise<unknown> = Promise.resolve();
@@ -107,7 +133,11 @@ export const upsertTrainingRecords = (
     incoming: readonly UnifiedTrainingRecord[],
     user: string = getActiveUsername(),
 ): Promise<TrainingArchiveWriteResult> => withWriteLock(async () => {
-    const existing = await readTrainingArchive(user);
+    const { records: existing, error: readError } = await loadArchive(user);
+    if (readError) {
+        const error = `The saved training archive could not be read, so nothing was added to it: ${readError}`;
+        return { ok: false, added: 0, total: existing.length, error };
+    }
     const merged = mergeTrainingArchive(existing, incoming);
     const added = Math.max(0, merged.length - existing.length);
     const envelope: TrainingArchiveEnvelope = { v: ARCHIVE_VERSION, records: merged };
@@ -127,7 +157,7 @@ export const upsertTrainingRecords = (
             memoryStore.set(user, envelope);
             return { ok: true, added, total: merged.length };
         } catch (err) {
-            return { ok: false, added: 0, total: existing.length, error: err instanceof Error ? err.message : String(err) };
+            return { ok: false, added: 0, total: existing.length, error: errorText(err) };
         }
     }
     memoryStore.set(user, envelope);

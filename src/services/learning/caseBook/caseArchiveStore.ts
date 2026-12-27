@@ -1,6 +1,7 @@
 /**
  * Where the archive of graded calls is kept: one file per user on desktop, IndexedDB on the web.
  *
+ * A saved archive that can't be read is never written over: it may still be whole, or be repaired by hand.
  * Backups include it through `listCaseArchiveRecords` and `restoreCaseArchive`.
  */
 import { openDB, type IDBPDatabase } from 'idb';
@@ -11,6 +12,7 @@ import {
     caseArchiveKey,
     mergeCaseArchive,
     parseCaseArchive,
+    readCaseEnvelope,
     userFromCaseArchiveKey,
     type CaseArchiveEnvelope,
 } from './mergeCaseArchive';
@@ -36,6 +38,12 @@ export interface ArchiveWrite {
     error?: string;
 }
 
+interface ArchiveRead {
+    envelope: CaseArchiveEnvelope;
+    /** Set when the saved archive could not be read. `envelope` is then only what else was found: show it, don't save it. */
+    error?: string;
+}
+
 /** Used when there is no IndexedDB, as in tests. */
 const memory = new Map<string, CaseArchiveEnvelope>();
 let dbPromise: Promise<IDBPDatabase | null> | null = null;
@@ -58,32 +66,14 @@ const escapeSegment = (raw: string): string => {
 
 const archiveFileKey = (user: string): string => `${FILE_ROOT}/${escapeSegment(user)}`;
 
-const envelopeFromRaw = (raw: string | null | undefined): CaseArchiveEnvelope => {
-    if (!raw) return emptyEnvelope();
+/** Null when the file is damaged. An empty `user` means the file does not say whose it is. */
+const parseArchiveFile = (raw: string): { user: string; envelope: CaseArchiveEnvelope } | null => {
     try {
         const value: unknown = JSON.parse(raw);
-        const holder = value && typeof value === 'object' && 'envelope' in value
-            ? (value as { envelope: unknown }).envelope
-            : value;
-        return parseCaseArchive(holder);
-    } catch {
-        return emptyEnvelope();
-    }
-};
-
-/** Null when the file does not say whose it is. */
-const recordFromRaw = (raw: string | null | undefined): ArchiveRecord | null => {
-    if (!raw) return null;
-    try {
-        const value: unknown = JSON.parse(raw);
-        if (!value || typeof value !== 'object') return null;
-        const record = value as Partial<ArchiveRecord>;
-        if (typeof record.user !== 'string' || !record.user.trim()) return null;
-        return {
-            user: record.user,
-            envelope: parseCaseArchive(record.envelope ?? value),
-            updatedAt: typeof record.updatedAt === 'number' ? record.updatedAt : 0,
-        };
+        const file = (value && typeof value === 'object' ? value : {}) as Partial<ArchiveRecord>;
+        const envelope = readCaseEnvelope(file.envelope ?? value);
+        if (!envelope) return null;
+        return { user: typeof file.user === 'string' && file.user.trim() ? file.user : '', envelope };
     } catch {
         return null;
     }
@@ -110,15 +100,17 @@ const openArchiveDb = (): Promise<IDBPDatabase | null> => {
 };
 
 /** The web's copy. On desktop, an older August kept the archive here. */
-const readLegacyRecord = async (user: string): Promise<CaseArchiveEnvelope> => {
-    if (typeof indexedDB === 'undefined') return memory.get(user) ?? emptyEnvelope();
+const readLegacyRecord = async (user: string): Promise<ArchiveRead> => {
+    const inMemory = memory.get(user) ?? emptyEnvelope();
     const db = await openArchiveDb();
-    if (!db) return memory.get(user) ?? emptyEnvelope();
+    if (!db) return { envelope: inMemory };
     try {
         const record = (await db.get(STORE_NAME, user)) as ArchiveRecord | undefined;
-        return parseCaseArchive(record?.envelope);
-    } catch {
-        return memory.get(user) ?? emptyEnvelope();
+        if (!record) return { envelope: emptyEnvelope() };
+        const envelope = readCaseEnvelope(record.envelope);
+        return envelope ? { envelope } : { envelope: inMemory, error: 'the saved archive is damaged' };
+    } catch (e) {
+        return { envelope: inMemory, error: errorText(e) };
     }
 };
 
@@ -155,30 +147,44 @@ const writeFileRecord = async (
     }
 };
 
-const readRecord = async (user: string): Promise<CaseArchiveEnvelope> => {
+const readArchiveFile = async (
+    store: DesktopStoreBridge,
+    fileKey: string,
+): Promise<{ raw: string | null } | { error: string }> => {
+    try {
+        const res = await store.read(fileKey);
+        return res.ok ? { raw: res.value ?? null } : { error: res.error ?? 'desktop store read failed' };
+    } catch (e) {
+        return { error: errorText(e) };
+    }
+};
+
+const readRecord = async (user: string): Promise<ArchiveRead> => {
     const store = desktopStore();
     if (!store) return readLegacyRecord(user);
-    let file: { ok: boolean; value?: string | null };
-    try {
-        file = await store.read(archiveFileKey(user));
-    } catch {
-        file = { ok: false };
+    const file = await readArchiveFile(store, archiveFileKey(user));
+    if ('error' in file) return { ...await readLegacyRecord(user), error: file.error };
+    if (file.raw !== null) {
+        const saved = parseArchiveFile(file.raw);
+        if (saved) return { envelope: saved.envelope };
+        return { ...await readLegacyRecord(user), error: 'the saved file is damaged' };
     }
-    if (file.ok && file.value != null) return envelopeFromRaw(file.value);
-    // The file may still hold the archive, so nothing is written here.
-    if (!file.ok) return readLegacyRecord(user);
     // No file yet: move an older August's copy over.
     const legacy = await readLegacyRecord(user);
-    if (legacy.cases.length > 0) await writeFileRecord(store, user, legacy);
+    if (!legacy.error && legacy.envelope.cases.length > 0) await writeFileRecord(store, user, legacy.envelope);
     return legacy;
 };
 
 /** Oldest first. */
-export const readCaseArchive = async (user: string): Promise<TradeCase[]> => (await readRecord(user)).cases;
+export const readCaseArchive = async (user: string): Promise<TradeCase[]> => (await readRecord(user)).envelope.cases;
 
 /** Adding the same calls twice changes nothing. */
 export const appendCaseArchive = async (user: string, incoming: readonly TradeCase[]): Promise<ArchiveWrite> => {
-    const existing = await readRecord(user);
+    const { envelope: existing, error: readError } = await readRecord(user);
+    if (readError) {
+        const error = `The saved case archive could not be read, so nothing was added to it: ${readError}`;
+        return { ok: false, added: 0, total: existing.cases.length, error };
+    }
     const before = new Set(existing.cases.map(c => c.id));
     const merged = mergeCaseArchive(existing.cases, incoming);
     const added = merged.filter(c => !before.has(c.id)).length;
@@ -208,6 +214,7 @@ export const listCaseArchiveRecords = async (): Promise<Record<string, CaseArchi
     const store = desktopStore();
     if (store) {
         const seen = new Set<string>();
+        const unreadable = new Set<string>();
         let listedOk = true;
         if (store.list) {
             let keys: string[] = [];
@@ -220,14 +227,14 @@ export const listCaseArchiveRecords = async (): Promise<Record<string, CaseArchi
             }
             for (const fileKey of keys) {
                 if (!fileKey.startsWith(`${FILE_ROOT}/`)) continue;
-                try {
-                    const res = await store.read(fileKey);
-                    if (!res.ok || res.value == null) continue;
-                    const record = recordFromRaw(res.value);
-                    if (!record) continue;
-                    out[caseArchiveKey(record.user)] = record.envelope;
-                    seen.add(record.user);
-                } catch { /* this file is skipped */ }
+                const file = await readArchiveFile(store, fileKey);
+                const saved = 'raw' in file && file.raw !== null ? parseArchiveFile(file.raw) : null;
+                if (!saved?.user) {
+                    unreadable.add(fileKey);
+                    continue;
+                }
+                out[caseArchiveKey(saved.user)] = saved.envelope;
+                seen.add(saved.user);
             }
         }
         // Move over users who only have an older August's copy. Skipped when the files could not be listed, because
@@ -236,7 +243,7 @@ export const listCaseArchiveRecords = async (): Promise<Record<string, CaseArchi
             for (const [user, envelope] of await listLegacyRecords()) {
                 if (seen.has(user)) continue;
                 out[caseArchiveKey(user)] = envelope;
-                await writeFileRecord(store, user, envelope);
+                if (!unreadable.has(archiveFileKey(user))) await writeFileRecord(store, user, envelope);
             }
         }
         return out;
