@@ -5,13 +5,13 @@ import { sendChatTurn, streamChatRequest, type ChatMessage } from '../../provide
 import { carryOverSkillBodies } from '../../providers/contextCompact';
 import { stepEffortDown } from '../../providers/reasoningControls';
 import { clearToolArtifacts } from '../toolArtifactStore';
-import { withDeskToolsSystemPrompt } from './executor';
+import { withDeskToolsSystemPrompt } from './deskToolsSystemPrompt';
 import { createLiveText } from './liveText';
 import { withMemoryHints } from './memoryHintMessage';
 import { clearDeskToolCache } from './toolCache';
 import { runDeskToolLoop, throwIfStopped } from './toolLoop/runDeskToolLoop';
 import { findMcpTools, resolveTurnTools } from './turnTools';
-import { compactOutbound } from './turnBudget';
+import { compactOutbound } from './compactOutbound';
 import type { DeskToolCall, DeskToolLoopResult, DeskToolResult, StreamWithDeskToolsOptions } from './types';
 
 /** Runs `send_message` and `read_message`, which let seats write to each other. Null for any other tool. */

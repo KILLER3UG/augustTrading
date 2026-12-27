@@ -1,17 +1,11 @@
 /**
- * turnIdempotencyCore — pure in-memory write-tool idempotency ledger keyed by
- * `(turnIntentKey, toolName, canonicalArgsHash)`.
- *
- * Prevents duplicate mutating side-effects (`paper_order`, `watch_price`,
- * `memory`, `skill_manage`, `draw_on_chart`) across SSE drops, transport
- * retries, or harness-echo retries within the same user turn.
- *
- * Zero React, DOM, `window`, storage, or network imports (`check:boundaries`).
+ * Remembers which changes a turn has already made, so that a retry of the same turn gets the earlier result and doesn't
+ * place a second paper order or save a memory twice. In memory only.
  */
 
 import { canonicalizeArgsForHash, coerceToolArguments } from './toolArgCoercionCore';
 
-const IDEMPOTENT_MUTATING_TOOLS: ReadonlySet<string> = new Set([
+const REMEMBERED_TOOLS: ReadonlySet<string> = new Set([
     'paper_order',
     'watch_price',
     'memory',
@@ -28,9 +22,7 @@ interface TurnIdempotencyReceipt {
 const MAX_LEDGER_ENTRIES = 256;
 const ledger = new Map<string, TurnIdempotencyReceipt>();
 
-const isIdempotentMutatingTool = (toolName: string): boolean =>
-    IDEMPOTENT_MUTATING_TOOLS.has(toolName);
-
+/** The same for the same turn, tool and arguments, also when the arguments are written in another accepted way. */
 export const buildTurnIdempotencyKey = (
     turnIntentKey: string,
     toolName: string,
@@ -42,26 +34,19 @@ export const buildTurnIdempotencyKey = (
     return `${turnIntentKey.trim()}::${toolName}::${canonicalizeArgsForHash(normalizedArgs)}`;
 };
 
-/**
- * Look up a previously succeeded mutating call for the same `(turnIntentKey,
- * toolName, canonicalArgsHash)`. Returns `null` on miss or non-mutating tools.
- */
+/** The earlier result of the same call in the same turn, or null. */
 export const checkTurnIdempotency = (
     turnIntentKey: string | undefined,
     toolName: string,
     args: unknown,
 ): TurnIdempotencyReceipt | null => {
     const intent = (turnIntentKey ?? '').trim();
-    if (!intent || !isIdempotentMutatingTool(toolName)) return null;
+    if (!intent || !REMEMBERED_TOOLS.has(toolName)) return null;
     const key = buildTurnIdempotencyKey(intent, toolName, args);
     return ledger.get(key) ?? null;
 };
 
-/**
- * Record a successful mutating tool execution under `(turnIntentKey, toolName,
- * canonicalArgsHash)`. Failed calls are deliberately NOT cached so bounded
- * self-correction can retry with fixed inputs.
- */
+/** Failed calls are not remembered, so they can be tried again. */
 export const recordTurnIdempotency = (
     turnIntentKey: string | undefined,
     toolName: string,
@@ -70,9 +55,10 @@ export const recordTurnIdempotency = (
     nowMs = Date.now(),
 ): void => {
     const intent = (turnIntentKey ?? '').trim();
-    if (!intent || !result.ok || !isIdempotentMutatingTool(toolName)) return;
+    if (!intent || !result.ok || !REMEMBERED_TOOLS.has(toolName)) return;
     const key = buildTurnIdempotencyKey(intent, toolName, args);
-    ledger.delete(key); // refresh insertion order
+    // Deleting first moves the entry to the end, away from the oldest ones that are dropped below.
+    ledger.delete(key);
     ledger.set(key, {
         ok: true,
         content: result.content,
@@ -85,7 +71,7 @@ export const recordTurnIdempotency = (
     }
 };
 
-/** Clear one turn's entries (by prefix) or the entire ledger (for tests). */
+/** Forgets one turn, or everything, which is for tests. */
 export const clearTurnIdempotency = (turnIntentKey?: string): void => {
     if (!turnIntentKey) {
         ledger.clear();

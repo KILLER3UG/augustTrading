@@ -1,5 +1,5 @@
 import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolResult } from '../types';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString, asSymbol } from '../internal';
 import { baseOf } from '../../../../utils/symbol';
 import { filterTradesBySimulationMode, countSimulatedTrades, type SimulationStatsMode } from '../../../tracking/paperExecution';

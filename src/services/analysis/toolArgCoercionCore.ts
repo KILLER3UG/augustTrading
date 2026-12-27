@@ -1,22 +1,11 @@
 /**
- * toolArgCoercionCore — pure tolerant JSON/schema coercion, canonical argument
- * hashing, and structured typed repair rejection signals.
- *
- * Zero React, DOM, `window`, storage, or network imports (`check:boundaries`).
- *
- * Design rules:
- *  - Never mutate caller objects; always return a fresh normalized bag plus an
- *    audit trail of every applied coercion.
- *  - Coerce harmless transport/casing drift (snake_case <-> camelCase, finite
- *    numeric strings, scalar takeProfits -> array, markdown-fenced JSON,
- *    trailing commas) WITHOUT hiding genuine semantic errors (negative prices,
- *    inverted brackets, unknown direction).
- *  - Emit compact machine-readable typed repair signals so the model can fix a
- *    constraint violation in at most 1 bounded auto-repair attempt per turn.
+ * Accepts tool arguments that a model wrote slightly differently, such as `stopLoss` for `stop_loss` or "1,000" for
+ * 1000. It never hides a real mistake: a negative price stays negative and is refused later.
  */
 
 interface CoercedToolArgsResult {
     args: Record<string, unknown>;
+    /** What was changed, for the log. */
     coercions: string[];
 }
 
@@ -51,7 +40,7 @@ interface CoercionAuditRecord {
 const MAX_AUDIT_RECORDS = 100;
 const coercionAuditLog: CoercionAuditRecord[] = [];
 
-/** Record silent argument coercions for diagnostics without polluting chat prose. */
+/** Logs what was changed. The chat doesn't show it. */
 export const recordCoercionAudit = (tool: string, coercions: readonly string[], nowMs = Date.now()): void => {
     if (!coercions.length) return;
     coercionAuditLog.push({ tool, coercions: [...coercions], at: nowMs });
@@ -66,10 +55,7 @@ export const resetCoercionAuditForTests = (): void => {
     coercionAuditLog.length = 0;
 };
 
-/**
- * Remove trailing commas before `}` or `]` outside quoted JSON strings.
- * Safe against strings containing `,}` or `,]`.
- */
+/** Removes a comma right before `}` or `]`, but not inside a quoted text. */
 const stripTrailingCommasOutsideStrings = (input: string): string => {
     let out = '';
     let inString = false;
@@ -104,10 +90,7 @@ const stripTrailingCommasOutsideStrings = (input: string): string => {
     return out;
 };
 
-/**
- * Strip markdown code fences (```json ... ``` or ``` ... ```) and trailing
- * commas from streamed or text-emitted JSON tool arguments.
- */
+/** Removes a surrounding code block (```json … ```) and trailing commas. */
 export const stripJsonMarkdownFences = (raw: string): string => {
     let text = String(raw ?? '').trim();
     if (!text) return '';
@@ -120,10 +103,7 @@ export const stripJsonMarkdownFences = (raw: string): string => {
     return stripTrailingCommasOutsideStrings(text);
 };
 
-/**
- * Parse a JSON object tolerantly (strips markdown fences & trailing commas).
- * Returns `null` if the cleaned payload is still not valid JSON.
- */
+/** Parses the text of a JSON object, or returns null. Another JSON value comes back as `{ value }`. */
 export const parseTolerantJsonObject = (raw: string): Record<string, unknown> | null => {
     const cleaned = stripJsonMarkdownFences(raw);
     if (!cleaned) return null;
@@ -138,10 +118,7 @@ export const parseTolerantJsonObject = (raw: string): Record<string, unknown> | 
     }
 };
 
-/**
- * Recursively canonicalize any argument bag with deterministically sorted keys
- * so `{a:1,b:2}` and `{b:2,a:1}` produce identical stall/idempotency hashes.
- */
+/** JSON with sorted keys, so that the same arguments always give the same text. */
 export const canonicalizeArgsForHash = (value: unknown): string => {
     const normalize = (v: unknown): unknown => {
         if (v === null || v === undefined) return null;
@@ -164,18 +141,19 @@ export const canonicalizeArgsForHash = (value: unknown): string => {
     }
 };
 
-const STRICT_NUM_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
-const COMMA_NUM_RE = /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+/** With commas between the thousands. */
+const GROUPED_NUMBER = /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
 
 const parseFiniteNumericString = (v: unknown): number | undefined => {
     if (typeof v !== 'string') return undefined;
     const trimmed = v.trim();
     if (!trimmed) return undefined;
-    if (STRICT_NUM_RE.test(trimmed)) {
+    if (PLAIN_NUMBER.test(trimmed)) {
         const n = Number(trimmed);
         return Number.isFinite(n) ? n : undefined;
     }
-    if (COMMA_NUM_RE.test(trimmed)) {
+    if (GROUPED_NUMBER.test(trimmed)) {
         const n = Number(trimmed.replace(/,/g, ''));
         return Number.isFinite(n) ? n : undefined;
     }
@@ -252,40 +230,32 @@ const coerceNumberArrayField = (
     }
 };
 
-/**
- * Tolerantly normalize casing aliases, numeric strings, and scalar->array
- * targets for trading math/proposal/order tools without mutating `rawArgs`.
- */
-export const coerceToolArguments = (
-    toolName: string,
-    rawArgs: Record<string, unknown> | null | undefined,
-): CoercedToolArgsResult => {
-    const out: Record<string, unknown> = rawArgs && typeof rawArgs === 'object' ? { ...rawArgs } : {};
-    const coercions: string[] = [];
+interface ArgumentRules {
+    /** Other spellings, and the name that the tool uses. The first one that is present wins. */
+    aliases: ReadonlyArray<readonly [from: string, to: string]>;
+    numbers: readonly string[];
+    /** Lists of numbers. A single number becomes a list of one. */
+    numberLists: readonly string[];
+    /** The field that says long or short, and how the tool spells the two. */
+    side?: { field: string; long: string; short: string };
+}
 
-    if (toolName === 'present_trade') {
-        applyAliases(out, [
+const ARGUMENT_RULES: Readonly<Record<string, ArgumentRules>> = {
+    present_trade: {
+        aliases: [
             ['stop_loss', 'stopLoss'],
             ['take_profits', 'takeProfits'],
             ['risk_pct', 'riskPct'],
             ['skill_slug', 'skillSlug'],
             ['entry_price', 'entry'],
             ['entryPrice', 'entry'],
-        ], coercions);
-        coerceNumericFields(out, ['entry', 'stopLoss', 'riskPct'], coercions);
-        coerceNumberArrayField(out, 'takeProfits', coercions);
-        if (typeof out.direction === 'string') {
-            const lower = out.direction.trim().toLowerCase();
-            if (lower === 'long' && out.direction !== 'Long') {
-                out.direction = 'Long';
-                coercions.push('case:direction->Long');
-            } else if (lower === 'short' && out.direction !== 'Short') {
-                out.direction = 'Short';
-                coercions.push('case:direction->Short');
-            }
-        }
-    } else if (toolName === 'paper_order') {
-        applyAliases(out, [
+        ],
+        numbers: ['entry', 'stopLoss', 'riskPct'],
+        numberLists: ['takeProfits'],
+        side: { field: 'direction', long: 'Long', short: 'Short' },
+    },
+    paper_order: {
+        aliases: [
             ['entryPrice', 'entry_price'],
             ['entry', 'entry_price'],
             ['stopLoss', 'stop_loss'],
@@ -300,18 +270,13 @@ export const coerceToolArguments = (
             ['closePct', 'close_pct'],
             ['profitFade', 'profit_fade'],
             ['candleInvalidation', 'candle_invalidation'],
-        ], coercions);
-        coerceNumericFields(out, ['entry_price', 'stop_loss', 'risk_pct', 'notional_usd', 'leverage', 'close_pct'], coercions);
-        coerceNumberArrayField(out, 'take_profits', coercions);
-        if (typeof out.side === 'string') {
-            const lower = out.side.trim().toLowerCase();
-            if ((lower === 'long' || lower === 'short') && out.side !== lower) {
-                out.side = lower;
-                coercions.push(`case:side->${lower}`);
-            }
-        }
-    } else if (toolName === 'trade_math') {
-        applyAliases(out, [
+        ],
+        numbers: ['entry_price', 'stop_loss', 'risk_pct', 'notional_usd', 'leverage', 'close_pct'],
+        numberLists: ['take_profits'],
+        side: { field: 'side', long: 'long', short: 'short' },
+    },
+    trade_math: {
+        aliases: [
             ['stopLoss', 'stop_loss'],
             ['takeProfits', 'take_profits'],
             ['entryPrice', 'entry'],
@@ -320,20 +285,44 @@ export const coerceToolArguments = (
             ['equityUsd', 'equity_usd'],
             ['riskPercent', 'risk_percent'],
             ['expectedHoldHours', 'expected_hold_hours'],
-        ], coercions);
-        coerceNumericFields(out, ['entry', 'stop_loss', 'equity_usd', 'risk_percent', 'leverage', 'expected_hold_hours'], coercions);
-        coerceNumberArrayField(out, 'take_profits', coercions);
-        coerceNumberArrayField(out, 'tp_weights', coercions);
-    }
+        ],
+        numbers: ['entry', 'stop_loss', 'equity_usd', 'risk_percent', 'leverage', 'expected_hold_hours'],
+        numberLists: ['take_profits', 'tp_weights'],
+    },
+};
 
+const coerceSide = (
+    out: Record<string, unknown>,
+    side: NonNullable<ArgumentRules['side']>,
+    coercions: string[],
+): void => {
+    const value = out[side.field];
+    if (typeof value !== 'string') return;
+    const word = value.trim().toLowerCase();
+    if (word !== 'long' && word !== 'short') return;
+    if (value === side[word]) return;
+    out[side.field] = side[word];
+    coercions.push(`case:${side.field}->${side[word]}`);
+};
+
+/** Returns the arguments in the form that the tool expects. `rawArgs` itself is not changed. */
+export const coerceToolArguments = (
+    toolName: string,
+    rawArgs: Record<string, unknown> | null | undefined,
+): CoercedToolArgsResult => {
+    const out: Record<string, unknown> = rawArgs && typeof rawArgs === 'object' ? { ...rawArgs } : {};
+    const coercions: string[] = [];
+    const rules = Object.hasOwn(ARGUMENT_RULES, toolName) ? ARGUMENT_RULES[toolName] : undefined;
+    if (rules) {
+        applyAliases(out, rules.aliases, coercions);
+        coerceNumericFields(out, rules.numbers, coercions);
+        for (const field of rules.numberLists) coerceNumberArrayField(out, field, coercions);
+        if (rules.side) coerceSide(out, rules.side, coercions);
+    }
     return { args: out, coercions };
 };
 
-/**
- * Format a compact, machine-readable repair rejection payload.
- * Preserves the `{tool} rejected: ...` message text so legacy substring
- * checks and human receipts stay legible alongside structured JSON fields.
- */
+/** The answer to a call with a wrong argument, as JSON: what is wrong, how to fix it and how many tries are left. */
 export const formatTypedRepairRejection = (input: TypedRepairRejectionInput): string => {
     const remaining = Math.max(0, Math.floor(input.autoRepairRemaining));
     const repairHint = remaining > 0
@@ -353,7 +342,7 @@ export const formatTypedRepairRejection = (input: TypedRepairRejectionInput): st
     return JSON.stringify(payload);
 };
 
-/** Update `autoRepairRemaining` on an already-formatted typed repair payload. */
+/** Puts the number of tries left into an answer from `formatTypedRepairRejection`. Other text stays as it is. */
 export const stampAutoRepairBudgetOnRejection = (
     content: string,
     autoRepairRemaining: number,
@@ -380,6 +369,7 @@ export const stampAutoRepairBudgetOnRejection = (
     };
     const direct = rewrite(content);
     if (direct !== null) return { content: direct, isTypedRepair: true };
+    // Some answers have a line of text in front of the JSON.
     const idx = content.indexOf('\n{');
     if (idx > 0) {
         const prefix = content.slice(0, idx);

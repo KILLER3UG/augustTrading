@@ -1,6 +1,6 @@
 import { harnessTurn } from '../../../../utils/harnessMarks';
 import type { ChatMessage, ChatTurnResult } from '../../../providers/GenericProviderService';
-import { fencedToolResult, formatToolResultsForModel } from '../guards';
+import { fencedToolResult, formatToolResultsForModel } from '../toolResults';
 import { stripTextToolCalls } from '../parsers';
 import type { DeskToolResult } from '../types';
 
@@ -55,3 +55,20 @@ export function appendRound(messages: ChatMessage[], turn: ChatTurnResult, resul
         });
     }
 }
+
+/**
+ * Adds a notice to the newest message, which is the next thing the model reads. A message of its own could end up
+ * between a tool call and its result, and some providers reject that.
+ */
+export const appendTurnNotice = (messages: ChatMessage[], text: string): void => {
+    const at = messages.length - 1;
+    const last = messages[at];
+    if (!last) return;
+    // Replace the message and don't change it, because the caller may still hold it.
+    if (last.role === 'tool') {
+        messages[at] = { ...last, content: `${String(last.content ?? '')}\n\n${text}` };
+    } else if (last.role === 'user' && typeof last.content === 'string') {
+        // Marked as August's words. Without the mark the model takes them for the trader's.
+        messages[at] = { ...last, content: `${last.content}\n\n${harnessTurn(text)}` };
+    }
+};

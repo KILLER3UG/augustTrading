@@ -1,6 +1,6 @@
 import { getHarnessSettings } from '../../../../utils/harnessSettings';
 import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } from '../../toolArgCoercionCore';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString, asSymbol, importMarketTools } from '../internal';
 import type { DeskToolHandlers } from '../types';
 

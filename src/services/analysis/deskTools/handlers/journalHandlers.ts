@@ -1,5 +1,5 @@
 import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolResult } from '../types';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString } from '../internal';
 import { getActiveUsername } from '../../../../utils/activeUser';
 import { proposeSessionPlan } from '../../../trade/sessionPlan';

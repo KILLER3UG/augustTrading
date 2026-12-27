@@ -8,7 +8,8 @@
  */
 
 import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolResult } from '../analysis/deskTools/types';
-import { rejectedResult, seatAllows } from '../analysis/deskTools/guards';
+import { rejectedResult } from '../analysis/deskTools/toolResults';
+import { seatAllows } from '../analysis/deskTools/seatGrant';
 import { asString } from '../analysis/deskTools/internal';
 import { getActiveUsername } from '../../utils/activeUser';
 import { untrustedFactIsProvable, verifyMemoryProvenance } from '../../utils/memoryWriteFilters';

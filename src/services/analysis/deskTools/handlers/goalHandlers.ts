@@ -1,5 +1,6 @@
 import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolResult } from '../types';
-import { rejectedResult, seatAllows } from '../guards';
+import { rejectedResult } from '../toolResults';
+import { seatAllows } from '../seatGrant';
 import { asString, goalArrayArg, goalToolPolicyArg } from '../internal';
 import type { GoalPatch, GoalRef, GoalTrigger } from '../../../../schemas/goal';
 import { listSelfChanges } from '../../../selfMod/SelfChangeLedger';

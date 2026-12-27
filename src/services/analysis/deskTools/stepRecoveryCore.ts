@@ -1,33 +1,23 @@
-/**
- * stepRecoveryCore — pure desk-tool step-recovery, malformed-JSON replay, and
- * last-step cutoff rules ported from OpenCode's `loop.ts` & `runner/step.ts`.
- */
+/** Rules for the tool loop: broken arguments, the last round, and which errors can be repaired. */
 
 import type { DeskToolCall, DeskToolDefinition, DeskToolResult } from './types';
 
-/** Decision tools allowed on the final round (`lastStep`) so the desk can still
- *  emit a grounded signal/plan/refusal even when lookup rounds are exhausted. */
+/** The only tools left in the last round, so the model can still give its decision. */
 export const TERMINAL_DECISION_TOOLS: ReadonlySet<string> = new Set([
     'emit_signal',
     'present_trade',
     'decline_trade',
 ]);
 
-/** Extract raw unparsed JSON text if a native tool call carried invalid JSON. */
+/** The arguments as the model wrote them when they were not valid JSON, else null. The provider code puts them there. */
 export function invalidToolCallRawJson(call: DeskToolCall): string | null {
     const args = call.arguments;
     if (!args || typeof args !== 'object') return null;
-    if (typeof (args as { _unparsed?: unknown })._unparsed === 'string') {
-        return (args as { _unparsed: string })._unparsed;
-    }
-    if (typeof (args as { _invalidJsonRaw?: unknown })._invalidJsonRaw === 'string') {
-        return (args as { _invalidJsonRaw: string })._invalidJsonRaw;
-    }
-    return null;
+    const raw = [args._unparsed, args._invalidJsonRaw].find(value => typeof value === 'string');
+    return typeof raw === 'string' ? raw : null;
 }
 
-/** Build the self-healing tool result paired with an invalid-JSON native call
- *  so the model can correct its arguments on the very next step. */
+/** Shows the model its broken arguments, so it can correct them in the next round. */
 export function buildInvalidJsonToolResult(call: DeskToolCall, raw: string): DeskToolResult {
     const snippet = raw.length > 400 ? `${raw.slice(0, 400)}…` : raw;
     return {
@@ -38,8 +28,7 @@ export function buildInvalidJsonToolResult(call: DeskToolCall, raw: string): Des
     };
 }
 
-/** Filter offered tool schemas on the final round so only terminal decision
- *  tools remain available; lookup/write tools are disabled cleanly. */
+/** The tools to offer in the last round, or undefined for none. */
 export function filterToolsForLastStep(
     tools: readonly DeskToolDefinition[] | undefined,
 ): DeskToolDefinition[] | undefined {
@@ -48,8 +37,7 @@ export function filterToolsForLastStep(
     return terminal.length > 0 ? terminal : undefined;
 }
 
-/** Rejection receipt when a non-terminal tool sneaks through on `lastStep`
- *  (e.g. via text-protocol tool tags). */
+/** For a tool that is called in the last round anyway. Calls written as text are possible without an offer. */
 export function buildLastStepToolRejection(call: DeskToolCall): DeskToolResult {
     return {
         toolCallId: call.id,
@@ -66,12 +54,11 @@ export type StepRecoveryKind =
     | 'none';
 
 /**
- * Classify a pre-output provider error into an actionable recovery path
- * before failing the turn:
- *  - `trim_media`: request rejected as payload too large / too many images
- *  - `require_signature`: route rejected missing/empty thinking signature
- *  - `overflow`: context window length exceeded
- *  - `none`: let normal retry/error handling take over
+ * What can be repaired after the provider refused a request:
+ *  - `trim_media`: too large, or too many images
+ *  - `require_signature`: the signature of the thinking text is missing
+ *  - `overflow`: longer than the context window
+ *  - `none`: the normal error handling applies
  */
 export function classifyStepRecovery(error: unknown): StepRecoveryKind {
     const status = (error as { status?: unknown } | null)?.status;

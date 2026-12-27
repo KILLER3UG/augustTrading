@@ -1,6 +1,6 @@
 import type { ChartSnapshot } from '../../../../components/trade/chart/chartTypes';
 import { recordUsage, sameCommitArgs } from '../../../learning/featureUsage';
-import { beforeCommitHoldFor, recallHoldFor } from '../guards';
+import { beforeCommitHoldFor, recallHoldFor } from '../signalHolds';
 import type { DeskToolCall, DeskToolResult } from '../types';
 
 type HoldKind = 'before_commit' | 'recall_hold';

@@ -6,7 +6,7 @@ import { readDiagnoses, readTrackedPositions } from '../../../tracking/positionS
 import { sameSymbol } from '../../../trade/symbolMark';
 import { fetchKlines } from '../../KlineService';
 import { fetchMarkIndex } from '../../MarketDataService';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString, asSymbol, liveFormingCandleOf, liveMarkForSymbolOf } from '../internal';
 import type { DeskToolHandlers } from '../types';
 import { resolveExistingTargetProfile } from './profileHandlers';

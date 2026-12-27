@@ -2,7 +2,7 @@ import { getActiveUsername } from '../../../../utils/activeUser';
 import { writeModelNote } from '../../../learning/notebook/modelNotes';
 import { buildNotebookMapMarkdown } from '../../../learning/notebook/notebookMap';
 import { getMemoryFiles } from '../../../learning/notebook/notebookState';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString } from '../internal';
 import type { DeskToolHandlers } from '../types';
 

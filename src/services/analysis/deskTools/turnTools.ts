@@ -6,7 +6,7 @@ import { confirmedForgedToolDefinitions } from '../../tools/toolForge';
 import { CHART_ACTION_TOOL_DEFS, shouldOfferChartImageTool } from '../deskToolShared';
 import { PANEL_MAIL_TOOLS } from '../PanelMailbox';
 import { DESK_TOOL_DEFINITIONS, buildDeskToolCatalogue, initialChartActionNamesFor, initialDeskToolNamesFor, loadableDeskToolNamesFor, turnOneMcpToolNamesFor, withQuantEngineSetting } from './definitions';
-import { seatAllows, seatAllowsMcp, seatIsRestricted } from './guards';
+import { seatAllows, seatAllowsMcp, seatIsRestricted } from './seatGrant';
 import type { DeskToolDefinition } from './types';
 
 /** The tools of the connected MCP servers. None when the servers can't be reached: that must not stop the turn. */
