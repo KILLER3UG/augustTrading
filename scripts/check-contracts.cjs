@@ -8526,7 +8526,7 @@ const checkAgentMemorySkills = async () => {
     ok('agent tools: the memory case refuses bad actions and applies the privacy gate',
         /is not add \| patch \| remove/.test(memoryCase) && /filterMemoryWrite/.test(memoryCase)
         && /sensitiveMemoryEnabled/.test(memoryCase));
-    const skillCase = deskSrc.slice(deskSrc.indexOf("case 'skill_manage':"), deskSrc.indexOf("case 'repo_read':"));
+    const skillCase = readDeskModule('handlers/skillHandlers.ts').split('async skill_manage(')[1] ?? '';
     ok('agent tools: skill_manage enforces the same earlier-round review as skill_write',
         /skillReview\?\.indexVersion/.test(skillCase) && /context\.skillReview\)/.test(skillCase));
     const wiringSrc = fs.readFileSync(path.join(ROOT, 'src/services/learning/learningPassWiring.ts'), 'utf8');
@@ -8619,14 +8619,14 @@ const checkPass2Fixes = () => {
         && tk.DESK_TOOL_NAMES.includes('update_plan')
         && surfaceNames.includes('update_plan')
         && /update_plan: 800/.test(deskSrc)
-        && /case 'update_plan':/.test(deskSrc)
+        && /async update_plan\(/.test(readDeskModule('handlers/conversationHandlers.ts'))
         && /clearTurnPlan\(sessionId \?\? ''\)/.test(deskSrc));
 
     const initial = readDeskModule('definitions.ts').slice(readDeskModule('definitions.ts').indexOf('INITIAL_DESK_TOOL_NAMES'), readDeskModule('definitions.ts').indexOf('LOAD_TOOLS_DEFINITION'));
     ok('pass2: the legacy session reader is deferred, not deleted — still granted and executable',
         !/^\s*'memory_search_sessions',/m.test(initial)
         && tk.DESK_TOOL_NAMES.includes('memory_search_sessions')
-        && /case 'recall_chat': case 'memory_search_sessions':/.test(deskSrc));
+        && /memory_search_sessions: searchPastChats/.test(readDeskModule('handlers/conversationHandlers.ts')));
 
     const runner = read('src/services/trade/chatTurn/seatTurn.ts');
     ok('pass2: BOTH seats thread their session id into the executor — the pill cannot key on default',
@@ -8709,7 +8709,7 @@ const checkPaperBroker = () => {
     ok('paper: both names are granted to the Chat seat',
         /'paper_account',\s*'paper_order'/.test(read('src/services/trade/chatSurface/surfaceTools.ts')));
     ok('paper: both tools have a dispatch case and a result budget',
-        /case 'paper_account':/.test(desk) && /case 'paper_order':/.test(desk)
+        /'paper_account', 'paper_order'/.test(readDeskModule('toolTable.ts'))
         && /paper_account:\s*2200/.test(desk) && /paper_order:\s*1600/.test(desk));
     ok('paper: the write tool is NOT cacheable (a replayed fill would be a lie)',
         !/paper_order[^\n]*,\s*/.test(readDeskModule('guards.ts').slice(readDeskModule('guards.ts').indexOf('CACHEABLE_TOOLS'), readDeskModule('guards.ts').indexOf('MAX_TOOL_CONTENT_CHARS'))));

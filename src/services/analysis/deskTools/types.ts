@@ -123,14 +123,25 @@ export interface CompactedOutbound {
     microCompactChars: number;
 }
 
-/** A tool body a handler module produced for the executor to finish: the
- *  executor still applies the budget, the freshness stamps and the cache, as
- *  for a case written inline. A handler that returns a `DeskToolResult`
- *  instead has finished the call itself. */
+/**
+ * What a handler returns when the executor still has to finish the call: apply the size budget, the live price stamps
+ * and the cache. A handler that returns a `DeskToolResult` has finished the call itself.
+ */
 export interface DeskToolBody {
     content: string;
-    pagingTail: string;
+    /** How to read the next page. Added after the budget, so a long page can't cut it off. */
+    pagingTail?: string;
 }
+
+/** Runs one tool. `fallback` is the coin to use when the model names none. */
+export type DeskToolHandler = (
+    call: DeskToolCall,
+    context: DeskToolContext,
+    fallback: string,
+) => Promise<DeskToolResult | DeskToolBody>;
+
+/** Handlers by tool name. */
+export type DeskToolHandlers = Record<string, DeskToolHandler>;
 
 export interface DeskToolContext {
     defaultSymbol?: string | null;

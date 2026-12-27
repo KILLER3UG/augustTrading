@@ -17,7 +17,6 @@
   "src/schemas/tradeAnalysis.ts": 914,
   "src/services/analysis/DeskToolsService.ts": 1821,
   "src/services/analysis/HybridIntelligenceService.ts": 1389,
-  "src/services/analysis/deskTools/executor.ts": 2148,
   "src/services/analysis/deskTools/handlers/marketHandlers.ts": 706,
   "src/services/analysis/marketTools.ts": 2169,
   "src/services/backtesting/LiveBacktestService.ts": 484,
