@@ -1,18 +1,5 @@
 /**
- * TradeProposalMath — the proposal card's numbers, split out of
- * TradeProposalCard as a pure move:
- *
- *  - `proposalRiskReward` is the ONE risk/reward reading (pill, bar, grid).
- *  - `RiskRewardBar` draws it as a proportional rose/emerald bar.
- *  - `ProposalLevelTiles` are Entry / Stop Loss / Target, hover-to-spotlight.
- *  - `ProposalMetricsGrid` is the pro row (Net R:R / Risk $ / Size / Liq).
- *  - `HarnessMathDrawer` is the foldable math line with the full
- *    fee/funding detail on click.
- *  - `ModelStatedSizeLine` prints the size the MODEL claimed, kept apart
- *    from the app's own suggestion.
- *
- * Every formatter comes from the canonical precision module
- * (`utils/proposalFormatCore`); this file only lays them out.
+ * The numbers on the plan card.
  */
 
 import React, { useState } from 'react';
@@ -34,17 +21,11 @@ import {
     riskRewardSplit,
 } from '../../../utils/proposalFormatCore';
 
-/** Which plan level a hovered or focused tile names — the chart spotlights
- *  the matching line. `null` clears the spotlight. */
+/** The level under the pointer, which the chart lights up. */
 export type ProposalHighlightLevel = 'entry' | 'stop' | 'tp' | null;
 
-/**
- * The ONE risk/reward reading the card shows in three places (the header
- * pill, the bar, the Details grid). Harness math wins when it exists — it is
- * the net-of-fees figure the journal row will carry — and the trader's own
- * sizing basis fills in when it does not. Deriving it once is what keeps the
- * bar's dollars and the grid's dollars from ever disagreeing.
- */
+/** The reward for the risk, used wherever the card shows it. The saved figure after fees comes first, and the suggested size
+ *  fills in when there is none. */
 export const proposalRiskReward = (
     proposal: Pick<TradeProposal, 'math'>,
     rr: number,
@@ -61,8 +42,6 @@ export const proposalRiskReward = (
     return { riskUsd, rewardR, isNet };
 };
 
-/** The proportional Risk-to-Reward bar with its two plain labels. Rose is the
- *  stop, emerald the target — the only two hues the card is allowed. */
 export const RiskRewardBar: React.FC<{ riskUsd: number | null; rewardR: number }> = ({ riskUsd, rewardR }) => {
     const { riskPct, rewardPct } = riskRewardSplit(rewardR);
     const labels = formatRiskRewardLabels(riskUsd, rewardR);
@@ -86,9 +65,7 @@ export const RiskRewardBar: React.FC<{ riskUsd: number | null; rewardR: number }
     );
 };
 
-/** Entry · Stop Loss · Target as three hoverable tiles. Hover or focus names
- *  the level to the host, which spotlights the same line on the chart; the
- *  tiles do nothing else, so they are focusable groups, not buttons. */
+/** Entry, stop and target. Hovering or focusing one lights up its line on the chart. */
 export const ProposalLevelTiles: React.FC<{
     proposal: Pick<TradeProposal, 'entry' | 'stopLoss' | 'takeProfits'>;
     onHighlightLevel?: (level: ProposalHighlightLevel) => void;
@@ -131,7 +108,6 @@ interface ProposalMetricsGridProps {
     lev: number;
 }
 
-/** The pro row inside "Details & math": Net R:R / Risk $ / Size / Liq Buffer. */
 export const ProposalMetricsGrid: React.FC<ProposalMetricsGridProps> = ({
     proposal, rr, size, equityBasis, liquidated, lev,
 }) => {
@@ -179,8 +155,7 @@ export const ProposalMetricsGrid: React.FC<ProposalMetricsGridProps> = ({
     );
 };
 
-/** Foldable 1-line math toggle — keeps the proposal card scannable at
- *  a glance while preserving full fee/funding detail on click. */
+/** One line that opens to show fees and funding. */
 export const HarnessMathDrawer: React.FC<{ math: PresentTradeMath; liquidated: LiquidationBuffer | null }> = ({ math, liquidated }) => {
     const [mathExpanded, setMathExpanded] = useState(false);
     return (
@@ -218,9 +193,7 @@ export const HarnessMathDrawer: React.FC<{ math: PresentTradeMath; liquidated: L
     );
 };
 
-/** What the MODEL said about size, kept apart from the app's suggestion: the
- *  trader can see the two side by side, and the model's claim never changes
- *  the ticket. Renders nothing when the model stated no dollar figure. */
+/** The size the model mentioned. It is shown apart, because it never changes August's own suggestion. */
 export const ModelStatedSizeLine: React.FC<{ rationale?: string }> = ({ rationale }) => {
     const stated = modelStatedSize(rationale);
     if (stated.riskUsd === undefined && stated.notionalUsd === undefined) return null;

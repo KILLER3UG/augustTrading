@@ -1,20 +1,6 @@
 /**
- * RiskChangeCard — the agent's PROPOSED change to one risk limit or the
- * session-guard preset, with the owner's ASYMMETRY built in:
- *
- *   - TIGHTENING a limit is ONE TAP ("Confirm change").
- *   - LOOSENING one prints the before/after and needs an EXPLICIT confirm —
- *     the first tap only arms the card ("This loosens risk — confirm"), the
- *     second applies. A looser limit is the direction that can hurt, so it
- *     never applies on the same tap that proposed it.
- *
- * The card holds no authority: Confirm calls `onConfirm`, which writes through
- * the ONE settings writer the trader's own Settings screen uses
- * (`saveHarnessSettings`, or the exchange vault for a cap on real orders) — nothing here touches a setting directly.
- *
- * After a confirm the card stays for a short REVERT window showing the value
- * it replaced, with a one-tap Revert — a risk change deserves a longer look
- * than the approval undo, but it is still a window, not a permanent panel.
+ * The model's proposal to change a risk limit. A stricter limit takes one tap. A looser one takes two, because that is the
+ * direction that can hurt. Nothing changes until the trader confirms, and they can revert it for a short time after.
  */
 
 import React, { useState } from 'react';
@@ -22,12 +8,8 @@ import type { RiskChangeProposal } from '../../../services/trade/riskChangePropo
 import { riskTargetLabel } from '../../../services/trade/riskChangeProposal';
 
 import { Button } from '../../ui/Button';
-/** Which LOOSENING proposals the trader has armed, by proposal id.
- *
- *  Module scope on purpose: the transcript is virtualized, so scrolling
- *  recycles the row and remounts this card. Component state lost the arm on
- *  every remount, and the second tap the card asks for never appeared.
- *  Bounded like the proposal dispositions. */
+/** The proposals that got their first tap. It is kept outside the card, because scrolling away unmounts the card and would
+ *  lose the tap. */
 const MAX_ARMED = 200;
 const armedLoosen = new Set<string>();
 
@@ -43,29 +25,22 @@ export const armLoosen = (id: string): void => {
 
 export interface RiskChangeCardProps {
     proposal: RiskChangeProposal;
-    /** The change was confirmed and is inside its revert window: the card
-     *  shows what was applied and offers the one-tap revert. */
+    /** Confirmed, and can still be reverted. */
     applied?: boolean;
-    /** The revert window's remaining state (from riskRevertOf). */
     revert?: { previousValue: number | string; msLeft: number };
-    /** Only used by the DECISION state; the applied card has nothing to confirm. */
     onConfirm?: () => void;
     onDismiss?: () => void;
-    /** Put the replaced value back. Absent ⇒ no revert control. */
     onRevert?: () => void;
 }
 
-/** The risk constitution is text, and an empty one still has to read as a value. */
+/** The risk rules are a text, which may be empty. */
 const fmtValue = (v: number | string): string => (v === '' ? '(empty)' : String(v));
-/** Long text wraps inside its column; a number is unaffected. */
 const VALUE_WRAP = 'whitespace-pre-wrap break-words';
 
 export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
     proposal, applied = false, revert, onConfirm, onDismiss, onRevert,
 }) => {
     const tighten = proposal.direction === 'tighten';
-    // LOOSENING needs the explicit second tap: the first only arms the card.
-    // The arm outlives a remount (see `armedLoosen`).
     const [loosenArmed, setLoosenArmed] = useState(() => isLoosenArmed(proposal.id));
     const secondsLeft = revert ? Math.max(1, Math.ceil(revert.msLeft / 1000)) : 0;
 

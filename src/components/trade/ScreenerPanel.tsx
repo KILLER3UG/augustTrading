@@ -1,10 +1,6 @@
 /**
- * ScreenerPanel — the market-wide discovery table: every USDT perp with
- * price, 24h change, RSI(14), EMA regime, live strategy-book setups and the
- * trader's own logged edge, sortable + filterable, one click from row to
- * chart. Runs progressively — rows land while the scan is still walking the
- * universe — and can be closed mid-scan (the scan aborts with it). Its foot
- * starts the market watch, which repeats this scan and alerts the trader.
+ * The table of every USDT perpetual with its trend, RSI, setups and the trader's own results. Rows appear while the scan
+ * runs, and closing the panel stops it. The button at the bottom starts the market watch, which repeats the scan.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,23 +20,13 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 export interface ScreenerPanelProps {
     open: boolean;
     onClose: () => void;
-    /** Row click: load this coin onto the chart and close. */
     onChangeSymbol: (symbol: string) => void;
     trades?: LoggedTrade[];
 }
 
-/** 'best' is the SAME score the model's find_best_setups tool prints — one
- *  ranking for the table and the answer, never two ideas of "best". */
+/** 'best' uses the same score as the model's find_best_setups tool. */
 type SortKey = 'volume' | 'movers' | 'rsi' | 'setups' | 'best';
 
-// fmtPrice lives in utils/formatters (audit 2026-09-16 dedupe). The canonical
-// keeps this table's sub-$1 six-decimal precision and pins the locale to
-// en-US like the rest of the desk; visible delta here is trailing ".00" on
-// whole-dollar cells (tabular-nums column was built for it).
-
-/** EMA regime as a semantic chip: the color family is the direction, so
- *  the column scans without reading the word. Module scope (it captured
- *  nothing) so the memoized row below can use it. */
 const regimePill = (regime: ScreenerRow['regime']): React.ReactNode => (
     regime === 'up'
         ? <StatusPill tone="up" icon={<ArrowUp className="h-3 w-3" aria-hidden="true" />}>up</StatusPill>
@@ -49,12 +35,7 @@ const regimePill = (regime: ScreenerRow['regime']): React.ReactNode => (
             : <StatusPill tone="neutral" icon={<Minus className="h-3 w-3" aria-hidden="true" />}>range</StatusPill>
 );
 
-/** The flat, primitive-only view model a row renders from. The scan hands
- *  out `ScreenerRow` objects that carry a `setups` ARRAY; a memo boundary
- *  compares props by reference, so a parent render that rebuilds that array
- *  (or the row object) would miss every time. Everything the row actually
- *  paints is therefore flattened to strings/numbers here, in a useMemo
- *  keyed on the sorted list. */
+/** A row as plain values, so that React.memo can compare it. A `ScreenerRow` holds an array, which never compares equal. */
 interface ScreenerRowView {
     symbol: string;
     display: string;
@@ -65,13 +46,12 @@ interface ScreenerRowView {
     regime: ScreenerRow['regime'];
     setupCount: number;
     setupTitle: string;
-    /** The `title` tooltip: every setup, "Name (side); …". */
+    /** Every setup, for the tooltip. */
     setupsTitle: string;
-    /** The shared confluence score, shown only when a setup is live. */
+    /** Shown only when the coin has a setup now. */
     score: number;
     edge: string;
-    /** This row's candles came from the SPOT mirror (futures feed failed for
-     *  the read) — marked on the row, never averaged in silently (O-63). */
+    /** The candles are from the spot market, because the futures feed failed. */
     degraded: boolean;
 }
 
@@ -79,11 +59,7 @@ interface ScreenerRowViewProps extends ScreenerRowView {
     onSelect: (symbol: string) => void;
 }
 
-/** One table row. Memoized on primitives + two stable callbacks, so typing
- *  in the filter box re-renders only the rows whose text actually changed
- *  instead of all ~100 of them (the reason this was extracted: the panel
- *  keeps the whole scan in memory, and every keystroke used to reconcile
- *  the entire tbody). */
+/** Memoized, so that typing in the filter does not redraw every row. */
 const ScreenerRowView = React.memo<ScreenerRowViewProps>(({
     symbol, display, baseAsset, price, change24h, rsi14, regime,
     setupCount, setupTitle, setupsTitle, score, edge, degraded, onSelect,
@@ -136,15 +112,11 @@ export const ScreenerPanel: React.FC<ScreenerPanelProps> = ({ open, onClose, onC
     const [query, setQuery] = useState('');
     const [setupsOnly, setSetupsOnly] = useState(false);
     const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'volume', desc: true });
-    // True when the futures universe feed failed to answer — the scan is
-    // BLIND, not empty. Rendered as a red retry row, never as "No coins
-    // match" (the old byte-identical failure/empty presentation).
+    // The list of coins could not be loaded. That is not the same as no match.
     const [universeFailed, setUniverseFailed] = useState(false);
     const [runNonce, setRunNonce] = useState(0);
     const runIdRef = useRef(0);
 
-    // Each open (and each explicit retry) starts a FRESH scan; closing
-    // aborts the in-flight one.
     useEffect(() => {
         if (!open) return;
         const runId = runIdRef.current + 1;
@@ -154,7 +126,7 @@ export const ScreenerPanel: React.FC<ScreenerPanelProps> = ({ open, onClose, onC
         setScanned(0);
         setUniverseFailed(false);
         setRunning(true);
-        // 500 rows land one by one: paint them a few times a second, not 500 times.
+        // Paint a few times a second, not once for each of 500 rows.
         let painted = 0;
         void runScreenerWithStatus({
             limit: Infinity,
@@ -176,8 +148,7 @@ export const ScreenerPanel: React.FC<ScreenerPanelProps> = ({ open, onClose, onC
             setRunning(false);
         });
         return () => controller.abort();
-        // `trades` is intentionally sampled at scan start; `runNonce` drives
-        // explicit retries.
+    // `trades` is read once, when the scan starts.
     }, [open, runNonce]);
 
     const visible = useMemo(() => {
@@ -185,7 +156,7 @@ export const ScreenerPanel: React.FC<ScreenerPanelProps> = ({ open, onClose, onC
         const filtered = rows.filter(r =>
             (!q || r.symbol.includes(q) || r.baseAsset.toUpperCase().includes(q))
             && (!setupsOnly || r.setups.length > 0));
-        // One number per column, so the arrow and the order cannot disagree.
+        // One value per column, for the order and the arrow.
         const valueOf: Record<SortKey, (r: ScreenerRow) => number> = {
             volume: r => r.quoteVolume,
             movers: r => Math.abs(r.change24h),
@@ -200,9 +171,6 @@ export const ScreenerPanel: React.FC<ScreenerPanelProps> = ({ open, onClose, onC
         return sorted;
     }, [rows, query, setupsOnly, sort]);
 
-    // Flatten the sorted rows to primitives ONCE per scan/filter/sort change,
-    // so a keystroke in the filter box hands React.memo a stable prop set and
-    // only the rows whose text actually changed re-render.
     const rowViews = useMemo<ScreenerRowView[]>(() => visible.map(r => ({
         symbol: r.symbol,
         display: symbolDisplay(r.symbol),
@@ -219,25 +187,17 @@ export const ScreenerPanel: React.FC<ScreenerPanelProps> = ({ open, onClose, onC
         degraded: r.degraded,
     })), [visible]);
 
-    // Stable row callbacks: an inline arrow would be a new reference on every
-    // render and would defeat the row memo entirely.
     const handleRowSelect = useCallback((rowSymbol: string): void => {
         onChangeSymbol(rowSymbol);
         onClose();
     }, [onChangeSymbol, onClose]);
 
-    // A11y (it had neither): Escape closes the dialog and Tab stays inside it,
-    // with focus returned to whatever opened it on close. Before this the only
-    // way out was clicking the X or the backdrop — a keyboard user was stuck.
-    // Both hooks are unconditional, above the `!open` return below.
     const panelRef = useFocusTrap<HTMLDivElement>(open);
     useEscapeClose(open, onClose);
 
     if (!open) return null;
 
-    /** Sortable column head. The arrow IS the direction read (no separate
-     *  caret to decode), and an idle column still shows a faint double arrow
-     *  so it reads as sortable rather than static. */
+    /** A column that is not sorted shows a faint double arrow. */
     const sortTh = (key: SortKey, label: string, className = 'px-3 py-1.5'): React.ReactNode => {
         const active = sort.key === key;
         return (

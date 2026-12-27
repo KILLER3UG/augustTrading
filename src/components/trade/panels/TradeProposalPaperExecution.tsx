@@ -1,9 +1,5 @@
 /**
- * TradeProposalPaperExecution — the proposal card's paper-execution lane,
- * split out of TradeProposalCard as a pure move: the deterministic order
- * builder, the account-subscription hook, the execute button and the
- * receipt line. Every fill routes through PaperBrokerService/paperCore, which
- * enforce the risk walls, L2 pricing and skillSlug attribution.
+ * Opens a plan as a paper trade. The paper account checks the risk limits itself.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -11,7 +7,6 @@ import type { TradeProposal } from '../../../services/trade/proposedTrade';
 import { getPaperAccount, submitPaperOrder, subscribePaperAccount } from '../../../services/paper/PaperBrokerService';
 import type { PaperOrderInput, PaperReceipt } from '../../../services/paper/paperCore';
 
-/** Build a deterministic PaperOrderInput from a TradeProposal + trader risk/leverage. */
 export const buildPaperOrderFromProposal = (
     proposal: TradeProposal,
     riskPct: number,
@@ -41,7 +36,7 @@ export const buildPaperOrderFromProposal = (
 interface PaperExecutionOptions {
     proposal: TradeProposal;
     planMode: boolean;
-    /** The gate's refusal, if any. */
+    /** Why the plan cannot be used. */
     refused?: string;
     guardBlock: string | null;
     riskPercent: number;
@@ -57,8 +52,6 @@ interface PaperExecution {
     handlePaperExecute: () => Promise<void>;
 }
 
-/** Paper execution state — routes through PaperBrokerService/paperCore
- *  enforcing all risk walls, L2 pricing, and skillSlug attribution. */
 export const usePaperExecution = ({
     proposal, planMode, refused, guardBlock, riskPercent, leverage, paperEnabled, onPaperExecute,
 }: PaperExecutionOptions): PaperExecution => {

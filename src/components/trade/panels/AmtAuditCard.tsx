@@ -1,12 +1,6 @@
 /**
- * AmtAuditCard — the AMT Auction Audit body rendered inside `ToolVisualCard`
- * when an `amt_auction_snapshot` / `august_offline_amt_snapshot` payload
- * appears. Matte monochrome: zinc greys and the surface/hairline tokens only;
- * emerald/rose reach the chrome only through `utils/runStatus.ts` › `toneClass`.
- *
- * Everything printed here is read straight off `AmtVisualModel` — no value is
- * invented, a null stays a dash, and every missing feed is named in the
- * missing-feeds line.
+ * The auction analysis (AMT) inside ToolVisualCard. It prints the values as the tool gave them. A missing value is a dash,
+ * and each missing feed is named.
  */
 
 import React, { useState } from 'react';
@@ -16,7 +10,7 @@ import { rovingKeyDown } from '../../shared/rovingKeys';
 import { toneClass } from '../../../utils/runStatus';
 import { fmtPrice } from '../../../utils/formatters';
 
-/** 0..1 fraction -> a CSS width/left percentage string. */
+/** 0 to 1, as a CSS percentage. */
 const pct = (fraction: number): string => `${(Math.min(1, Math.max(0, fraction)) * 100).toFixed(2)}%`;
 
 const word = (v: string | null): string => (v === null ? '—' : v.replace(/_/g, ' '));
@@ -62,9 +56,7 @@ export const AmtAuditVisualBody: React.FC<{ visual: AmtVisualModel }> = ({ visua
     const activeId: AmtScenarioId = visual.scenarios.find(s => s.active)?.id
         ?? visual.scenarios[0]?.id
         ?? 'hvn_chop';
-    // The active branch is the default tab; once the trader clicks a tab the
-    // pick survives until the visual itself changes (the card is keyed by
-    // toolCallId, so a new snapshot mounts fresh).
+    // Null shows the active scenario, until the trader picks a tab.
     const [picked, setPicked] = useState<AmtScenarioId | null>(null);
     const tab = picked ?? activeId;
     const selected = visual.scenarios.find(s => s.id === tab) ?? visual.scenarios[0];
@@ -77,7 +69,6 @@ export const AmtAuditVisualBody: React.FC<{ visual: AmtVisualModel }> = ({ visua
 
     return (
         <div data-testid="amt-audit-card" className="space-y-2.5">
-            {/* Symbol · action badge · zone · session */}
             <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-ui-xs font-semibold text-zinc-100">{visual.symbol}</span>
                 <span
@@ -94,7 +85,6 @@ export const AmtAuditVisualBody: React.FC<{ visual: AmtVisualModel }> = ({ visua
                 </span>
             </div>
 
-            {/* Value Area bar: VAL — POC — VAH, price marker, HVN / LVN marks, pure CSS widths */}
             <div data-testid="amt-value-bar" className="space-y-1.5 rounded-control border border-hairline bg-surface-page/70 p-2.5">
                 <div className="flex items-center justify-between font-mono text-ui-2xs">
                     <span className="text-zinc-400">Value Area</span>
@@ -161,7 +151,6 @@ export const AmtAuditVisualBody: React.FC<{ visual: AmtVisualModel }> = ({ visua
                 </div>
             </div>
 
-            {/* Effort vs Result pill + 2-step gate checklist */}
             <div className="flex flex-wrap items-start gap-2">
                 <span
                     data-testid="amt-effort-pill"
@@ -177,7 +166,6 @@ export const AmtAuditVisualBody: React.FC<{ visual: AmtVisualModel }> = ({ visua
                 </div>
             </div>
 
-            {/* 4-branch conditional scenario tabs (keyboard: roving tablist) */}
             <div className="space-y-1.5">
                 <div
                     role="tablist"
@@ -229,7 +217,6 @@ export const AmtAuditVisualBody: React.FC<{ visual: AmtVisualModel }> = ({ visua
                 )}
             </div>
 
-            {/* Supporting snapshot facts (all verbatim, nulls as dashes) */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-ui-2xs tabular-nums text-zinc-400">
                 <span>Distance from VAL <span className="text-zinc-200">{fmtOpt(visual.distanceFromValAtr)} ATR</span></span>
                 <span>VA overlap <span className="text-zinc-200">{visual.vaOverlapPct === null ? '—' : `${visual.vaOverlapPct.toFixed(1)}%`}</span></span>
@@ -248,7 +235,6 @@ export const AmtAuditVisualBody: React.FC<{ visual: AmtVisualModel }> = ({ visua
                 )}
             </div>
 
-            {/* Missing feeds: always named, never assumed present */}
             <p data-testid="amt-missing-feeds" className="font-mono text-ui-2xs text-zinc-500">
                 Missing feeds: {visual.missingFeeds.length > 0 ? visual.missingFeeds.join(', ') : 'none'}
             </p>

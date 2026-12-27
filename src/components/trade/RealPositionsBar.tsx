@@ -1,17 +1,9 @@
 /**
- * RealPositionsBar — live Real/Demo exchange positions & open orders bar
- * mounted beside PaperPositionsPanel when at least one exchange connection is
- * enabled on desktop.
+ * Positions and open orders on a connected exchange, real or demo.
  *
- * SECURITY INVARIANT (owner ruling 2026-12-25):
- *  - Every close / trim action goes through the 2-step Rust approval flow
- *    (`previewRealOrder` -> explicit trader click -> `executeApprovedRealOrder`).
- *  - Every order cancel requires a 2-step in-app confirmation bound to the
- *    exact `connectionId` / `venue` / `mode`.
- *  - Connection switches increment a generation guard so stale async responses
- *    from an old connection (e.g. Demo vs Live) can NEVER paint or target a
- *    different connection.
- *  - Zero AI/MCP path can invoke this component or its exchange bridge.
+ * Closing or trimming a position goes through a preview in Rust and then a tap by the trader. Cancelling an order asks twice
+ * and is tied to one connection. An answer that arrives after the trader switched connections is dropped, so a demo order can
+ * never be taken for a real one. No model can reach this code.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type {
@@ -92,7 +84,7 @@ const RealPositionsBar: React.FC<Props> = ({ onChangeSymbol }) => {
     const activeConn = connections.find(c => c.id === selectedId) ?? connections[0] ?? null;
     const activeConnId = activeConn?.id ?? '';
 
-    // Clear all connection-scoped state & invalidate in-flight requests whenever activeConn changes
+    // Another connection: clear everything, and ignore the answers still on their way.
     useEffect(() => {
         connGenRef.current += 1;
         setSnapshot(null);

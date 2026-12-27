@@ -1,13 +1,5 @@
 /**
- * ChatAttachmentStrip — the composer's pending-attachment chip row.
- *
- * Extracted from TradeChatPanel unchanged. The parent keeps OWNING the
- * attachment list (`send()` and the full-analysis launch both read it), so
- * this row is render-only: it draws one chip per queued attachment — an image
- * thumbnail or a file glyph — and reports removals upward. A still-reading
- * attachment mounts in its loading state: the image chip is the app's standard
- * pulsing placeholder, the file glyph pulses — the chip EXISTS from the click,
- * it is just not filled yet.
+ * The files waiting to be sent. A file shows at once, and pulses while it is being read.
  */
 
 import React from 'react';
@@ -31,8 +23,6 @@ const ChatAttachmentStrip: React.FC<ChatAttachmentStripProps> = ({ attachments, 
             >
                 {a.kind === 'image'
                     ? (a.loading || !a.payload
-                        // The standard loading treatment, thumbnail-sized: the
-                        // same animate-pulse the app's skeletons use.
                         ? <span aria-hidden="true" className="h-8 w-12 animate-pulse rounded-control bg-zinc-700/70" />
                         : <img src={a.payload} alt={a.name} className="h-8 w-12 rounded-control object-cover" />)
                     : <FileText className={`h-3 w-3 text-zinc-500 ${a.loading ? 'animate-pulse' : ''}`} aria-hidden="true" />}

@@ -1,16 +1,6 @@
 /**
- * SettlementCorrectionCard — the agent's PROPOSED fix for one journal row, with
- * Confirm / Dismiss / Void. The card is the whole point of P-6: the journal's
- * manual outcome and PnL editors — and its manual row DELETES — are retired in
- * favour of "the agent proposes, the trader decides", and this is where the
- * decision happens.
- *
- * The card holds no authority. Confirm calls `onConfirm`, which is the SAME hook
- * a human edit calls (`useTradeJournalActions`), so the correction lands with
- * `correctedFrom`, `correctedAt` and `resolutionSource: 'correction'` — the
- * audit trail a silent write would have skipped. Void is the SEPARATE explicit
- * delete: the row goes through the journal's own delete path, and nothing
- * applies without the trader's tap.
+ * The model's proposal to correct one trade in the journal, or to delete it. Nothing changes until the trader confirms. The
+ * journal then keeps what the row said before.
  */
 
 import React from 'react';
@@ -20,17 +10,14 @@ import { TradeOutcome } from '../../../types/enums';
 import { Button } from '../../ui/Button';
 interface SettlementCorrectionCardProps {
     proposal: SettlementCorrectionProposal;
-    /** The row's CURRENT outcome and PnL, so the card can show what changes. */
+    /** What the row says now. */
     current?: { outcome?: TradeOutcome; pnlAmount?: number; pnlPercent?: number; entry?: number };
     onConfirm: () => void;
     onDismiss: () => void;
-    /** VOID — delete the row instead of applying the correction. The separate
-     *  explicit action P-6's proof walks; optional so a host without the
-     *  journal's delete path renders the two-action card. */
+    /** Deletes the row and does not correct it. */
     onVoid?: () => void;
 }
 
-/** What the row says now, in the words the journal uses. */
 const describeOutcome = (outcome?: TradeOutcome): string => outcome ?? 'unsettled';
 const fmt = (v?: number): string => (typeof v === 'number' && Number.isFinite(v) ? String(v) : '—');
 

@@ -1,14 +1,5 @@
 /**
- * TradeProposalAdversary — the isolated adversary reviewer's read of a
- * proposal, split out of TradeProposalCard as a pure move:
- *
- *  - `AdversaryVerdict` is ROW 2's verdict chip (VETO holds the watch,
- *    CAUTION/APPROVE arm it).
- *  - `AdversaryReview` is the detail block: the VETO objections plus the
- *    override that re-arms the watch, and the first CAUTION objection.
- *
- * The reviewer is read-only; only an explicit trader click re-arms a watch a
- * VETO withdrew.
+ * A second model's opinion on a plan. A veto stops the watch on the plan's levels, and only the trader can start it again.
  */
 
 import React from 'react';
@@ -19,7 +10,6 @@ import { overrideAdversary } from '../../../services/trade/chatStore';
 
 type Adversary = NonNullable<TradeProposal['adversary']>;
 
-/** ROW 2's verdict chip. */
 export const AdversaryVerdict: React.FC<{ adversary: Adversary }> = ({ adversary }) => (
     <span
         data-testid="adversary-verdict"
@@ -39,9 +29,6 @@ export const AdversaryVerdict: React.FC<{ adversary: Adversary }> = ({ adversary
     </span>
 );
 
-/** The adversary's objections + the override. A VETO withdrew the
- *  auto-armed watch; only an explicit trader click re-arms it — the
- *  model's own proposal never overrides its own reviewer. */
 export const AdversaryReview: React.FC<{ adversary: Adversary }> = ({ adversary }) => (
     <>
         {adversary.verdict === 'VETO' && !adversary.overridden && (

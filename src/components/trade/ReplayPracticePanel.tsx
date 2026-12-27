@@ -1,10 +1,6 @@
 /**
- * ReplayPracticePanel — frozen-bar bar-by-bar replay practice drawer with
- * anti-memorization anonymization (`ASSET_A` + price scaling + clock shift).
- *
- * Strictly hides all bars after `cursorIndex`, runs simulated brackets isolated
- * from paper & live equity, and archives finished drills to `trainingArchive`
- * tagged `provenance.source = 'replay_practice'`.
+ * Practice on past candles, one at a time. The coin is hidden and its prices and dates are changed, so the trader cannot
+ * remember the outcome. Later candles stay hidden, and results are kept apart from paper and real trades.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchFuturesOHLCV, type Kline } from '../../services/analysis/MarketDataService';
@@ -102,7 +98,7 @@ const ReplayPracticePanel: React.FC<Props> = ({ symbol, username, onClose }) => 
         try {
             const rawRows = await fetchFuturesOHLCV(symbol, tf, 300);
             if (genRef.current !== myGen) return;
-            // Exclude any currently forming (unclosed) final bar
+            // Without the candle that is still open.
             const nowMs = Date.now();
             const barMs = REPLAY_INTERVAL_MS[tf];
             const rows = (rawRows ?? []).filter(k => k.time + barMs <= nowMs);
@@ -172,7 +168,7 @@ const ReplayPracticePanel: React.FC<Props> = ({ symbol, username, onClose }) => 
                 curPos = stepped.position;
             }
         }
-        // Settle any open position cleanly at end-of-tape instead of stranding it
+        // The candles end here, so close the open trade.
         if (!finished && curPos && nextIdx >= klines.length - 1) {
             finished = closeReplayPositionManually(curPos, klines, nextIdx, 'end_of_tape');
             curPos = null;
@@ -191,7 +187,7 @@ const ReplayPracticePanel: React.FC<Props> = ({ symbol, username, onClose }) => 
 
     useEffect(() => {
         if (!playing) return undefined;
-        // Single-shot timeout per tick prevents background-tab double-firing on stale closures
+        // One timer per step, so a tab in the background cannot step twice.
         const id = window.setTimeout(() => advance(1), 650);
         return () => window.clearTimeout(id);
     }, [playing, cursor, position, klines, username]);

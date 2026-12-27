@@ -1,14 +1,6 @@
 /**
- * SignalCard — the desk's own call, rendered from the signal ledger.
- *
- * Data comes ONLY from `readSignals` (folded ledger rows) — never fabricated
- * here. A SignalRecord carries no probability/baseRate/sampleN field: the
- * Prob. row is OMITTED unless a future record adds one. The conviction on
- * the record (1–4, self-reported) is shown as conviction, never as a
- * probability.
- *
- * Shared by TradeChatPanel (dock) and AgentsView (Chat) so the two homes
- * render byte-identical signal cards.
+ * A call the model recorded with `emit_signal`. It shows only what was saved. `conviction` is the model's own 1 to 4, and not
+ * a probability.
  */
 
 import React, { useMemo, useState } from 'react';
@@ -23,10 +15,8 @@ import { ageMinutes, floorAgoLabel } from '../../utils/relativeTime';
 import { toneClass } from '../../utils/runStatus';
 import type { ToolAction } from '../../types/message';
 
-/** Resolve the signal id an emit_signal ToolAction recorded. The action's
- *  label is `"<coin> <dir> · <rr>R"` — the id is NOT on the action; it is
- *  read from the tool RESULT text (`"id":"<sig-id>"`). Falls back to the
- *  ledger row matching coin+direction when the result text is absent. */
+/** The tool's label does not hold the id, so it is read from the result. Without a result, the newest open signal for that
+ *  coin and direction is used. */
 export const signalIdFromActions = (actions: readonly ToolAction[] | undefined, resultText?: string): string | null => {
     if (resultText) {
         const m = resultText.match(/"id"\s*:\s*"([^"]{6,})"/);
@@ -35,7 +25,6 @@ export const signalIdFromActions = (actions: readonly ToolAction[] | undefined, 
     if (!actions) return null;
     const emit = actions.find(a => a.tool === 'emit_signal' && a.ok);
     if (!emit) return null;
-    // The label carries coin + direction — match the latest open ledger row.
     const label = emit.label ?? '';
     const m = label.match(/^(\S+)\s+(long|short)/i);
     if (!m) return null;
@@ -43,11 +32,10 @@ export const signalIdFromActions = (actions: readonly ToolAction[] | undefined, 
     const direction = m[2].toLowerCase();
     const rows = readSignals().filter(r => r.signal.coin === coin && r.signal.direction === direction);
     if (rows.length === 0) return null;
-    // readSignals folds NEWEST-first: the newest matching row is rows[0].
+    // Newest first.
     return rows[0].signal.id;
 };
 
-/** Find a ledger row by id (for callers holding only the id). */
 export const signalRowById = (id: string): SignalRow | undefined =>
     readSignals().find(r => r.signal.id === id);
 
@@ -70,7 +58,6 @@ const timeLeft = (expiresAt: number): string => {
     return h > 0 ? `${h}h ${min}m left` : `${min}m left`;
 };
 
-/** The outcome edge's tone: direction colour for a result, zinc otherwise. */
 const EDGE_TONE: Record<string, string> = {
     won: toneClass('positive', 'dot'),
     lost: toneClass('negative', 'dot'),
@@ -81,9 +68,7 @@ const EDGE_TONE: Record<string, string> = {
 interface SignalCardProps {
     signal: SignalRecord;
     row?: SignalRow;
-    /** Show on chart — draw the Entry/SL/TP lines. */
     onShowOnChart?: (signal: SignalRecord) => void;
-    /** Log plan — hand the levels to the journal. */
     onLogPlan?: (signal: SignalRecord) => void;
 }
 
@@ -109,9 +94,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
 
     return (
         <div className="motion-card-enter relative overflow-hidden rounded-card border border-hairline bg-white/[0.015]" data-testid="signal-card" data-status={status}>
-            {/* The outcome edge: keyed by status, so each change draws it once
-                (emerald won, rose lost, zinc for the neutral exits). An open
-                signal carries none. */}
+            {/* Drawn once, when the status changes. */}
             {status !== 'open' && (
                 <span key={status} aria-hidden="true" className={`signal-edge ${EDGE_TONE[status] ?? 'bg-zinc-500'}`} />
             )}
@@ -143,8 +126,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
                     <dt className="text-zinc-500">Target</dt>
                     <dd className={`font-figure font-medium tabular-nums ${toneClass('positive')}`} data-testid="signal-target">{fmtPrice(signal.target)}</dd>
                 </div>
-                {/* Prob. row: ONLY if the record carries probability/baseRate/sampleN.
-                    SignalRecord has none of these — the row is omitted (never fabricated). */}
+                {/* Only when the record has one. */}
                 {(signal as unknown as Record<string, unknown>).probability !== undefined && (
                     <div className="flex items-baseline gap-1.5" data-testid="signal-prob">
                         <dt className="text-zinc-500">Prob.</dt>
@@ -201,9 +183,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
     );
 };
 
-/** DeskScorecard — the ledger's hit-rate vs base-rate, as a quiet Disclosure.
- *  One place, shared by dock + Chat. Reads `summariseSignals(readSignals())`
- *  and `scoreSignals` — the receipt's math, never a display copy. */
+/** How often the calls were right, next to how often chance would be. */
 export const DeskScorecard: React.FC<{ className?: string }> = ({ className }) => {
     const data = useMemo(() => {
         const rows = readSignals();

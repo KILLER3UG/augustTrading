@@ -1,8 +1,5 @@
 /**
- * ComposerQueueTray — slim monochrome tray above the composer displaying:
- *  1. Queued / Steered prompts (click to edit, Promote to Steer / Move to Queue, reorder, remove + Undo)
- *  2. Send-Failed Outbox recovery rows (Retry or Restore to composer)
- *  3. Staged Turn Revert banner (Undo rewind)
+ * Above the message box: messages waiting for the current answer, messages that failed to send, and the undo for a rewind.
  */
 
 import React from 'react';

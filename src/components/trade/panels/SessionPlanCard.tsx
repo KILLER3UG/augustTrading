@@ -1,14 +1,6 @@
 /**
- * SessionPlanCard — the agent's PROPOSED plan for the coming session.
- *
- * The card holds no authority. The desk's `propose_session_plan` call records
- * a proposal and this component only renders it; nothing becomes active until
- * the trader taps Confirm, which persists the plan through the sessionPlan
- * store. A confirmed plan stays on screen for a 60s revert window, then the
- * applied state is simply a verified record — "verified once per session",
- * never a panel the model can re-open.
- *
- * Monochrome by rule: no status colour for the bias, the bounds or the date.
+ * The model's plan for the coming session. Nothing is active until the trader confirms, and they can revert it for a short
+ * time after.
  */
 
 import React from 'react';
@@ -17,9 +9,8 @@ import type { SessionPlanProposal } from '../../../services/trade/sessionPlan';
 import { Button } from '../../ui/Button';
 interface SessionPlanCardProps {
     proposal: SessionPlanProposal;
-    /** The plan was confirmed and is inside its revert window. */
+    /** Confirmed, and can still be reverted. */
     applied?: boolean;
-    /** Remaining revert state (from sessionPlanRevertOf). */
     revert?: { previousPlan: SessionPlanProposal | undefined; msLeft: number };
     onConfirm?: () => void;
     onDismiss?: () => void;

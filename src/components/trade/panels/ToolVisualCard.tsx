@@ -1,10 +1,6 @@
 /**
- * ToolVisualCard — deterministic, matte-monochrome inline interactive visualizers
- * rendered inside `ChatTranscriptList` from stored `toolPayloadStore` payloads
- * (`scout_market`, `spot_vs_perp`, `setup_replay`, `amt_auction_snapshot`).
- *
- * Strictly zero LLM calls, zero raw SVG generation, zero forbidden hues, zero
- * backdrop blur, and every interactive control is `>= 24px`.
+ * Draws the saved result of a tool under an answer: a market scan, spot against futures, a setup replay or an auction
+ * analysis. No model is asked.
  */
 
 import React, { useMemo, useState } from 'react';
@@ -102,7 +98,6 @@ const ScoutVisualBody: React.FC<{
 
     return (
         <div className="space-y-3">
-            {/* Clickable symbol pill tabs */}
             <div className="flex flex-wrap items-center gap-1" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })} aria-label="Scouted symbols">
                 {visual.items.map(item => {
                     const active = item.symbol === selected.symbol;
@@ -127,7 +122,6 @@ const ScoutVisualBody: React.FC<{
                 })}
             </div>
 
-            {/* Synchronized Edge Score comparison bars */}
             <div className="space-y-1.5">
                 {visual.items.map(item => {
                     const active = item.symbol === selected.symbol;
@@ -164,7 +158,6 @@ const ScoutVisualBody: React.FC<{
                 })}
             </div>
 
-            {/* Active symbol telemetry footer + 1-click Jump to chart */}
             <div
                 data-testid="visual-active-detail"
                 className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-surface-page/70 px-2.5 py-2"

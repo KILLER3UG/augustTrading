@@ -1,11 +1,6 @@
 /**
- * NextStepStrip — the one decision a turn leaves the trader, as buttons.
- *
- * Reads the turn's `suggest_next` payload (services/trade/nextStepsCore) and
- * renders its question with 1-3 buttons under the LATEST answer. A reply
- * button sends its text as the trader's message; a watch button arms the same
- * price alert the key-level bell arms. One tap settles the strip: the buttons
- * go quiet and the choice is named, so a second tap cannot double-send.
+ * Up to three buttons under the newest answer, from the model's `suggest_next`. A button sends a reply or sets a price alert.
+ * One tap turns them all off, so nothing is sent twice.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { readToolPayload } from '../../../services/trade/toolPayloadStore';
@@ -14,13 +9,12 @@ import { armLevelWatch } from '../../../services/trade/watchService';
 import { fmtPrice } from '../../../utils/formatters';
 import { recordUsage } from '../../../services/learning/featureUsage';
 
-/** Strips already counted as shown this run — a re-render or remount is not a
- *  second showing (learning/featureUsage). */
+/** Counted once per run, for the usage numbers. */
 const countedShown = new Set<string>();
 
 const nextStepsForEntry = (toolIds: readonly string[] | undefined): NextSteps | null => {
     if (!toolIds || toolIds.length === 0) return null;
-    // The LAST suggest_next of the turn wins: a revised strip replaces the first.
+    // The newest one replaces the others.
     for (let i = toolIds.length - 1; i >= 0; i -= 1) {
         const id = toolIds[i];
         if (!id) continue;

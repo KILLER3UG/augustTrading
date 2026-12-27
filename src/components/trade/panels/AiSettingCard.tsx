@@ -1,17 +1,6 @@
 /**
- * AiSettingCard — the agent's PROPOSED toggle of `Hybrid Intelligence` or
- * `Desk Tools`, with the owner's asymmetry built in exactly as on the risk
- * card:
- *
- *   - TURNING OFF is a tightening: ONE TAP ("Confirm change").
- *   - TURNING ON is a loosening: the before/after is printed and the first tap
- *     only ARMS the card ("Enabling capability — confirm?"), the second applies
- *     ("Confirm: turn ON").
- *
- * Monochrome on purpose: these are capability switches, not risk numbers. The
- * card holds no authority — Confirm calls `onConfirm`, which writes through
- * the one settings writer the trader's own Settings screen uses. A confirmed
- * change stays for a 60s revert window.
+ * The model's proposal to switch an AI feature on or off. Off takes one tap. On takes two, because it lets the model do more.
+ * Nothing changes until the trader confirms, and they can revert it for a short time after.
  */
 
 import React, { useState } from 'react';
@@ -20,14 +9,11 @@ import type { AiSettingProposal } from '../../../services/trade/aiSettingProposa
 import { Button } from '../../ui/Button';
 interface AiSettingCardProps {
     proposal: AiSettingProposal;
-    /** The change was confirmed and is inside its revert window. */
+    /** Confirmed, and can still be reverted. */
     applied?: boolean;
-    /** Remaining revert state (from aiSettingRevertOf). */
     revert?: { previousValue: boolean; msLeft: number };
-    /** Decision state only — the applied card has nothing to confirm. */
     onConfirm?: () => void;
     onDismiss?: () => void;
-    /** Put the replaced value back. Absent ⇒ no revert control. */
     onRevert?: () => void;
 }
 
@@ -43,7 +29,6 @@ export const AiSettingCard: React.FC<AiSettingCardProps> = ({
     proposal, applied = false, revert, onConfirm, onDismiss, onRevert,
 }) => {
     const tighten = proposal.direction === 'tighten';
-    // Turning a capability ON needs the explicit second tap.
     const [loosenArmed, setLoosenArmed] = useState(false);
     const secondsLeft = revert ? Math.max(1, Math.ceil(revert.msLeft / 1000)) : 0;
 

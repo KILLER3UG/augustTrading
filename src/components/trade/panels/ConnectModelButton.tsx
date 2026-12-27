@@ -2,11 +2,7 @@ import React from 'react';
 import { openSettingsSection } from '../../../utils/askDesk';
 import { Button } from '../../ui/Button';
 
-/**
- * What the composer offers in the model slot while no model is connected. The
- * slot used to hold an "Auto" chip over an empty list, beside a disabled field
- * naming a page the trader then had to go and find.
- */
+/** Shown in place of the model picker while no model is connected. */
 const ConnectModelButton: React.FC = () => (
     <Button
         variant="primary"

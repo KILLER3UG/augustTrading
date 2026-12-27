@@ -1,8 +1,4 @@
-/**
- * MarketWatchButton — "keep scanning and tell me": arms the same
- * `market_scan` standing trigger the chat and the agents use, with its
- * defaults, or stops the one that is running.
- */
+/** Starts or stops the repeating market scan, the same one the chat can start. */
 import React, { useEffect, useState } from 'react';
 import { Bell } from '../shared/Icons';
 import { Button } from '../ui/Button';

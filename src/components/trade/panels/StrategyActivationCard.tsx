@@ -1,16 +1,6 @@
 /**
- * StrategyActivationCard — the agent's PROPOSED activation or retirement of
- * one strategy plan, in the same decision-card shape as the risk card.
- *
- * There is no tighten/loosen asymmetry here — neither direction is a limit —
- * so the confirm is one tap either way. The card prints WHAT CHANGES (the
- * plan joins or leaves the seat context from the next turn) and the before/
- * after status, and Confirm calls `onConfirm`, which applies through the ONE
- * writer the trader's own Settings screen uses (`setStrategyStatus`) —
- * nothing here touches a plan directly.
- *
- * After a confirm the card stays for the same 60s REVERT window the risk card
- * uses, showing the status it replaced, with a one-tap Revert.
+ * The model's proposal to start or stop using one strategy, from the next message on. Nothing changes until the trader
+ * confirms, and they can revert it for a short time after.
  */
 
 import React from 'react';
@@ -19,13 +9,11 @@ import type { StrategyActivationProposal } from '../../../services/trade/strateg
 import { Button } from '../../ui/Button';
 interface StrategyActivationCardProps {
     proposal: StrategyActivationProposal;
-    /** The change was confirmed and is inside its revert window. */
+    /** Confirmed, and can still be reverted. */
     applied?: boolean;
-    /** The revert window's remaining state (from strategyRevertOf). */
     revert?: { previousStatus: string; msLeft: number };
     onConfirm?: () => void;
     onDismiss?: () => void;
-    /** Put the replaced status back. Absent ⇒ no revert control. */
     onRevert?: () => void;
 }
 
