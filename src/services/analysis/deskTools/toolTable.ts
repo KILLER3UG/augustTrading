@@ -21,9 +21,9 @@ import { tradeMathTools } from './handlers/tradeMathHandler';
 import { tradeRecordTools } from './handlers/tradeRecordHandlers';
 
 /** Loaded on first use, to keep the startup code small. */
-const runDeskSettings: DeskToolHandler = async (call, context) => {
-    const { runDeskSettingsTool } = await import('./handlers/deskSettingsHandlers');
-    return runDeskSettingsTool(call, context);
+const runDeskSettings: DeskToolHandler = async (call, context, fallback) => {
+    const { deskSettingsTools } = await import('./handlers/deskSettings/tools');
+    return deskSettingsTools[call.name](call, context, fallback);
 };
 
 /** Every desk tool a model can call. The definitions that models see are in `definitions.ts`. */
