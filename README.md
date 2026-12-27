@@ -96,8 +96,10 @@ artifacts on a developer machine.
 
 [vercel.json](vercel.json) builds the public demo: the normal web build with `VITE_DEMO_WORKSPACE=1`,
 which opens a first-time visitor on a hand-written, labelled sample workspace
-(`src/services/demo/demoWorkspace.ts` › `buildDemoProfile`). No other build sets the flag. The demo
-holds no API key: a visitor who wants a live analysis connects their own model.
+(`src/services/demo/demoWorkspace.ts` › `buildDemoProfile`). Where Binance cannot be reached,
+the BTC chart shows made-up candles under a "Sample prices" label (`src/services/demo/demoCandles.ts` ›
+`buildDemoCandles`). No other build sets the flag. The demo holds no API key: a visitor who wants a
+live analysis connects their own model.
 
 ## Installing
 

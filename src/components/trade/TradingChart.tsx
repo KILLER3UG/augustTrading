@@ -251,6 +251,9 @@ export { DRAW_COLORS } from '../../services/trade/chartDrawings';
 export type ChartScaleMode = 'normal' | 'logarithmic' | 'percentage';
 type CandleDisplayStyle = 'candles' | 'hollow' | 'line';
 
+/** Demo build only: a labelled sample for a visitor who cannot reach Binance. */
+const DemoSampleChart = import.meta.env.VITE_DEMO_WORKSPACE === '1' ? React.lazy(() => import('./DemoSampleChart')) : null;
+
 /** What the parent can ask the chart for, imperatively. */
 export interface ChartHandle {
     /** PNG data URL of the chart + the user's drawings (screenshot tool). */
@@ -3534,6 +3537,8 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 state={status === 'loading' ? 'loading' : status === 'unavailable' ? 'error' : 'ready'}
                 message="Candles unavailable — Binance fetch failed; retrying in 4s."
                 onRetry={() => retryLoadRef.current?.()}
+                errorContent={DemoSampleChart && symbol === 'BTCUSDT' && chartRowsRef.current.length === 0
+                    ? <DemoSampleChart onRetry={() => retryLoadRef.current?.()} /> : undefined}
                 bodyClassName="flex min-h-0 flex-1 overflow-hidden bg-surface-page"
                 testId="trading-chart-plot"
             >

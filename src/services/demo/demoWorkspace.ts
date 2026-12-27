@@ -59,6 +59,9 @@ const PLANS: readonly SamplePlan[] = [
     },
 ];
 
+/** The plan the sample chat explains; the sample chart draws the same levels. */
+export const DEMO_CHART_PLAN: Readonly<Pick<SamplePlan, 'coin' | 'entry' | 'stop' | 'target'>> = PLANS[0];
+
 const usd = (n: number): string => n.toLocaleString('en-US');
 
 const ratioOf = (p: SamplePlan): number =>

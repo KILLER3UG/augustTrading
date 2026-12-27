@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const { buildDemoProfile, DEMO_WORKSPACE_NAME } = await import('../src/services/demo/demoWorkspace');
+const { buildDemoCandles, DEMO_CHART_LEVELS, DEMO_RANGE_LOW } = await import('../src/services/demo/demoCandles');
 const { filterTradesBySimulationMode } = await import('../src/services/tracking/paperExecution');
 const { plannedRiskRewardSigned } = await import('../src/utils/riskReward');
 
@@ -48,4 +49,29 @@ test('only the demo build reaches the seed', () => {
     const entry = readFileSync('src/index.tsx', 'utf8');
     assert.match(entry, /VITE_DEMO_WORKSPACE !== '1'\) return;/);
     assert.match(readFileSync('vercel.json', 'utf8'), /VITE_DEMO_WORKSPACE=1 npm run build/);
+});
+
+test('the sample candles draw the setup the sample answer describes', () => {
+    const bars = buildDemoCandles();
+    const [target, entry, stop] = DEMO_CHART_LEVELS.map(l => l.price);
+    for (const b of bars) {
+        assert.ok(b.high >= Math.max(b.open, b.close) && b.low <= Math.min(b.open, b.close), `bar ${b.time} is not a candle`);
+        assert.ok(b.low > stop, `bar ${b.time} trades through the stop of a winning sample`);
+    }
+    const sweep = bars.findIndex(b => b.close < DEMO_RANGE_LOW);
+    const reclaim = bars.findIndex((b, i) => i > sweep && b.close > DEMO_RANGE_LOW);
+    const filled = bars.findIndex((b, i) => i > reclaim && b.low <= entry && b.high >= entry);
+    const hit = bars.findIndex((b, i) => i > filled && b.high >= target);
+    assert.ok(sweep > 0 && reclaim > sweep && filled > reclaim && hit > filled, `${sweep} ${reclaim} ${filled} ${hit}`);
+    assert.ok(readFileSync('src/services/demo/demoWorkspace.ts', 'utf8').includes('closed back above ${usd(plan.entry - 200)}'));
+});
+
+test('sample candles stay a labelled picture in the demo build', () => {
+    for (const l of DEMO_CHART_LEVELS) assert.match(l.label, /^Sample/);
+    const view = readFileSync('src/components/trade/DemoSampleChart.tsx', 'utf8');
+    assert.match(view, /Sample prices\.<\/strong>/);
+    assert.match(view, /not market data/);
+    const chart = readFileSync('src/components/trade/TradingChart.tsx', 'utf8');
+    assert.match(chart, /VITE_DEMO_WORKSPACE === '1' \? React\.lazy\(\(\) => import\('\.\/DemoSampleChart'\)\) : null/);
+    assert.doesNotMatch(chart, /demoCandles/, 'the real chart must never hold a sample candle');
 });
