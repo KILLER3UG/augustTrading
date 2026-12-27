@@ -122,9 +122,7 @@ export const countLevelTouches = (klines: Kline[], level: number, tolerance = 0.
 
 export const calculateEnhancedKeyLevels = (klines: Kline[], timeframe: string): KeyLevelsEnhanced => {
     if (!Array.isArray(klines) || klines.length === 0) {
-        return {
-            support: [], resistance: [], pivotPoints: null, fibonacci: { levels: [] },
-        } as unknown as KeyLevelsEnhanced;
+        return { support: [], resistance: [], pivotPoints: null, fibLevels: null, psychologicalLevels: [] };
     }
     const currentPrice = klines[klines.length - 1]?.close || 0;
 

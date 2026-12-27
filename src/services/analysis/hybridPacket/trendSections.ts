@@ -1,8 +1,9 @@
 /** The packet's text on trend, indicators and price levels. */
 import { HARNESS_TIMEFRAMES, type HarnessTimeframe } from '../../../constants/harnessDataContract';
+import { fmtPricePlain } from '../../../utils/formatters';
 import { formatSmcStructureBlock } from '../../../utils/smcStructure';
 import type { TechnicalIndicators } from '../TechnicalAnalysisService';
-import { fmtPrice, fmtShare, mdTable, words, type Cell } from './markdown';
+import { fmtShare, mdTable, words, type Cell } from './markdown';
 import type { HybridDataPacket } from './types';
 
 /** Slowest first, the order a trader reads a chart in. */
@@ -36,7 +37,7 @@ export const regimeSection = ({ regime, patternClassification, confluence }: Hyb
 
 const indicatorRow = (timeframe: HarnessTimeframe, ind: TechnicalIndicators): Cell[] => [
     timeframe,
-    fmtPrice(ind.currentPrice),
+    fmtPricePlain(ind.currentPrice),
     ind.rsi.rsi14,
     ind.rsiTrend,
     ind.macd.histogram,
@@ -58,9 +59,8 @@ export const indicatorSection = ({ indicators }: HybridDataPacket): string[] => 
 ];
 
 export const keyLevelSection = ({ enhancedKeyLevels }: HybridDataPacket): string[] => {
-    const { fibLevels, resistance, support } = enhancedKeyLevels;
-    // Null when the 4h candles could not be read, whatever the type says.
-    const pivots = enhancedKeyLevels.pivotPoints?.daily;
+    const { pivotPoints, fibLevels, resistance, support } = enhancedKeyLevels;
+    const pivots = pivotPoints?.daily;
     return [
         '### Key levels',
         pivots
@@ -69,8 +69,9 @@ export const keyLevelSection = ({ enhancedKeyLevels }: HybridDataPacket): string
                 [[pivots.r3, pivots.r2, pivots.r1, pivots.pp, pivots.s1, pivots.s2, pivots.s3]],
             )
             : '_Pivot points unavailable for this packet (a degraded feed) — other levels below are still live._',
-        `Fib (${fibLevels.trend} trend)`,
-        mdTable(['Ratio', 'Price'], fibLevels.levels.map(l => [l.ratio, `$${l.price}`])),
+        ...(fibLevels
+            ? [`Fib (${fibLevels.trend} trend)`, mdTable(['Ratio', 'Price'], fibLevels.levels.map(l => [l.ratio, `$${l.price}`]))]
+            : []),
         mdTable(
             ['Side', 'Price', 'Source', 'Touches'],
             [
@@ -85,8 +86,8 @@ export const periodSection = ({ marketContext, live1h, marketData }: HybridDataP
     const { week, prevWeek, month, prevMonth } = marketContext;
     const periodRow = (name: string, now: typeof week, before: typeof prevWeek): Cell[][] => now
         ? [[
-            name, fmtPrice(now.open), fmtPrice(now.high), fmtPrice(now.low),
-            before ? `${fmtPrice(before.low)}–${fmtPrice(before.high)}` : '—',
+            name, fmtPricePlain(now.open), fmtPricePlain(now.high), fmtPricePlain(now.low),
+            before ? `${fmtPricePlain(before.low)}–${fmtPricePlain(before.high)}` : '—',
         ]]
         : [];
     const rows = [...periodRow('week', week, prevWeek), ...periodRow('month', month, prevMonth)];
@@ -95,7 +96,7 @@ export const periodSection = ({ marketContext, live1h, marketData }: HybridDataP
             ? ['### Week / month (UTC)', mdTable(['Period', 'Open', 'High', 'Low', 'Prev range'], rows)]
             : []),
         ...(live1h && marketData.currentPrice > 0
-            ? [`Live 1H: open $${fmtPrice(live1h.open)} → $${fmtPrice(live1h.price)} · ${live1h.minutesLeft}m left · ${live1h.percentTraveled.toFixed(0)}% of range`]
+            ? [`Live 1H: open $${fmtPricePlain(live1h.open)} → $${fmtPricePlain(live1h.price)} · ${live1h.minutesLeft}m left · ${live1h.percentTraveled.toFixed(0)}% of range`]
             : []),
     ];
 };

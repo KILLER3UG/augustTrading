@@ -149,10 +149,9 @@ export interface FibonacciLevels {
 export interface KeyLevelsEnhanced {
     support: EnhancedKeyLevel[];
     resistance: EnhancedKeyLevel[];
-    pivotPoints: {
-        daily: PivotPoints;
-    };
-    fibLevels: FibonacciLevels;
+    /** Null without candles, like the Fibonacci levels. */
+    pivotPoints: { daily: PivotPoints } | null;
+    fibLevels: FibonacciLevels | null;
     psychologicalLevels: number[];
 }
 

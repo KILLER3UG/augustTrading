@@ -10,8 +10,6 @@ export const mdTable = (headers: string[], rows: Cell[][]): string => rows.lengt
 
 export const words = (code: string): string => code.replace(/_/g, ' ');
 
-export const fmtPrice = (v: number): string => (v >= 1000 ? v.toFixed(0) : v.toFixed(2));
-
 export const fmtMillions = (usd: number): string => `$${(usd / 1_000_000).toFixed(2)}M`;
 
 export const fmtChange = (percent: number): string => `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}%`;

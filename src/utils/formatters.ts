@@ -53,6 +53,9 @@ export const priceDecimals = (price: number): number => {
 export const fmtPriceShort = (n: number): string =>
     n.toLocaleString('en-US', { maximumFractionDigits: n >= 1000 ? 0 : priceDecimals(n) });
 
+/** Ungrouped, for the text that AI models read: whole numbers from 1000, four figures below a dollar. */
+export const fmtPricePlain = (n: number): string => n.toFixed(n >= 1000 ? 0 : priceDecimals(n));
+
 /**
  * Percent readout → `66.7%`. Takes the value ALREADY in percent units
  * (0–100), not a fraction — the ledger, the dashboards and the gate all
