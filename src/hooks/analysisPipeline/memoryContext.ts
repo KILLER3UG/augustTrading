@@ -15,7 +15,7 @@ import { clipNote } from '../../utils/harnessMarks';
 import { baseOf } from '../../utils/symbol';
 import { buildRegimeWeightingContext } from '../../services/learning/trackRecord/modelsByRegime';
 import { buildSimilarSetupsContext } from '../../services/learning/trackRecord/similarSetups';
-import type { HybridDataPacket } from '../../services/analysis/HybridIntelligenceService';
+import type { HybridDataPacket } from '../../services/analysis/hybridPacket/types';
 import type { LoggedTrade } from '../../types';
 import { getBots } from '../../services/agents/agentRoster';
 

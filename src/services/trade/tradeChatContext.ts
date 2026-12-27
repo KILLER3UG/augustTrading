@@ -20,7 +20,7 @@ import { buildTradeChatSystemPrompt } from '../../constants/prompts/tradingKerne
 export interface TradeChatContextInput {
     symbol: string;
     interval: string;
-    /** generateHybridPromptInjection output (code-calculated packet markdown). */
+    /** formatHybridPacket output (code-calculated packet markdown). */
     packetMarkdown: string;    /** Epoch ms of the fetch — stamped so the model knows how fresh it is. */
     fetchedAtMs: number;
     /** The user's drawings on this chart (shape list; '' text when none). */
@@ -134,7 +134,7 @@ export const buildTradeChatContext = ({ symbol, interval, packetMarkdown, fetche
     // Clipped HERE rather than head-slicing the assembled block. The read
     // rules (the PRICES freshness note and both tool paragraphs) are the TAIL
     // of that assembly, and a head-slice eats exactly them: the same failure
-    // already shipped once inside generateHybridPromptInjection, where the SMC
+    // already shipped once inside formatHybridPacket, where the SMC
     // block was moved up for this reason and the read rules were not.
     const rawTotal = rawPacket.length;
     const room = charsForTokens(

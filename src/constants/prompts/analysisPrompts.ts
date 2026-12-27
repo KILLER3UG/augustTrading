@@ -116,7 +116,7 @@ Public reply: first sentence is the call. Then a short brief of what you found â
 `;
 
 // Relocated here from the deleted debate-prompt file: these two are consumed by the
-// hybrid-intelligence path (HybridIntelligenceService), never by a registry entry, so the
+// hybrid-packet path (hybridPacket/roomPrompt), never by a registry entry, so the
 // prompt-override registry deletion must not have taken them with it.
 export const INVALIDATION_THESIS_PROMPT = `
 ðŸš« **TRADE INVALIDATION THESIS (MANDATORY)**

@@ -1,5 +1,5 @@
 
-import type { HybridDataPacket } from './HybridIntelligenceService';
+import type { HybridDataPacket } from './hybridPacket/types';
 import { TradeAnalysis } from '../../types';
 
 /**

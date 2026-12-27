@@ -1,5 +1,6 @@
 import { KLINE_INTERVALS_5M_TO_1D } from '../../../../utils/chartIntervals';
-import { fetchHybridData, generateHybridPromptInjection } from '../../HybridIntelligenceService';
+import { fetchHybridData } from '../../hybridPacket/fetchHybridData';
+import { formatHybridPacket } from '../../hybridPacket/packetText';
 import type { ProfileAnchor } from '../../marketTools';
 import { rejectedResult } from '../toolResults';
 import { asString, asSymbol, importMarketTools, liveMarkForSymbolOf } from '../internal';
@@ -59,7 +60,7 @@ export const marketReadTools: DeskToolHandlers = {
         const packet = await fetchHybridData(sym);
         // Without the live price: `executeDeskTool` adds that to every reply, so that a cached packet never shows an old
         // price as "now".
-        return { content: generateHybridPromptInjection(packet, { compact: true }) };
+        return { content: formatHybridPacket(packet, { compact: true }) };
     },
 
     async get_indicators(call, _context, fallback) {
