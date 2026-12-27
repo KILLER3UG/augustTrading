@@ -80,7 +80,6 @@
   "src/services/trade/chartGeometry.ts": 876,
   "src/services/trade/chatSessions.ts": 772,
   "src/services/trade/chatStore.ts": 1090,
-  "src/services/trade/chatSurfaceTurn.ts": 1248,
   "src/services/trade/chatTurnRunner.ts": 553,
   "src/services/trade/panelToolExecutor.ts": 641,
   "src/services/trade/presentTradeTool.ts": 613,

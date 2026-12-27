@@ -43,7 +43,7 @@ import {
     loadableDeskToolNamesFor,
 } from '../src/services/analysis/DeskToolsService';
 import { DESK_TOOL_NAMES, isBlockedInPlanMode } from '../src/utils/toolKinds';
-import { CHAT_SURFACE_TOOLS } from '../src/services/trade/chatSurfaceTurn';
+import { CHAT_SURFACE_TOOLS } from '../src/services/trade/chatSurface/surfaceTools';
 import {
     computeCorrelatedPortfolioHeat,
     DEFAULT_PRE_TRADE_HOOKS_SETTINGS,

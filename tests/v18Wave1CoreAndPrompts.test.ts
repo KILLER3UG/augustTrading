@@ -43,7 +43,7 @@ import {
     getCachedRegimesByTf,
     recordCachedRegime,
 } from '../src/services/trade/scopedRulesRuntime';
-import { clearChatSurfacePromptCache, surfacePromptWith } from '../src/services/trade/chatSurfaceTurn';
+import { clearChatSurfacePromptCache, surfacePromptWith } from '../src/services/trade/chatSurface/surfacePrompt';
 import { contentVersion } from '../src/services/learning/SkillFileService';
 import { publishPaperMark, resetPaperFrameCache } from '../src/services/trade/futuresStreams';
 import { createPaperAccount } from '../src/services/paper/paperCore';

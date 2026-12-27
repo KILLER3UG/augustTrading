@@ -3504,7 +3504,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         && read('src/utils/candleShape.ts').includes('MarketDataService'));
     ok('the chat surface offers the skill_view its own prompts instruct',
         (() => {
-            const surface = read('src/services/trade/chatSurfaceTurn.ts');
+            const surface = read('src/services/trade/chatSurface/surfaceTools.ts');
             const tools = (surface.match(/export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\];/) || [])[1] || '';
             return /'skill_view'/.test(tools);
         })());
@@ -6754,7 +6754,7 @@ const checkPromptIndexGrants = async () => {
     ok('prompt index: the assembled prose advertises at least one real tool',
         advertised.length > 0, JSON.stringify(advertised));
 
-    const surfaceSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
+    const surfaceSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurface/surfaceTools.ts'), 'utf8');
     const m = /export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\n\];/.exec(surfaceSrc);
     if (!m) throw new Error('CHAT_SURFACE_TOOLS is not a literal array — this check needs re-anchoring');
     // This array carries SEVERAL names per line, so a one-entry-per-line read
@@ -8133,7 +8133,7 @@ const checkDiaryRetrieval = async () => {
         ho.PARENT_POOL_MAX <= 10 && ho.RECIPE_MIN_FILLS >= 4 && ho.RECIPE_REGRESSION_PP > 0);
 
     // ── The revision reaches the LIVE seat (the E-57 §3 gap for this block) ──
-    const turnSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
+    const turnSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurface/surfacePrompt.ts'), 'utf8');
     ok('o-150 reach: the desk seat resolves analysis.risk_rules through the override store',
         /getPrompt\('analysis\.risk_rules', RISK_MANAGEMENT_RULES\)/.test(turnSrc)
         && /\[mandate, riskMathBlock, goalsBlock/.test(turnSrc));
@@ -8456,7 +8456,7 @@ const checkAgentMemorySkills = async () => {
     const desk = loadModule('src/services/analysis/DeskToolsService.ts');
     const tk = loadModule('src/utils/toolKinds.ts');
     const deskSrc = readDeskSources();
-    const surfaceSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
+    const surfaceSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurface/surfaceTools.ts'), 'utf8');
     const mSurface = /export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\n\];/.exec(surfaceSrc);
     const surfaceNames = mSurface
         ? [...mSurface[1].split('\n').map(l => l.split('//')[0]).join('\n').matchAll(/'([^']+)'/g)].map(x => x[1])
@@ -8491,6 +8491,11 @@ const checkAgentMemorySkills = async () => {
         /runSkillCurator\(\{ username \}\)/.test(loaderSrc));
 };
 
+/** The Chat surface's turn and its parts, as one text. */
+const readChatSurface = () => ['chatSurfaceTurn.ts', 'chatSurface/grounding.ts', 'chatSurface/surfaceTools.ts',
+    'chatSurface/surfacePrompt.ts', 'chatSurface/surfacePanelTools.ts']
+    .map((p) => fs.readFileSync(path.join(ROOT, 'src/services/trade', p), 'utf8')).join('\n');
+
 /**
  * Pass 2 backend fixes — source-slice pins. These are WIRING invariants that
  * no offline unit can reach (session switches, executor dispatch, prompt and
@@ -8501,7 +8506,7 @@ const checkPass2Fixes = () => {
     const desk = loadModule('src/services/analysis/DeskToolsService.ts');
     const tk = loadModule('src/utils/toolKinds.ts');
     const deskSrc = readDeskSources();
-    const surfaceSrc = read('src/services/trade/chatSurfaceTurn.ts');
+    const surfaceSrc = readChatSurface();
     const surfaceMatch = /export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\n\];/.exec(surfaceSrc);
     const surfaceNames = surfaceMatch
         ? [...surfaceMatch[1].split('\n').map(l => l.split('//')[0]).join('\n').matchAll(/'([^']+)'/g)].map(x => x[1])
@@ -8606,7 +8611,7 @@ const checkPaperBroker = () => {
     const journal = read('src/services/paper/paperJournal.ts');
     const desk = readDeskSources();
     const kinds = read('src/utils/toolKinds.ts');
-    const surface = read('src/services/trade/chatSurfaceTurn.ts');
+    const surface = readChatSurface();
     const panel = read('src/components/trade/TradeChatPanel.tsx');
     const tradeLog = read('src/components/journal/TradeLog.tsx');
     const shared = read('src/services/analysis/deskToolShared.ts');
@@ -8645,7 +8650,7 @@ const checkPaperBroker = () => {
     ok('paper: both names are granted to the dock seat',
         /'paper_account',\s*'paper_order'/.test(kinds));
     ok('paper: both names are granted to the Chat seat',
-        /'paper_account',\s*'paper_order'/.test(surface.slice(0, surface.indexOf('/** What travelled'))));
+        /'paper_account',\s*'paper_order'/.test(read('src/services/trade/chatSurface/surfaceTools.ts')));
     ok('paper: both tools have a dispatch case and a result budget',
         /case 'paper_account':/.test(desk) && /case 'paper_order':/.test(desk)
         && /paper_account:\s*2200/.test(desk) && /paper_order:\s*1600/.test(desk));
@@ -8696,7 +8701,7 @@ const finishReport = () => {
  *  behavioural proof lives in tests/*.test.ts under node --test). */
 const checkPass4Fixes = () => {
     const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-    const turn = read('src/services/trade/chatSurfaceTurn.ts');
+    const turn = readChatSurface();
     ok('pass4: the per-turn goal hint is appended AFTER the static prefix',
         /let goalTriggerHint = ''/.test(turn)
         && /PAPER_TRADING_PROMPT, goalTriggerHint/.test(turn)

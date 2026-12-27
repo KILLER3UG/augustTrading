@@ -84,7 +84,7 @@ The dock's system prompt is assembled by `systemPromptFor`
 ([`src/components/trade/TradeChatPanel.tsx` › `TradeChatPanel`](../../src/components/trade/TradeChatPanel.tsx)) from
 `TRADE_CHAT_SYSTEM_PROMPT` + skills index + strategies + profile memory + persona.
 The Agents surface's prompt is its own now (stage 20s): `chatSurfaceSystemPrompt`
-([`src/services/trade/chatSurfaceTurn.ts` › `surfacePromptWith`](../../src/services/trade/chatSurfaceTurn.ts))
+([`src/services/trade/chatSurface/surfacePrompt.ts` › `surfacePromptWith`](../../src/services/trade/chatSurface/surfacePrompt.ts))
 leads with `CHAT_SURFACE_SYSTEM_PROMPT`
 ([`src/constants/prompts/chatPrompts.ts` › `CHAT_SURFACE_SYSTEM_PROMPT`](../../src/constants/prompts/chatPrompts.ts)) — which is
 `CASUAL_CHAT_SYSTEM_PROMPT` with a calling mandate and an explicit "no chart
@@ -655,7 +655,7 @@ where the spec and the code disagreed):
   its own, and it is why the rule sits in the tool rather than in the prompt.
 - **The memory off-switch actually gates every path** — the analysis
   pipeline always honoured it; since 2026-10-24 the flag threads
-  App → `runChatSurfaceTurn` (`src/services/trade/chatSurfaceTurn.ts › surfacePromptWith`) and App → TradeView →
+  App → `runChatSurfaceTurn` (`src/services/trade/chatSurface/surfacePrompt.ts › surfacePromptWith`) and App → TradeView →
   the dock, and off strips BOTH memory blocks (profile and notebook topics)
   from the seat prompt. Skills are procedures, not memory, and stay.
   The DEEP pipeline used to build the profile index a SECOND time:
@@ -664,7 +664,7 @@ where the spec and the code disagreed):
   same 30 lines twice — once in the seat prompt, once in `extraContext` —
   sized by the default rather than the seat's window. That copy is gone: the
   seat prompt is the ONE carrier
-  (`src/services/trade/chatSurfaceTurn.ts › surfacePromptWith`, under the same
+  (`src/services/trade/chatSurface/surfacePrompt.ts › surfacePromptWith`, under the same
   `indexBudgetFor` memory line the dock reads), and the slice
   (`src/hooks/analysisPipeline/memoryContext.ts › assemblePipelineMemoryContext`) carries the setup-matched
   notebook material only. Off still strips BOTH: the seat prompt's block by its
@@ -692,7 +692,7 @@ where the spec and the code disagreed):
   (`src/services/infrastructure/StrategyService.ts › getEnabledStrategiesText`), and it returns '' for the
   whole section on an explicit `enabled: false`. Both seat homes call that one
   function — the Agents surface through
-  `surfacePromptWith src/services/trade/chatSurfaceTurn.ts › surfacePromptWith` and the dock through
+  `surfacePromptWith src/services/trade/chatSurface/surfacePrompt.ts › surfacePromptWith` and the dock through
   `strategiesForPrompt src/components/trade/TradeChatPanel.tsx › TradeChatPanel` — so the switch
   cannot be honoured by one surface and missed by the other. It used to be
   honoured by neither: the books function had no caller at all, the flag was read
@@ -867,7 +867,7 @@ mailbox tools. The surface decides what is offered:
   `DESK_TOOL_NAMES` alone emptied the chart set at that filter, and the widening
   step after it had nothing left to add, which is how a seat answering over a
   live chart told the trader there was no canvas to draw on (2026-10-28);
-- the Agents surface uses `CHAT_SURFACE_TOOLS` (`src/services/trade/chatSurfaceTurn.ts › CHAT_SURFACE_TOOLS`), which has
+- the Agents surface uses `CHAT_SURFACE_TOOLS` (`src/services/trade/chatSurface/surfaceTools.ts › CHAT_SURFACE_TOOLS`), which has
   no canvas tools but includes `present_trade`, `decline_trade`,
   `read_tool_output` and `skill_view` — the progressive-disclosure reader
   (L1 body + bundled-file list, L2 one bundled file) that the skills index
@@ -1064,7 +1064,7 @@ cross-surface goal. The index that rides the shared prompt budget is
 and the deterministic pre-read that resurfaces a goal from the trader's own words
 is `goalMatchesMessage src/services/goals/GoalService.ts › goalMatchesMessage`, called from the seat
 prompt builder at
-`chatSurfaceTurn src/services/trade/chatSurfaceTurn.ts › surfacePromptWith`
+`chatSurfaceTurn src/services/trade/chatSurface/surfacePrompt.ts › surfacePromptWith`
 — a substring match with no model call, which appends ONE hint line naming the
 goal and stops there. It shipped for a week as a function nobody called, which
 made this sentence a claim about a label rather than a behavior; the live probe
@@ -1310,7 +1310,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 43 | ~~approval tray → badge~~ | DELETED (2026-11-03, owner request): the Approvals tab, its rail count and `collectApprovalItems` are gone; the queues apply themselves |
 | 44 | the pane filters what it shows | `deskThread src/utils/agentThreads.ts › deskThread` — read by the dock's desk pane since the workspace merge |
 | 45 | `present_trade` → a card in either home | `runPresentTrade src/services/trade/presentTradeTool.ts › runPresentTrade` ← dock sink `chatTurnRunner.ts` / desk sink `chatSurfaceTurn.ts`; gate scan starts there, the cap binds at log time (`ensureStamp src/services/trade/proposalGate.ts › ensureStamp`), and the same stamp answers for the shape of the plan — `assessPlanShape src/services/trade/proposalGate.ts › assessPlanShape` refuses an inverted one and warns on a sub-floor ratio or an out-of-band stop, per ruling (c) of E-57 §5 |
-| 46 | `chatSurfaceSystemPrompt` → the desk arm's prompt | `chatSurfaceSystemPrompt src/services/trade/chatSurfaceTurn.ts › chatSurfaceSystemPrompt` — mandate (`CHAT_SURFACE_SYSTEM_PROMPT src/constants/prompts/chatPrompts.ts › CHAT_SURFACE_SYSTEM_PROMPT`) + skills index + active strategies and uploaded books + memory index, read FRESH per turn; the 30 slugs printed are the 30 recorded on the row (`src/types/message.ts › Message`) |
+| 46 | `chatSurfaceSystemPrompt` → the desk arm's prompt | `chatSurfaceSystemPrompt src/services/trade/chatSurface/surfacePrompt.ts › chatSurfaceSystemPrompt` — mandate (`CHAT_SURFACE_SYSTEM_PROMPT src/constants/prompts/chatPrompts.ts › CHAT_SURFACE_SYSTEM_PROMPT`) + skills index + active strategies and uploaded books + memory index, read FRESH per turn; the 30 slugs printed are the 30 recorded on the row (`src/types/message.ts › Message`) |
 | 47 | ~~prose that never called the tool~~ | DELETED (Phase 1, 2026-12-06): the extractor had zero production callers; a plan reaches the journal only through `present_trade` |
 | 48 | ~~a scheduled run → a rationed plan~~ | DELETED with the feature; the two live turn owners still ration nothing |
 | 49 | ~~a schedule's failure → the row and the toast~~ | DELETED with the feature. The rule it carried still binds anything unattended: a run that called nothing must not settle as a clean answer |

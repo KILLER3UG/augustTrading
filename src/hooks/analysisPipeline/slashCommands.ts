@@ -60,7 +60,7 @@ const resolveActiveProvider = async (readyConfigs: ProviderConfig[]): Promise<Pr
 const runContextCommand = async (deps: SlashCommandDeps): Promise<void> => {
     const [{ collectContextDiagnostic }, { chatSurfaceSystemPrompt }, provider] = await Promise.all([
         import('../../services/trade/diagnosticsRuntime'),
-        import('../../services/trade/chatSurfaceTurn'),
+        import('../../services/trade/chatSurface/surfacePrompt'),
         resolveActiveProvider(deps.readyConfigs),
     ]);
     const { activeConversationId } = deps;
