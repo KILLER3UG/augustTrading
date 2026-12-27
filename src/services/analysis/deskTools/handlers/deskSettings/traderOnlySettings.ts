@@ -3,7 +3,7 @@
  * (`agentSettingsCatalog.ts`): a limit on real trades goes on a card, and keys, addresses and new MCP servers
  * are changed by hand in Settings.
  */
-import { RISK_TARGETS } from '../../../trade/riskChangeProposal';
+import { RISK_TARGETS } from '../../../../trade/riskChangeProposal';
 
 /** `risk_percent`, `riskPercent` and `RiskPercent` are the same key to the tool. */
 const plain = (key: string): string => key.replace(/_/g, '').toLowerCase();

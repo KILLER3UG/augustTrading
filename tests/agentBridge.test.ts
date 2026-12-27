@@ -204,7 +204,8 @@ test('every desk tool the native client asks for by name is one the app offers',
 
 test('every desk tool that reads the journal waits for it to be loaded', () => {
     const dir = new URL('../src/services/analysis/deskTools/', import.meta.url);
-    const files = fs.readdirSync(new URL('handlers/', dir)).map(f => `handlers/${f}`);
+    const files = fs.readdirSync(new URL('handlers/', dir), { recursive: true, encoding: 'utf8' })
+        .filter(f => f.endsWith('.ts')).map(f => `handlers/${f.replaceAll('\\', '/')}`);
     const readers = new Set<string>();
     for (const file of files) {
         let labels: string[] = [];
