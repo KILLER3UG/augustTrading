@@ -179,6 +179,9 @@ export async function runJournalTool(call: DeskToolCall, context: DeskToolContex
                 // own Settings screen uses; the card's asymmetry (one tap to
                 // tighten, an explicit re-confirm to loosen) lives there.
                 const { proposeRiskChange } = await import('../../../trade/riskChangeProposal');
+                const { isExchangeLimitTarget, loadExchangeLimits } = await import('../../../exchange/exchangeLimits');
+                // A real-order cap is read fresh, so the card's "before" is the vault's.
+                if (isExchangeLimitTarget(call.arguments.target)) await loadExchangeLimits();
                 const checked = proposeRiskChange({
                     target: call.arguments.target,
                     value: call.arguments.value,

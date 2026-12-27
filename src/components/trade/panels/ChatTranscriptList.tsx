@@ -271,9 +271,9 @@ interface TranscriptRowActions {
     onLogProposedTrade?: (proposal: TradeProposal, sessionId?: string) => Promise<string | false> | string | false | void;
     onRejectProposedTrade?: (proposal: TradeProposal, reason?: string) => boolean;
     onUndoApproval?: (decision: { rowId: string; planId?: string; entryId: string; sessionId?: string }) => void;
-    onConfirmRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void;
+    onConfirmRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void | Promise<void>;
     onDismissRiskChange?: (proposal: RiskChangeProposal) => void;
-    onRevertRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void;
+    onRevertRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void | Promise<void>;
     onConfirmAiSettingChange?: (proposal: AiSettingProposal, sessionId?: string) => void;
     onDismissAiSettingChange?: (proposal: AiSettingProposal) => void;
     onRevertAiSettingChange?: (proposal: AiSettingProposal, sessionId?: string) => void;
@@ -648,7 +648,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                             return (
                                 <RiskChangeCard
                                     proposal={p}
-                                    onConfirm={() => { act.onConfirmRiskChange?.(p, sessionId); act.bumpDecisionTick(); }}
+                                    onConfirm={() => { void Promise.resolve(act.onConfirmRiskChange?.(p, sessionId)).then(act.bumpDecisionTick); }}
                                     onDismiss={() => { act.onDismissRiskChange?.(p); act.bumpDecisionTick(); }}
                                 />
                             );
@@ -659,7 +659,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                                     proposal={p}
                                     applied
                                     revert={revert}
-                                    onRevert={revert ? () => { act.onRevertRiskChange?.(p, sessionId); act.bumpDecisionTick(); } : undefined}
+                                    onRevert={revert ? () => { void Promise.resolve(act.onRevertRiskChange?.(p, sessionId)).then(act.bumpDecisionTick); } : undefined}
                                 />
                             );
                         }
@@ -900,12 +900,12 @@ interface ChatTranscriptListProps {
      *  through the ONE settings writer the trader's own Settings screen uses,
      *  stamps the revert window and notes the thread. The card's asymmetry
      *  (one tap to tighten, an explicit re-confirm to loosen) is the card's. */
-    onConfirmRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void;
+    onConfirmRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void | Promise<void>;
     /** Dismiss a PROPOSED risk change — the setting is untouched. */
     onDismissRiskChange?: (proposal: RiskChangeProposal) => void;
     /** Revert a confirmed change inside its window → App restores the
      *  replaced value through the same settings writer and notes the thread. */
-    onRevertRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void;
+    onRevertRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void | Promise<void>;
     /** Confirm a PROPOSED AI-behavior setting toggle → App writes it through
      *  the same settings path the trader's Settings screen uses. */
     onConfirmAiSettingChange?: (proposal: AiSettingProposal, sessionId?: string) => void;

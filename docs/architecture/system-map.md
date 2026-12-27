@@ -1175,6 +1175,18 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 - **A proposal is a card.** `AGENT_CARD_TOOLS` (a risk, setting, strategy, rule, session-plan or
   trade change) go through the same sink, because the panel is what draws the card the trader
   answers. No agent can answer one.
+- **August's settings** (owner ruling, 2026-12-27). `settings_read` and `settings_update`
+  (`src/services/infrastructure/agentSettings.ts` › `updateAgentSettings`) exist only on the bridge.
+  Paper, analysis, journal, memory, prompt and model settings change at once, through the writer
+  Settings itself uses; one bad key or value and nothing moves, and each change lands on the autonomy
+  ledger with its old and new value. A limit that sizes or refuses REAL trades (`limits.*`: equity,
+  risk, leverage, the session guard, the caps on an exchange connection) is only proposed: it goes
+  through `propose_risk_change` to a card, and the trader's confirm writes it
+  (`src/hooks/useRiskChangeHandlers.ts` › `useRiskChangeHandlers`). Keys, order approval, Agent access itself and
+  anything that deletes data are in neither tool
+  (`src/services/infrastructure/agentSettingsCatalog.ts` › `TRADER_ONLY`). August's own seat has
+  neither tool, so it still cannot move the caps on the paper account it trades. A new control in
+  Settings gets a row in that catalogue or a line in that list.
 - **Any chat.** `desk_state` lists the desk chats, the saved conversations and the bots;
   `desk.read` returns a chat as the trader sees it (`src/services/trade/savedChats.ts` ›
   `wholeChat`). `desk.ask` goes to the chat on screen, or opens the `chat`, `bot` or `newChat` it

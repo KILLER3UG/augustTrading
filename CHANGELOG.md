@@ -5,8 +5,13 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
 ## Unreleased
 
+### Added
+
+- **Connected agents can manage August's settings:** with **Full** Agent access, Claude Code and other connected agents can read and change paper limits, analysis, journal, memory, prompt and model settings. Limits on real trades (risk, leverage, the session guard and exchange caps) appear on a card and change only when you confirm. Exchange keys, order approval and Agent access itself stay with you.
+
 ### Fixes
 
+- August can now propose a change to a session-guard limit you never set yourself. It used to refuse, because it did not count the preset's number as the current value.
 - **Current Claude models work on the Messages connection:** Opus and Sonnet 4.6 and later, Haiku 5 and Fable now get
   adaptive thinking and an effort level instead of the thinking budget and temperature they refuse. The composer's
   `off` sends the lowest effort, because these models cannot turn thinking off. Older Claude models keep the budget.

@@ -20,6 +20,12 @@
  *     lower is tighter.
  *   - minEdgeR: HIGHER is tighter (a higher edge floor refuses more plans).
  *   - guardPreset: 'default' is the tight preset, 'ftmo' the looser one.
+ *   - equityUsd / riskAmountUsd: lower is tighter, except that a risk amount
+ *     set to or from 0 switches between "a fixed amount" and "risk %", and a
+ *     switch is never called tighter.
+ *   - riskConstitution: words, which nothing here can weigh — always loosen.
+ *   - exchange.<connection>.<cap>: a cap on REAL orders; lower, or off, is
+ *     tighter (services/exchange/exchangeLimits).
  *
  * The shape mirrors tradeActionProposal / settlementCorrection: a proposal
  * that resolves on a decision, keyed by its target. One pending proposal per
@@ -27,11 +33,15 @@
  * ongoing and the newest reasoning is the one worth reading.
  */
 
-import { getHarnessSettings } from '../../utils/harnessSettings';
+import { getHarnessSettings, getSessionGuardConfig, RISK_CONSTITUTION_MAX_CHARS } from '../../utils/harnessSettings';
 import { harnessTurn } from '../../utils/harnessMarks';
 import { createProposalLifecycle } from './proposalStoreFactory';
+import {
+    cachedExchangeLimit, exchangeLimitField, exchangeLimitLabel, isExchangeLimitTarget, EXCHANGE_LIMIT_FIELDS,
+    type ExchangeLimitTarget,
+} from '../exchange/exchangeLimits';
 
-export type RiskTarget =
+type HarnessRiskTarget =
     | 'riskPercent'
     | 'defaultLeverage'
     | 'minEdgeR'
@@ -39,10 +49,16 @@ export type RiskTarget =
     | 'guardMaxTradesPerDay'
     | 'guardStreakPause'
     | 'guardPostLossCooldownMin'
-    | 'guardPreset';
+    | 'guardPreset'
+    | 'equityUsd'
+    | 'riskAmountUsd'
+    | 'riskConstitution';
 
-export const RISK_TARGETS: readonly RiskTarget[] = [
-    'riskPercent', 'defaultLeverage', 'minEdgeR',
+export type RiskTarget = HarnessRiskTarget | ExchangeLimitTarget;
+
+/** The limits August holds itself. A connected exchange adds its own caps. */
+export const RISK_TARGETS: readonly HarnessRiskTarget[] = [
+    'equityUsd', 'riskPercent', 'riskAmountUsd', 'riskConstitution', 'defaultLeverage', 'minEdgeR',
     'guardDailyLossPct', 'guardMaxTradesPerDay', 'guardStreakPause',
     'guardPostLossCooldownMin', 'guardPreset',
 ];
@@ -69,8 +85,10 @@ export type RiskChangeCheck =
 /** The value bounds, mirroring the clamps harnessSettings applies on read —
  *  a proposal outside them would be a card for a setting the app refuses to
  *  hold. */
-export const RISK_TARGET_LIMITS: Record<Exclude<RiskTarget, 'guardPreset'>, { min: number; max: number; integer?: boolean; label: string }> = {
+export const RISK_TARGET_LIMITS: Record<Exclude<HarnessRiskTarget, 'guardPreset' | 'riskConstitution'>, { min: number; max: number; integer?: boolean; label: string }> = {
+    equityUsd: { min: 0, max: 1_000_000_000, label: 'account equity (USD; 0 = not set)' },
     riskPercent: { min: 0.1, max: 10, label: 'risk per trade (%)' },
+    riskAmountUsd: { min: 0, max: 100_000, label: 'risk amount per trade (USD; 0 = use risk %)' },
     defaultLeverage: { min: 1, max: 200, integer: true, label: 'default leverage (×)' },
     minEdgeR: { min: -5, max: 5, label: 'minimum edge (R)' },
     guardDailyLossPct: { min: 0.5, max: 10, label: 'daily loss limit (%)' },
@@ -80,7 +98,32 @@ export const RISK_TARGET_LIMITS: Record<Exclude<RiskTarget, 'guardPreset'>, { mi
 };
 
 const isRiskTarget = (v: unknown): v is RiskTarget =>
-    typeof v === 'string' && (RISK_TARGETS as readonly string[]).includes(v);
+    typeof v === 'string' && ((RISK_TARGETS as readonly string[]).includes(v) || isExchangeLimitTarget(v));
+
+/** What the card calls this limit. */
+export const riskTargetLabel = (target: RiskTarget): string => {
+    if (isExchangeLimitTarget(target)) return exchangeLimitLabel(target);
+    if (target === 'guardPreset') return 'session-guard preset';
+    if (target === 'riskConstitution') return 'risk constitution';
+    return RISK_TARGET_LIMITS[target].label;
+};
+
+/** The value in force. A guard limit the trader never set reads as its
+ *  preset's number, because that is the limit being enforced. */
+export const currentRiskValue = (target: RiskTarget): number | string | undefined => {
+    if (isExchangeLimitTarget(target)) return cachedExchangeLimit(target);
+    const settings = getHarnessSettings();
+    const guard = getSessionGuardConfig();
+    switch (target) {
+        case 'guardPreset': return settings.guardPreset ?? 'default';
+        case 'riskConstitution': return settings.riskConstitution ?? '';
+        case 'guardDailyLossPct': return Math.round(guard.dailyLossLimitPct * 10_000) / 100;
+        case 'guardMaxTradesPerDay': return guard.maxTradesPerDay;
+        case 'guardStreakPause': return guard.lossStreakPause;
+        case 'guardPostLossCooldownMin': return guard.postLossCooldownMin;
+        default: return settings[target];
+    }
+};
 
 /** Which way does this change move the risk? The ONE classifier — the card's
  *  colour, its tap count and the contract checks all read it. */
@@ -93,9 +136,15 @@ export const classifyRiskChange = (
         if (current === proposed) return 'same';
         return proposed === 'default' ? 'tighten' : 'loosen';
     }
+    if (target === 'riskConstitution') return current === proposed ? 'same' : 'loosen';
+    if (isExchangeLimitTarget(target) && exchangeLimitField(target) === 'enabled') {
+        if (current === proposed) return 'same';
+        return proposed === 'off' ? 'tighten' : 'loosen';
+    }
     const c = typeof current === 'number' ? current : Number(current);
     const p = typeof proposed === 'number' ? proposed : Number(proposed);
     if (!Number.isFinite(c) || !Number.isFinite(p) || c === p) return 'same';
+    if (target === 'riskAmountUsd' && (c === 0 || p === 0)) return 'loosen';
     // Two axes run the OTHER way: a HIGHER edge floor refuses more plans, and
     // a LONGER cooldown keeps the seat out longer — more of either is tighter.
     // The streak pause is the normal direction (pausing sooner is tighter).
@@ -108,11 +157,26 @@ const coerceValue = (target: RiskTarget, raw: unknown): { ok: true; value: numbe
         if (raw === 'default' || raw === 'ftmo') return { ok: true, value: raw };
         return { ok: false, refused: 'guardPreset must be "default" or "ftmo"' };
     }
-    const limits = RISK_TARGET_LIMITS[target];
+    if (target === 'riskConstitution') {
+        if (typeof raw !== 'string') return { ok: false, refused: 'riskConstitution must be text' };
+        const text = raw.trim();
+        return text.length <= RISK_CONSTITUTION_MAX_CHARS
+            ? { ok: true, value: text }
+            : { ok: false, refused: `riskConstitution must be at most ${RISK_CONSTITUTION_MAX_CHARS} characters` };
+    }
+    if (isExchangeLimitTarget(target) && exchangeLimitField(target) === 'enabled') {
+        if (raw === true || raw === 'on') return { ok: true, value: 'on' };
+        if (raw === false || raw === 'off') return { ok: true, value: 'off' };
+        return { ok: false, refused: `${target} must be true or false` };
+    }
+    const limits: { min?: number; max?: number; integer?: boolean } = isExchangeLimitTarget(target)
+        ? EXCHANGE_LIMIT_FIELDS[exchangeLimitField(target)] : RISK_TARGET_LIMITS[target];
+    const { min = -Infinity, max = Infinity } = limits;
+    if (raw === null || raw === undefined || typeof raw === 'boolean' || String(raw).trim() === '') return { ok: false, refused: `${target} must be a number` };
     const n = typeof raw === 'number' ? raw : Number(String(raw ?? '').trim());
     if (!Number.isFinite(n)) return { ok: false, refused: `${target} must be a number` };
-    if (n < limits.min || n > limits.max) {
-        return { ok: false, refused: `${target} must be between ${limits.min} and ${limits.max}` };
+    if (n < min || n > max) {
+        return { ok: false, refused: `${target} must be between ${min} and ${max}` };
     }
     if (limits.integer && !Number.isInteger(n)) {
         return { ok: false, refused: `${target} must be a whole number` };
@@ -175,15 +239,16 @@ export const checkRiskChangeProposal = (input: {
 export const proposeRiskChange = (input: { target: unknown; value: unknown; reason: unknown }): RiskChangeCheck => {
     const target = (input ?? {}).target;
     if (!isRiskTarget(target)) return { ok: false, refused: 'a risk change needs a known target' };
-    const settings = getHarnessSettings();
-    const currentValue: number | string = target === 'guardPreset'
-        ? (settings.guardPreset ?? 'default')
-        : (settings[target] as number);
+    const currentValue = currentRiskValue(target);
+    if (currentValue === undefined) return { ok: false, refused: `August holds no exchange connection for ${target}` };
     const checked = checkRiskChangeProposal({ target, value: input?.value, reason: input?.reason, currentValue });
     if (!checked.ok) return checked;
     lifecycle.stage(target, checked.proposal);
     return checked;
 };
+
+/** Every card still waiting, the exchange caps included. */
+export const openRiskChanges = (): RiskChangeProposal[] => lifecycle.open();
 
 export const pendingRiskChange = (target: RiskTarget): RiskChangeProposal | undefined => lifecycle.pending(target);
 

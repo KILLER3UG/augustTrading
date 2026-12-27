@@ -27,11 +27,8 @@ import {
     formatApprovalReceiptForModel, formatApprovalUndoneForModel,
     markApprovalReceipt, clearApprovalReceipt, hasApprovalReceipt, recordTraderDecline,
 } from '../services/trade/tradeDecision';
-import {
-    confirmRiskChange, dismissRiskChange, markRiskRevertWindow, riskRevertOf,
-    clearRiskRevertWindow, formatRiskChangeAppliedForModel, formatRiskChangeRevertedForModel,
-    type RiskChangeProposal,
-} from '../services/trade/riskChangeProposal';
+import type { RiskChangeProposal } from '../services/trade/riskChangeProposal';
+import { useRiskChangeHandlers } from './useRiskChangeHandlers';
 import {
     confirmAiSettingChange, dismissAiSettingChange, markAiSettingRevertWindow, aiSettingRevertOf,
     clearAiSettingRevertWindow, formatAiSettingAppliedForModel, formatAiSettingRevertedForModel,
@@ -63,7 +60,7 @@ import type { useTradeLogging } from './useTradeLogging';
 import type { UseTradeJournalActionsResult } from './useTradeJournalActions';
 import { getActiveUsername } from '../utils/activeUser';
 import { harnessTurn } from '../utils/harnessMarks';
-import { getHarnessSettings, getSessionGuardConfig, saveHarnessSettings, type HarnessSettings } from '../utils/harnessSettings';
+import { getHarnessSettings, getSessionGuardConfig, saveHarnessSettings } from '../utils/harnessSettings';
 
 /** One decision card's three verbs, keyed by the proposal it was built from. */
 export interface DecisionCardHandlers {
@@ -77,9 +74,9 @@ export interface DecisionCardHandlers {
     onUndoApproval: (decision: { rowId: string; planId?: string; entryId: string; sessionId?: string }) => void;
     /** Confirm / dismiss / revert a PROPOSED risk-limit or guard-preset
      *  change — written through the settings path the trader owns. */
-    onConfirmRiskChange: (proposal: RiskChangeProposal, sessionId?: string) => void;
+    onConfirmRiskChange: (proposal: RiskChangeProposal, sessionId?: string) => void | Promise<void>;
     onDismissRiskChange: (proposal: RiskChangeProposal) => void;
-    onRevertRiskChange: (proposal: RiskChangeProposal, sessionId?: string) => void;
+    onRevertRiskChange: (proposal: RiskChangeProposal, sessionId?: string) => void | Promise<void>;
     onConfirmAiSettingChange: (proposal: AiSettingProposal, sessionId?: string) => void;
     onDismissAiSettingChange: (proposal: AiSettingProposal) => void;
     onRevertAiSettingChange: (proposal: AiSettingProposal, sessionId?: string) => void;
@@ -378,41 +375,8 @@ export const useDecisionCardHandlers = ({
         chatStore.queueHarnessSignal(formatApprovalUndoneForModel({ planId, rowId }), sessionId);
     }, [loggedTrades, handleDeleteTrades, updateMessages, toast]);
 
-    // ── The risk-limit / guard-preset card (Phase 3) ────────────────────────
-    // The agent PROPOSES (propose_risk_change records a card); this is the only
-    // place a confirm turns into a write, and it goes through the SAME
-    // settings writer the trader's own Settings screen uses — the agent never
-    // touches a risk value. The asymmetry lives on the card (one tap to
-    // tighten, an explicit second tap to loosen); a confirmed change keeps a
-    // revert window, and the model learns both directions in the thread.
-    const handleConfirmRiskChange = useCallback((proposal: RiskChangeProposal, sessionId?: string): void => {
-        // The tapped card's id must still BE the pending proposal: a slot is
-        // superseded in place, and resolving by target alone let a stale
-        // card's tap apply its own change while marking the newer proposal
-        // confirmed (review finding F3).
-        const confirmed = confirmRiskChange(proposal.target, proposal.id);
-        if (!confirmed) return;
-        // The bounds were checked at propose time; the write is the trader's
-        // own settings path, so the value lands exactly as Settings would
-        // write it.
-        const next = { ...getHarnessSettings(), [proposal.target]: proposal.proposedValue } as HarnessSettings;
-        saveHarnessSettings(next);
-        markRiskRevertWindow(proposal.id, proposal.currentValue);
-        chatStore.queueHarnessSignal(formatRiskChangeAppliedForModel(proposal), sessionId);
-    }, []);
-
-    const handleDismissRiskChange = useCallback((proposal: RiskChangeProposal): void => {
-        dismissRiskChange(proposal.target, proposal.id);
-    }, []);
-
-    const handleRevertRiskChange = useCallback((proposal: RiskChangeProposal, sessionId?: string): void => {
-        const window = riskRevertOf(proposal.id);
-        if (!window) return;
-        const next = { ...getHarnessSettings(), [proposal.target]: window.previousValue } as HarnessSettings;
-        saveHarnessSettings(next);
-        clearRiskRevertWindow(proposal.id);
-        chatStore.queueHarnessSignal(formatRiskChangeRevertedForModel(proposal), sessionId);
-    }, []);
+    // The risk-limit card's writers (hooks/useRiskChangeHandlers.ts).
+    const { handleConfirmRiskChange, handleDismissRiskChange, handleRevertRiskChange } = useRiskChangeHandlers(toast);
 
     // ── Commit 4.7's AI-behavior decision cards ──────────────────────────
     // The desk only PROPOSES. These handlers are the sole writers, and they

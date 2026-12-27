@@ -19,7 +19,7 @@ import { ToggleSwitch } from '../shared/ToggleSwitch';
 import { rovingKeyDown } from '../shared/rovingKeys';
 const SCOPES: Array<{ id: AgentScope; label: string; detail: string }> = [
     { id: 'read', label: 'Read only', detail: 'Market reads, analysis, journal and memory reads. Nothing is written, armed or emitted.' },
-    { id: 'full', label: 'Full', detail: 'Also signals, memory and skill edits, standing triggers, background tasks, paper orders, trade log edits, and asking August directly.' },
+    { id: 'full', label: 'Full', detail: 'Also signals, memory and skill edits, standing triggers, background tasks, paper orders, trade log edits, August\'s settings, and asking August directly. A limit on real trades changes only when you confirm its card; your keys, order approval and this switch stay yours.' },
 ];
 
 const BUTTON = 'inline-flex h-7 min-w-6 items-center rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
