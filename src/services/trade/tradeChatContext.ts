@@ -1,10 +1,6 @@
 /**
- * tradeChatContext — the pure half of "the model sees the chart realtime":
- * wraps the freshly-fetched hybrid market packet (which already carries the
- * numeric chart state per timeframe, indicators, funding, OI, book walls,
- * liquidations and session) plus the user's chart drawings in a labeled,
- * timestamped block the trade-panel chat prepends to every outgoing message.
- * Kept pure so the framing is unit-testable without a provider or the network.
+ * Builds the text about the market that goes with each question: the market data, the trader's drawings, armed plans
+ * and rules, with the time they were taken. Pure functions, so it can be tested without a network.
  */
 
 import { phtFullStamp, phtStamp } from '../../utils/timezone';
@@ -25,46 +21,28 @@ export interface TradeChatContextInput {
     fetchedAtMs: number;
     /** The user's drawings on this chart (shape list; '' text when none). */
     drawingsDescription?: string;
-    /** What the canvas literally displays right now (last bars + mark +
-     *  levels), from TradingChart's imperative snapshot. Distinct from the
-     *  packet: the packet is fetched data, this is what got PAINTED. */
+    /** What the chart shows right now (last candles, price, levels). The packet is loaded separately and can differ. */
     onScreenDescription?: string;
-    /** The harness level-watch's armed plans for this symbol (one
-     *  describePlanForModel block per plan, joined) — the model always
-     *  knows the live plan and which levels already fired, even without a
-     *  fresh signal. */
+    /** The armed plans for this coin and which of their levels were already reached. */
     plansDescription?: string;
-    /** The chart's live websocket mark (markPrice@1s) captured at send
-     *  time. When present it is stamped onto the packet so a cached
-     *  snapshot can never read as a fresh price move. */
+    /**
+     * The chart's live price when the question was sent. It is written next to the packet, so that older data isn't
+     * read as a move.
+     */
     liveMarkPrice?: number | null;
-    /** The chart's forming candle (last element of the painted candles —
-     *  updated live by the kline websocket). Stamped onto the packet so its
-     *  REST-snapshot candle rows can't contradict what the user watches. */
+    /** The candle still open on the chart, so that the packet's last candle doesn't contradict what the trader sees. */
     formingCandle?: FormingCandle | null;
-    /** The coin's last stored post-mortem, pre-rendered by
-     *  `diagnosisBriefBlock` (REFERENCE ONLY framing included). E7 extended
-     *  to the ordinary desk read: the loop's lesson rides the context, not
-     *  only the emit receipt. '' or undefined renders nothing. */
+    /** The coin's last review, already as text. Empty shows nothing. */
     postMortemBrief?: string;
-    /** The seat's context window, when the caller knows it. Sizing the packet
-     *  budget against the REAL window is the point — a 1M-window seat and a
-     *  32k one should not be sent the same packet. */
+    /** The model's context window, if known. It sets how long the packet may be. */
     contextWindowTokens?: number;
     /** Journal row count, used to expire learned rules by trade count. */
     currentTradeCount?: number;
-    /** Clock for the age stamp. Defaults to now; injectable so the sentence a
-     *  model reads about a packet's staleness is testable without a timer. */
+    /** The time now; tests pass their own. */
     nowMs?: number;
 }
 
-/**
- * How much of the model's window the per-message packet may occupy.
- *
- * A fraction, not a flat number, so a small-window seat is not handed a packet
- * designed for a large one. The absolute cap is the guard for big windows,
- * which is why both feed `windowBudgetTokens` — it takes the smaller.
- */
+/** The share of the window the packet may take. A fixed limit on top of it covers very large windows. */
 const PACKET_WINDOW_FRACTION = 0.10;
 const PACKET_TOKEN_CAP = 6_000;
 
@@ -80,26 +58,21 @@ export interface FormingCandle {
 /** Price formatting tiers shared with the packet's own rendering. */
 const fmtPx = (v: number): string => (v >= 1000 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toFixed(6));
 
-/** One price-stamp line pinning the packet to the chart's websocket mark —
- *  the snapshot-vs-live seam in a single sentence. Shared with the desk-tool
- *  packet path (get_market_packet) so both stamps read identically. */
+/** One line with the chart's live price. get_market_packet uses it too. */
 export const formatLiveMarkStamp = (price: number): string =>
     `[PRICE STAMP — live perp mark from the chart's markPrice@1s feed: $${fmtPx(price)}, this is "now". The packet's own price is a REST snapshot; where they differ, the stamp wins.]`;
 
-/** One line pinning the packet to the chart's LIVE forming candle (the
- *  ws-updated tail the user is watching right now). */
+/** One line with the candle that is still open on the chart. */
 export const formatFormingCandleLine = (candle: FormingCandle, interval?: string): string => {
     const ivl = interval ? `${interval} ` : '';
     const last = interval ? `last ${interval} ` : 'last ';
     return `[LIVE CANDLE — the forming ${ivl}candle on the chart right now: O ${fmtPx(candle.open)} H ${fmtPx(candle.high)} L ${fmtPx(candle.low)} C ${fmtPx(candle.close)} (kline websocket, live). The packet's ${last}candle row is a REST snapshot — this one is current.]`;
 };
 
-/** The packet's own age, in the sentence the model reads.
- *
- * `fetchedAtMs` alone asks the seat to subtract two clock times it cannot see,
- * and the cache in `chatTurnRunner` legitimately serves a packet up to 8 s old.
- * So the age is STATED, and past a minute it is named STALE with the remedy —
- * the seat must not read an eight-second-old snapshot as the live tape. */
+/**
+ * How old the packet is, in words. A packet can come from the cache; after a minute it is called STALE, together with
+ * what to do about it.
+ */
 export const packetAgeNote = (fetchedAtMs: number, nowMs: number): string => {
     const ageSec = Math.max(0, Math.floor((nowMs - fetchedAtMs) / 1000));
     if (ageSec < 60) return `${ageSec}s old`;
@@ -109,33 +82,21 @@ export const packetAgeNote = (fetchedAtMs: number, nowMs: number): string => {
 
 export const buildTradeChatContext = ({ symbol, interval, packetMarkdown, fetchedAtMs, drawingsDescription, onScreenDescription, plansDescription, postMortemBrief, liveMarkPrice, formingCandle, contextWindowTokens, currentTradeCount, nowMs }: TradeChatContextInput): string => {
     const when = phtFullStamp(fetchedAtMs);
-    // The trader's confirmed session plan and learned rules ride EVERY turn.
-    // Both formatters return '' when there is nothing in force, so the context
-    // stays quiet for a trader who has not confirmed either kind of card.
+    // The trader's plan for the day and learned rules come with every question. Both are empty when there are none.
     const sessionPlanBlock = formatSessionPlanContextSummary();
-    // What the desk's own reviews taught it rides beside the trader-confirmed
-    // rules: the seat opens every turn already knowing it (learning/deskReview).
+    // What the desk learned from its own reviews.
     const activeRulesBlock = [
         formatActiveRulesContextSummary(getActiveUsername(), currentTradeCount ?? 0, nowMs ?? Date.now()),
         deskKnowledgeBlock(getActiveUsername(), nowMs ?? Date.now()),
     ].filter(Boolean).join('\n\n');
-    // A failed fetch is the app's OWN sentinel, not a parenthetical: the same
-    // marker every other withheld read uses, so the seat cannot file an outage
-    // as "there was nothing to find" and the cache/evidence paths can test it.
+    // The same mark as for every other failed read, so that the model doesn't take a failure for "nothing found".
     const rawPacket = (packetMarkdown || '').trim() || dataUnavailable(
         'market packet',
         `the live fetch had returned nothing by ${when} PHT`,
         'Nothing about this chart was measured, so its state is UNKNOWN — say so and call get_market_packet or get_chart_view instead of guessing',
     );
-    // The packet is the only unbounded section here, and it is the one this
-    // block was previously concatenating with no cap at all — routine charts
-    // rode 8-12k chars into EVERY message, including one-word questions.
-    //
-    // Clipped HERE rather than head-slicing the assembled block. The read
-    // rules (the PRICES freshness note and both tool paragraphs) are the TAIL
-    // of that assembly, and a head-slice eats exactly them: the same failure
-    // already shipped once inside formatHybridPacket, where the SMC
-    // block was moved up for this reason and the read rules were not.
+    // Only the packet is shortened, and here. Cutting the finished text would remove its end, where the rules for
+    // reading the prices are.
     const rawTotal = rawPacket.length;
     const room = charsForTokens(
         windowBudgetTokens(PACKET_WINDOW_FRACTION, PACKET_TOKEN_CAP, contextWindowTokens)
@@ -159,16 +120,10 @@ export const buildTradeChatContext = ({ symbol, interval, packetMarkdown, fetche
         activeRulesBlock,
         (postMortemBrief || '').trim(),
         (drawingsDescription || '').trim(),
-        // The two static tool paragraphs that rode here on EVERY message now
-        // live once in the cached system prompt (tradingKernel › DESK TOOLS):
-        // re-sending them cost tokens per turn, and they still named retired
-        // writers (skill_write, write_memory_note, amend_memory, forge_tool).
     ].filter(Boolean).join('\n\n');
 };
 
-/** The on-screen read for the model: the last painted candles + live mark +
- *  drawn levels, straight from the canvas snapshot (what the user ACTUALLY
- *  sees, not a fresh network fetch). Structural input so it stays pure. */
+/** What the chart shows: the last candles, the live price and the drawn levels. */
 export const describeChartSnapshotForModel = (snap: {
     candles: { time: number; open: number; high: number; low: number; close: number }[];
     markPrice: number | null;
@@ -184,20 +139,13 @@ export const describeChartSnapshotForModel = (snap: {
     } | null;
 }): string => {
     if (!snap || snap.candles.length === 0) return '';
-    // Candle stamps in Philippine time — the model quotes the clock the user
-    // sees, never UTC to convert. These candles come from the CANVAS snapshot,
-    // whose `time` is lightweight-charts UNIX SECONDS, so this ×1000 is the
-    // correct conversion; the desk-tool rows use KlineService's MILLISECONDS
-    // and must not multiply again (utils/klineRows.ts).
+    // In Philippine time, the clock the trader sees. These times are in seconds, so × 1000; the candles of the desk
+    // tools are already in milliseconds.
     const rows = snap.candles.map(c =>
         `${phtStamp(c.time * 1000)} O${c.open} H${c.high} L${c.low} C${c.close}`,
     ).join('\n');
-    // The window the canvas is showing. Without it the model is asked to name
-    // shapes against 30 painted candles while the chart holds 1000 bars and no
-    // bar index or timestamp was ever given — so "the swing high from 300 bars
-    // ago" is not merely discouraged, it is UNEXPRESSIBLE. This also tells it
-    // where the renderer clips, which is the same clip the draw receipt now
-    // reports honestly.
+    // Which part of the chart is visible, and how many candles are loaded. Otherwise the model couldn't name a candle
+    // outside the visible part.
     const vis = snap.visibleRange
         ? [
             `Visible window: ${Math.round(snap.visibleRange.priceLow)}–${Math.round(snap.visibleRange.priceHigh)} (price scale) · ${snap.visibleRange.barsVisible} of ${snap.visibleRange.barsLoaded} loaded bars on screen`,
@@ -218,19 +166,14 @@ export const describeChartSnapshotForModel = (snap: {
 };
 
 /**
- * High-signal, prompt-cache-safe Tier 0 chart manifest injected inside the
- * latest user turn wrapper (never in the static system prompt). Carries
- * `chartRevision`, `liveMark`, forming & last closed OHLC, `atr14`, active
- * study values, evaluated User vs AI `#D1..#Dn` drawings, armed plans,
- * session plan, active rules, and any mid-session skill/memory delta note.
+ * The line between the market text and the question. The text goes into the question's message and not into the system
+ * prompt, so that the provider's cache still works.
  */
 export const TRADER_QUESTION_MARKER = '---\nTrader question:\n';
 
 /**
- * Assemble the user-role turn payload so attached chart context, files, and
- * panel room transcripts always sit ABOVE the trader's actual question at the
- * very end. Keeps fast/preview models focused on answering the question rather
- * than continuing or echoing trailing context blocks.
+ * Puts market text, files and the room's messages first and the question last. Fast models would otherwise continue the
+ * text instead of answering.
  */
 export const composeUserTurnMessage = (input: {
     contextBlock?: string;
@@ -249,10 +192,7 @@ export const composeUserTurnMessage = (input: {
     return `${contextParts.join('\n\n')}\n\n${TRADER_QUESTION_MARKER}${question}`;
 };
 
-/**
- * Extract only the trader's raw question from a wrapped user turn message so
- * hint matchers and guards never match against `[CHART MANIFEST]` boilerplate.
- */
+/** Only the question itself, without the text around it, so that searches for hints don't match the market text. */
 export const extractTraderQuestion = (content: string): string => {
     if (typeof content !== 'string' || !content) return '';
     const idx = content.lastIndexOf(TRADER_QUESTION_MARKER);
@@ -278,18 +218,8 @@ export const buildTier0UserTurnContext = (
 };
 
 /**
- * The system prompt, in FOUR layers (clean-prompt ruling):
- *   (1) IDENTITY & DESK ROLE — what this is and how the trader works with it.
- *   (2) HARD RULES — the 6 non-negotiables; everything else is guidance.
- *   (3) VERIFICATION WORKFLOW — how a claim earns its way into an answer.
- *   (4) TOOL DISPATCH & OUTPUT FORMATS — one line per tool plus the wire
- *       formats (Key Levels fence, memory entry shape) the app parses.
- *
- * Rules ALREADY enforced in code live here only as one-line reminders — the
- * refusal gates (seat allow-list, memory-off, skill pen, provenance, session
- * guard, R:R floor) run in the executor regardless of what the prompt says.
- * The Risk Constitution rides the frozen prefix SEPARATELY (user-authored,
- * length-capped — see systemPromptFor), never inside this constant.
+ * The system prompt: who August is, the fixed rules, how to check a claim, and the tools with their formats. The
+ * important rules are also enforced in code. The trader's own risk rules are added separately (systemPromptFor).
  */
 /** Lean Desk system prompt composed from the shared canonical `tradingKernel`. */
 export const TRADE_CHAT_SYSTEM_PROMPT = buildTradeChatSystemPrompt('standard');

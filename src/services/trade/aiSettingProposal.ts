@@ -1,25 +1,6 @@
 /**
- * aiSettingProposal — the agent's PROPOSED toggle of an AI-behavior setting,
- * and what the trader did with it.
- *
- * WHY THIS EXISTS. Commit 4.7 took the AI-behavior switches out of Settings:
- * `Hybrid Intelligence` and `Desk Tools` are no longer hand-editable in the
- * modal. The trader still owns them — now the desk MAY PROPOSE a change and
- * the trader applies it on a decision card, through the same settings writer
- * the Settings screen would use. This module is the store behind that card.
- * It mirrors riskChangeProposal (and strategyActivation) on purpose: one
- * pending proposal per target, keyed by target, with decisions keyed by the
- * proposal's unique id so a new card never inherits an older decision.
- *
- * ASYMMETRY (the owner's rule): TURNING A CAPABILITY OFF is a tightening —
- * one tap. TURNING IT ON is a loosening — the card prints the before/after and
- * needs an explicit second tap (arm → confirm). A capability the desk switches
- * on for itself is the direction that can hurt, so it never lands on the tap
- * that proposed it.
- *
- * The tool NEVER writes a setting. `proposeAiSettingChange` only records;
- * App's confirm handler writes through setIsHybridIntelligenceEnabled /
- * saveHarnessSettings, marks the revert window and notes the thread.
+ * A model may propose to switch live data or the desk tools on or off, but only the trader does it, on a card. Off
+ * takes one tap, on takes two. There is one open proposal per setting; a new one replaces it.
  */
 
 import { getHarnessSettings } from '../../utils/harnessSettings';
@@ -37,8 +18,7 @@ export interface AiSettingProposal {
     target: AiSettingTarget;
     /** Why, in the agent's words. Printed on the card. */
     reason: string;
-    /** The value in force when the agent proposed (stamped at propose time —
-     *  the card's "before" is a fact, never re-derived). */
+    /** The value when it was proposed; the card shows it as "before". */
     currentValue: boolean;
     proposedValue: boolean;
     /** OFF is a tighten (one tap); ON is a loosen (arm → confirm). */
@@ -55,13 +35,8 @@ export type AiSettingCheck =
 const isAiSettingTarget = (v: unknown): v is AiSettingTarget =>
     typeof v === 'string' && (AI_SETTING_TARGETS as readonly string[]).includes(v);
 
-// ── The live Hybrid Intelligence flag ───────────────────────────────────────
-// Unlike deskToolsEnabled this is NOT a harness setting: it lives in App state
-// and is persisted in the user profile. A tool executor has no React state, so
-// App mirrors the value here on every change; before that mirror exists (first
-// boot, a probe) the durable profile is the fallback. Never guess OFF — a
-// guessed "before" would refuse a legitimate OFF proposal or mint a false
-// ON→OFF card for a capability that was already on.
+// Whether live data is on. The app keeps this in the profile, not in the harness settings, and passes on every change.
+// Before the first one, the profile is read. Never guess "off".
 
 let hybridMirror: boolean | undefined;
 
@@ -86,9 +61,7 @@ export const currentHybridIntelligenceEnabled = async (): Promise<boolean> => {
 export const AI_SETTING_REVERT_WINDOW_MS = 60_000;
 
 const MAX_PROPOSALS = 200;
-/** Pending is keyed by target; the decision by the PROPOSAL id — a second
- *  proposal for the same setting is a new decision and must not inherit the
- *  previous one's state. */
+/** Open proposals by setting, decisions by the id of the proposal. */
 const lifecycle = createProposalLifecycle<
     AiSettingTarget,
     AiSettingProposal,
@@ -138,10 +111,10 @@ export const checkAiSettingProposal = (input: {
     };
 };
 
-/** Record a proposal. `deskToolsEnabled` is read from live settings when the
- *  caller omits `currentValue`; `hybridIntelligence` lives in App state, so a
- *  caller that has no value defaults it to OFF (the build default). A pending
- *  proposal for the same target is superseded in place. */
+/**
+ * Notes a proposal; it replaces an open one for the same setting. Without `currentValue`, the desk tools are read from
+ * the settings, and live data counts as off.
+ */
 export const proposeAiSettingChange = (input: {
     target: unknown;
     value: unknown;
@@ -168,16 +141,14 @@ export const pendingAiSettingChange = (target: AiSettingTarget): AiSettingPropos
 
 export const aiSettingChangeStateOf = (proposalId: string): AiSettingChangeState | undefined => lifecycle.state(proposalId);
 
-/** `expectedId` is the id of the card that was tapped. A pending proposal is
- *  superseded in place, so resolving by target alone could apply an OLD change
- *  while marking the NEW proposal decided. A mismatch is a no-op. */
+/** `expectedId` is the id of the tapped card. An older card's tap must do nothing. */
 export const confirmAiSettingChange = (target: AiSettingTarget, expectedId?: string): AiSettingProposal | undefined =>
     lifecycle.confirm(target, expectedId);
 
 export const dismissAiSettingChange = (target: AiSettingTarget, expectedId?: string): boolean =>
     lifecycle.dismiss(target, expectedId);
 
-// ── The revert window ────────────────────────────────────────────────────────
+// Undo
 
 export const markAiSettingRevertWindow = (
     proposalId: string,
@@ -201,8 +172,7 @@ export const aiSettingRevertOf = (
 
 export const clearAiSettingRevertWindow = (proposalId: string): void => { lifecycle.clearRevert(proposalId); };
 
-/** The newest live revert, for a Settings UI that wants to offer "Undo" after
- *  a card was confirmed on the dock. Never returns an expired window. */
+/** The newest change that can still be undone, for a button in Settings. */
 export const latestAiSettingRevert = (nowMs = Date.now()): {
     proposalId: string;
     target: AiSettingTarget;
@@ -215,8 +185,7 @@ export const latestAiSettingRevert = (nowMs = Date.now()): {
         : undefined;
 };
 
-/** Hydration: a pending card mirrored into a persisted Message comes back
- *  after a reload with the stores empty — seed the slot so it stays live. */
+/** After a reload: brings back an open card that was stored with its message. */
 export const seedAiSettingChangeForHydration = (
     proposal: AiSettingProposal,
     decidedState?: AiSettingChangeState,
@@ -227,7 +196,7 @@ export const __clearAiSettingChangesForTests = (): void => {
     hybridMirror = undefined;
 };
 
-// ── The notes the model reads after the trader decides ──────────────────────
+// Notes to the model
 
 export const formatAiSettingAppliedForModel = (p: AiSettingProposal): string => harnessTurn(
     `[AI SETTING APPLIED — the app, not the trader] The trader CONFIRMED your proposal:`

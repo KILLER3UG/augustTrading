@@ -1,40 +1,8 @@
 /**
- * SelfModificationService — the rails on an agent that edits its own harness.
- *
- * The capability is real, and so is the ceiling. Two surfaces actually change
- * how this app behaves, and both are already wired into every run:
- *
- *  - `config` tier — the behavior knobs the harness reads per call
- *    (`responseEffort`). Applied immediately, ledgered, and
- *    AUTO-REVERTED when the window closes. This is what makes the agent faster
- *    or less forgetful for the work in front of it, without letting a
- *    mid-task guess become tomorrow's default.
- *
- * There was also a `shadow` tier — prompt overrides judged against closed
- * trades. It is GONE (O-148, owner ruling 2026-11-17): its comparison ran
- * against an A/B lane that changed what no run was sent (O-140), so a
- * promote/revert verdict measured noise. The ledger's legacy `shadow` /
- * `promoted` rows still parse and still revert (the switch-off path and
- * `revertSelfChange` handle them), but nothing writes the tier anymore.
- *
- * Phase 4 (4.7, owner 2026-11-18): the Settings prompt editor went READ-ONLY
- * — the desk's `propose_self_change { kind: "prompt" }` is the one writer for
- * a prompt override now (`proposePromptChange` below): applies immediately,
- * ledgered with the previous text, NOT auto-reverted; `revertSelfChange` and
- * the trader's Reset both restore. This is a real write, not the dead shadow
- * lane: no run is A/B-judged, the ledger is the accountability.
- *
- * What is NOT here, on purpose:
- *  - Risk. Sizing, leverage, the edge floor, the session guard and outcome
- *    settlement are the trader's, and the deny list says so by name.
- *  - Privacy and the off-switch. `sensitiveMemoryEnabled` and the memory
- *    switch stay owner-only.
- *  - `selfModificationMode` itself. Nothing in this file may widen its own
- *    authority, and the desk tool that reaches this file cannot turn it on.
- *  - Skills. They are documents written through `writeSkillFile`; no
- *    self-change target may write one.
- *  - Skills. Already listed above; a prompt override is NOT a skill, and a
- *    self-change target may not write one.
+ * The rules for a model that changes August itself. It can change a few settings, which end by themselves after a
+ * while, and a prompt, which stays until someone takes it back. Every change is written down with the value from
+ * before, and the trader can undo it. Risk, sizes, limits and the closing of trades can't be changed here. Older rows
+ * can still have the states `shadow` and `promoted`; nothing sets them any more, but they can be undone.
  */
 
 import {
@@ -50,14 +18,14 @@ import { SelfChangeSchema, type SelfChange, type SelfChangeActor, type SelfModMo
 
 /** How long a config-tier change stays in force before it reverts itself. */
 export const SELF_CHANGE_WINDOW_MS = 24 * 3600_000;
-/** A target may not be re-changed inside this window, so the agent cannot
- *  oscillate a knob to chase a result. Measured from the newest row naming it. */
+/**
+ * The same thing can't be changed again within this time, so that the model doesn't chase a result by switching back
+ * and forth.
+ */
 export const SELF_CHANGE_COOLDOWN_MS = 6 * 3600_000;
 /** Simultaneous in-force config changes, all tiers included. */
 export const MAX_LIVE_SELF_CHANGES = 8;
-/** LEGACY (read-only): the shadow tier's evidence bar, kept only as the
- *  number the old ledger rows' evidence strings quote. Nothing settles
- *  against it anymore. */
+/** Only for the text of older rows. */
 export const SHADOW_MIN_TRADES_PER_SIDE = 5;
 export const SHADOW_MIN_WINRATE_GAP_PP = 8;
 
@@ -76,7 +44,7 @@ const newId = (tier: SelfChange['tier'], target: string): string => {
     return `${tier}-${clean}-${Date.now().toString(36)}-x`.slice(0, 60);
 };
 
-/** ── The knob whitelist ─────────────────────────────────────────────────── */
+/** What may be changed */
 
 type KnobDecode =
     | { ok: true; stored: string; apply: (username: string) => void }
@@ -85,8 +53,7 @@ type KnobDecode =
 interface KnobDef {
     label: string;
     read: () => string;
-    /** Decode + clamp a proposed JSON value. `ok:false` means refused, with the
-     *  reason attached — a knob never silently accepts what it cannot use. */
+    /** Reads a proposed value and keeps it within its limits. `ok: false` means refused, with the reason. */
     decode: (raw: string) => KnobDecode;
     hint: string;
 }
@@ -130,17 +97,11 @@ const modeRank: Record<SelfModMode, number> = { off: 0, config: 1 };
 
 export const getSelfModMode = (): SelfModMode => getHarnessSettings().selfModificationMode;
 
-/** Owner-only. The Settings surface calls this; no desk tool may, and the
- *  knob whitelist above has no entry that reaches it. Turning the mode OFF
- *  also undoes what the agent did with it: a trader who pulls the switch is
- *  not asking for its effects to ride every run until the windows happen to
- *  close. */
+/** Only for the trader, from Settings; no tool reaches it. Switching it off also undoes the model's changes. */
 export const setSelfModMode = async (mode: SelfModMode, username = getActiveUsername()): Promise<SelfModMode> => {
     saveHarnessSettings({ selfModificationMode: mode });
     if (mode === 'off') {
-        // Active, shadow AND promoted: a promoted override is still the
-        // agent's text steering the next run, and a trader who pulls the
-        // switch is not asking for that to keep riding.
+        // `promoted` too: it is still the model's text.
         const live = liveSelfChanges().filter(r => r.actor === 'agent');
         for (const row of live) {
             const res = await revertSelfChange(row.id, 'owner', {
@@ -173,8 +134,7 @@ const requireMode = (need: SelfModMode, opts: SelfModActorOptions): string | nul
 const newestRowAt = (target: string): SelfChange | null =>
     listSelfChanges().find(r => r.target === target) ?? null;
 
-/** Who is allowed to ask at all. Checked first, so a seat that cannot write
- *  never learns anything about the value it wanted. */
+/** Checked first, so that someone without permission learns nothing about the value. */
 const permissionCheck = (need: SelfModMode, opts: SelfModActorOptions): string | null => {
     const modeError = requireMode(need, opts);
     if (modeError) return modeError;
@@ -184,13 +144,9 @@ const permissionCheck = (need: SelfModMode, opts: SelfModActorOptions): string |
     return null;
 };
 
-/** The churn rails. Checked AFTER the payload is known to be valid, so a call
- *  that could never have applied does not get a cooldown lecture instead of
- *  the reason it is wrong. */
+/** Checked last, so that a wrong value gets the real reason and not "too soon". */
 const churnCheck = (target: string): string | null => {
-    // The ceiling counts PENDING changes (active or still measuring), not
-    // promoted ones: an edit the evidence already accepted is settled
-    // knowledge, not churn, and it must not occupy a slot forever.
+    // Only changes that are still open count.
     const pending = listSelfChanges().filter(r => r.status === 'active' || r.status === 'shadow');
     if (pending.length >= MAX_LIVE_SELF_CHANGES) {
         return `refused: ${pending.length} self-changes are already in force or in shadow (the ceiling is ${MAX_LIVE_SELF_CHANGES}). Revert one with revert_self_change before proposing another.`;
@@ -267,9 +223,10 @@ export const proposeKnobChange = async (
 };
 
 /** The one undo path. Owner rows are not the agent's to revert. */
-/** A prompt override the agent proposes: the trader-readable text changes
- *  NOW (like a knob) but is NOT time-boxed — the ledger row records the
- *  previous text, and `revertSelfChange` already knows the `prompt:` shape. */
+/**
+ * A prompt the model proposes. It applies at once and doesn't end by itself. The text from before is kept, for
+ * `revertSelfChange`.
+ */
 export const proposePromptChange = async (
     promptId: string,
     text: string,
@@ -317,8 +274,7 @@ export const revertSelfChange = async (
 ): Promise<SelfModResult> => {
     const row = getSelfChange(id);
     if (!row) return { ok: false, error: `no self-change "${id}". list_self_changes prints every row.` };
-    // A promoted row is only the trader's to pull back: the party that won the
-    // evidence argument does not get the last word over the outcome it produced.
+    // A promoted change can only be undone by the trader.
     const revertible = row.status === 'active' || row.status === 'shadow'
         || (row.status === 'promoted' && by !== 'agent');
     if (!revertible) {
@@ -369,13 +325,10 @@ export const expireSelfChanges = async (
     return done;
 };
 
-
-
 export const openKnobNames = (): string[] => Object.keys(KNOBS);
 
 export const knobHint = (key: string): string | undefined => KNOBS[key]?.hint;
 
-/** Belt for callers that patch settings directly: the blocked keys, so a write
- *  path outside this service can check the same list rather than invent one. */
+/** Is this setting off limits? For other places that write settings. */
 export const isBlockedKnob = (key: keyof HarnessSettings | string): boolean =>
     Object.prototype.hasOwnProperty.call(BLOCKED_KNOB_REASONS, key);

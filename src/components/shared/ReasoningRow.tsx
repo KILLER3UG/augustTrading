@@ -17,50 +17,27 @@ export interface ReasoningRowProps {
     thinking: string;
     /** Live stream in progress — shows the live duration. */
     running?: boolean;
-    /** Reveal the trace whenever its containing work card is visible. Tool
-     *  rounds use this so opening "Thought for Xs · N tools" shows the prose
-     *  beside each tool, not another layer of collapsed labels. */
+    /** Open from the start. Used inside an opened work card, so that the text shows at once. */
     defaultOpen?: boolean;
     /** A frozen work duration from the persisted run — what a reloaded row
      *  shows after the live clock is gone. */
     persistedMs?: number;
-    /** Epoch-ms the turn started. Live and settled durations read this first,
-     *  so a row remounted by a surface hop keeps counting from the real start
-     *  instead of from its own mount. */
+    /** When the turn started. The time goes on correctly even if the row is drawn anew. */
     startedAt?: number;
     /** Row label. */
     label?: string;
-    /** Settled headline. A reasoning-only turn is the turn's whole receipt,
-     *  so it uses the reference "Thought for 14s" (`thoughtForLabel`); a thought
-     *  step inside a tool card keeps "Thinking complete". Live rows are
-     *  unaffected — they always read "Thinking". */
+    /** The title at the end: "Thinking complete", or "Thought for 14s" for a turn that only thought. */
     settledLabel?: 'thinking' | 'thoughtFor';
     className?: string;
     tokens?: number;
-    /** `step`: a thought INSIDE the work card. Settled, it is one line of its
-     *  own text (the reference's "I'm wondering whether…" row) that opens in
-     *  place to the full thought; running, it is the live trace as before. */
+    /** `step` is a thought inside a work card: one line of its text that opens in place. */
     variant?: 'row' | 'step';
 }
 
 /**
- * Collapsible thinking row, built on a native `<details>`.
- *
- * The reference is one quiet line — a small bulb, “Thinking complete”, a muted
- * duration and a chevron — with the trace as a flat, muted, left-ruled block
- * underneath. No box, no fill, no second card: the answer is the primary
- * element and the trace is its receipt.
- *
- *  · RUNNING + collapsed = “Thinking” and a soft glyph pulse; no spinner, no
- *    scrolling trace. The trace never previews raw (models lean on `**`
- *    markdown; it must never leak into the transcript).
- *  · SETTLED + collapsed = “Thinking complete · 14s”; the frozen duration
- *    persists so the row still reads as a real step.
- *  · EXPANDED = the trace, muted at the small size, max-height 16rem with its
- *    own scroll, and a copy chip on hover/focus.
- *
- * The body stays in the DOM when collapsed (the caller may inspect it), and a
- * manual toggle always wins over the live state.
+ * One quiet line for the model's thinking: "Thinking", then "Thinking complete · 14s". It opens to the full text with
+ * its own scrolling and a copy button. The text stays in the page while closed. What the trader opened or closed by
+ * hand stays that way.
  */
 const ReasoningRow: React.FC<ReasoningRowProps> = ({
     thinking,
@@ -74,8 +51,7 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
     tokens,
     variant = 'row',
 }) => {
-    // Collapsed by default, also while running (owner, 2026-12-14): the row
-    // reads "Thinking · 12s" and the trace opens only when the trader asks.
+    // Closed at the start, also while running.
     const [open, setOpen] = useState(defaultOpen && variant !== 'step');
     const [stepOpen, setStepOpen] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -89,11 +65,9 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
             : null,
     );
     const [settledSeconds, setSettledSeconds] = useState<number | null>(null);
-    // The live body only follows the stream's bottom while the reader IS at
-    // the bottom — scrolling up to re-read must win over the auto-follow.
+    // Follows the text only while the reader is at the bottom.
     const bodyPinnedRef = useRef(true);
-    // Encrypted reasoning (an opaque `rt1.0.…` blob some gateways put in the
-    // reasoning field) is removed before anything renders: it is not a trace.
+    // Some gateways send encrypted thinking; it can't be read, so it is removed.
     const readable = useMemo(() => readableReasoning(thinking), [thinking]);
     const encryptedOnly = readable.trim().length === 0 && thinking.trim().length > 0;
     const trimmed = readable.trim();
@@ -108,9 +82,7 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
             const start = startedAtRef.current;
             setSettledSeconds(start !== null ? Math.max(0, Math.round((Date.now() - start) / 1000)) : null);
             startedAtRef.current = null;
-            /* Standalone thoughts fold on settle. A thought inside a tool
-               card stays revealed: the trader opened that card to read the
-               work, and every received round belongs beside its tool. */
+            /* Closes at the end, except inside a work card. */
             if (!defaultOpen) setOpen(false);
         }
         wasRunningRef.current = running;
@@ -127,25 +99,13 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
         return subscribeSharedTicker(() => setLiveSeconds(elapsed()));
     }, [running, turnStartMs]);
 
-    // The trace is written letter by letter only while it is being WATCHED
-    // (expanded and running); a collapsed row must not tick 60 times a second
-    // for text nobody can see. Expanding shows the trace received so far and
-    // types the rest.
-    //
-    // The reveal runs against the RAW trace, never the peeled one: the raw
-    // stream is append-only, while stripTraceMarkers is not — a marker that
-    // completes mid-stream (`*this*`, `## `, `---`) removes characters from
-    // the middle of the peeled text, which the reveal would read as "a new
-    // turn" and retype the trace from its first letter. The peel runs on the
-    // revealed slice instead, so markers vanish as they complete and the
-    // reveal index only ever moves forward.
+    // Written letter by letter only while it is open. It counts letters of the raw text: cleaning removes signs in the
+    // middle, which would look like a new text and start again.
     const rawReveal = useLetterReveal(revealSource, running && open);
     const visibleTrace = useMemo(() => stripTraceMarkers(rawReveal), [rawReveal]);
 
-    // The watched trace dissolves in by word, like the answer. The peel can
-    // drop characters mid-trace (a marker completing), so a non-append resets
-    // to ONE settled prefix (id 0, no fade) — never re-fading the whole trace.
-    // Written during render: the derived-cache idiom (conventions.md).
+    // New words fade in. If cleaning removed something, all of it counts as shown. Written during render, see
+    // conventions.md.
     const traceChunksRef = useRef<StreamFadeChunk[]>([]);
     let traceChunks: StreamFadeChunk[] = [];
     if (running && open) {
@@ -179,15 +139,12 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
         ? Math.max(0, Math.round(persistedMs / 1000))
         : null;
     const seconds = running ? liveSeconds : settledSeconds ?? frozenSeconds;
-    // A reasoning-only turn IS the receipt: its settled headline is the same
-    // "Thought for 14s" the card header prints. Use the ONE helper for the
-    // phrase, and drop the separate "· 14s" meta so it is not printed twice.
+    // "Thought for 14s" already has the time, so it isn't shown a second time.
     const thoughtSeconds = !running && settledLabel === 'thoughtFor' && label === 'Thinking'
         ? Math.max(1, typeof seconds === 'number' && Number.isFinite(seconds) ? Math.round(seconds) : 1)
         : null;
     const meta = seconds !== null && thoughtSeconds === null ? formatElapsed(seconds) : null;
-    // While running: "Thinking"; once settled: "Thinking complete", or the
-    // reference "Thought for 14s" on a reasoning-only turn (custom labels win).
+    // A custom title wins.
     const rowLabel = label !== 'Thinking'
         ? label
         : running
@@ -197,8 +154,7 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
                 : 'Thinking complete';
 
     if (encryptedOnly) {
-        // Nothing readable to open: one static line that still records the
-        // step and its duration, and says why there is no trace.
+        // Nothing to read: one line with the time and the reason.
         return (
             <div className={`thinking-row reasoning-row ${className}`.trim()} data-testid="thinking-block" data-state={running ? 'running' : 'ok'}>
                 <div className="reasoning-row-summary !cursor-default" title="This provider returns its reasoning encrypted; only the model can read it.">
@@ -280,9 +236,7 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
         >
             <div className="relative pr-8">
                 {running && open ? (
-                    // While the trace is being WATCHED it types raw: a markdown
-                    // re-parse per revealed letter is expensive and flickers,
-                    // and the reveal caret belongs to plain text.
+                    // Plain text while it is being written; markdown for every letter would be slow and flicker.
                     <div className={`whitespace-pre-wrap break-words text-ui-caption leading-[1.75] text-zinc-500 stream-typing`}>
                         {traceChunks.map(seg => (
                             seg.id === 0
@@ -291,9 +245,7 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
                         ))}
                     </div>
                 ) : (
-                    // Settled (or expanded-before-running) traces read as
-                    // proper formatted text — paragraphs, lists, rules — the
-                    // same pipeline the answer uses, at the trace's muted tone.
+                    // Finished text, with formatting.
                     <MarkdownContent content={visibleTrace} className="text-ui-caption leading-[1.75] text-zinc-500 [&_hr]:border-zinc-800 [&_strong]:text-zinc-400 [&_a]:text-zinc-300" />
                 )}
                 <button

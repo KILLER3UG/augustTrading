@@ -8,11 +8,7 @@ import {
     type SteadyStatusState,
 } from '../../utils/steadyStatusCore';
 
-/**
- * The one spelling of the reference work headline — "Thought for 14s".
- * Both the card header (`AnalyzedRow`) and the 0-tool reasoning row
- * (`ReasoningRow`) print this exact phrase, so it lives here once.
- */
+/** "Thought for 14s", used here and by ReasoningRow. */
 export const thoughtForLabel = (seconds: number): string => `Thought for ${formatElapsed(seconds)}`;
 
 export interface AnalyzedRowProps {
@@ -23,19 +19,14 @@ export interface AnalyzedRowProps {
     /** The settled header's tool count — "4 tools". Omitted when the turn
      *  called no tool. */
     summary?: string | null;
-    /** The turn's frozen work time in ms, persisted at settle. Used ONLY when
-     *  the clock is not ticking: precedence is live tick > this > nothing.
-     *  A reloaded turn has no live clock, so this is what keeps its
-     *  duration on screen. */
+    /** The stored working time. Only used when nothing is running, for example after a reload. */
     persistedMs?: number;
-    /** Epoch-ms the turn started. The live clock and the frozen settle both
-     *  read it, so a remount from a surface hop does not restart the count. */
+    /** When the turn started, so that the time goes on correctly if the row is drawn anew. */
     startedAt?: number;
-    /** What the turn is doing RIGHT NOW — "Reading the order book". This is
-     *  the RUNNING label, and it replaces the bare "Analyzing": a state says
-     *  the desk is busy, an activity says what it is busy with. Derived from
-     *  the turn's own tool lines (`utils/turnStatus.ts`), so it can only
-     *  report what the tools did. Absent ⇒ the bare "Analyzing". */
+    /**
+     * What the turn is doing now, such as "Reading the order book", from its own tool lines (utils/turnStatus.ts).
+     * Without it: "Analyzing".
+     */
     activity?: string | null;
     /** Auto-fold completed multi-tool runs into a single expandable summary row. Default true. */
     autoFold?: boolean;
@@ -51,19 +42,8 @@ export interface AnalyzedRowProps {
 }
 
 /**
- * "Thought for 14s · 4 tools" — the flat turn header over the work log. The
- * header says how long the seat thought and how many tools it ran; the body
- * lists the steps, and EACH STEP is its own disclosure (a Thought row, a tool
- * round).
- *
- * The log is OPEN while the turn runs — the live steps are where the eye
- * already is — and it FOLDS ITSELF SHUT the moment the answer begins to
- * settle, so the final answer owns the reading space (2026-11-23 polish
- * ruling; the old behaviour kept every step on screen forever). The chevron
- * still reopens the whole log for anyone who wants the receipt.
- *
- * The clock covers the pre-answer work phase only — it starts at turn start and
- * freezes when the answer text begins.
+ * The header of a turn's work: "Thought for 14s · 4 tools". It opens to the list of steps, and each step opens by
+ * itself. The time ends where the answer begins.
  */
 const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
     running = false,
@@ -79,9 +59,7 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
     foldSummaryTestId,
     children,
 }) => {
-    // Collapsed by default, live or settled (owner, 2026-12-14): the line
-    // itself says what the desk is doing ("••• Reading a stored result · 54s");
-    // the steps open on a click. Only auto-fold off (the audit view) opens it.
+    // Closed at the start; the line itself says what is happening. Only the check view opens it.
     const [open, setOpen] = useState(!autoFold);
     const turnStartMs = typeof startedAt === 'number' && Number.isFinite(startedAt) ? startedAt : null;
     const wasRunningRef = useRef(running);
@@ -111,10 +89,7 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
         if (!running) setOpen(!autoFold);
     }, [autoFold, running]);
 
-    // The live clock. This row used to run its OWN setInterval, so a
-    // 200-message conversation held up to 400 live timers — one per row —
-    // each re-rendering its own row. It now subscribes to the ONE shared
-    // ticker (hooks/useSharedTicker.ts); the per-row API is unchanged.
+    // One clock for all rows, instead of a timer for each.
     useEffect(() => {
         if (!running) {
             setLiveSeconds(null);
@@ -126,23 +101,16 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
         return subscribeSharedTicker(() => setLiveSeconds(elapsed()));
     }, [running, turnStartMs]);
 
-    // Precedence is deliberate: a LIVE tick outranks everything, then the clock
-    // this component froze when the turn settled, and only then the persisted
-    // value a reloaded turn carries. A persisted number must never fight a
-    // running timer, and a missing one must never print "0s".
+    // The running clock first, then the time it stopped at, then the stored one. Never "0s".
     const seconds = running
         ? liveSeconds
         : settledSeconds ?? (typeof persistedMs === 'number' ? Math.max(0, Math.round(persistedMs / 1000)) : null);
-    // The reference's two states: running = the "••• verb-ing · 25s" status
-    // line; settled = the FLAT turn header — "Thought for 14s · 4 tools" —
-    // under which the folded log reopens. The count is CALLS, never transcript
-    // lines (the desk writes two lines per call).
+    // Running: what it does and how long. Finished: the time and the number of calls.
     const workSummary = (summary ?? '').trim();
     const ranTools = workSummary.length > 0;
     const foldedToolCount = typeof toolCount === 'number' ? toolCount : 0;
     const showFoldRollup = !running && autoFold && foldedToolCount >= 2;
-    // Anti-flap steady status line (STATUS_SETTLE 180ms + STATUS_DWELL 450ms):
-    // suppresses 10-30ms back-to-back label flaps while urgent states show immediately.
+    // Holds each text for a moment, so that quick changes don't flicker. Important ones show at once.
     const rawRunningActivity = running ? ((activity ?? '').trim() || 'Analyzing') : null;
     const steadyRef = useRef<SteadyStatusState>(INITIAL_STEADY_STATUS);
     const [steadyActivity, setSteadyActivity] = useState<string | null>(rawRunningActivity);
@@ -226,9 +194,7 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
             </summary>
             <div className="reasoning-row-body analyzed-row-body">
                 <div className="motion-collapse-grid" data-open={open ? 'true' : 'false'}>
-                    {/* The reference's work card: one hairline-bordered card
-                        under the line, steps as full-width rows divided by
-                        hairlines — no left rail, no boxes inside boxes. */}
+                    {/* One card with a thin line between the steps. */}
                     <div className="work-card">
                         {children}
                     </div>

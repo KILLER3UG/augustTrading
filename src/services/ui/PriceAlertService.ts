@@ -1,19 +1,6 @@
 /**
- * PriceAlertService - Real-time price monitoring (shared feed)
- *
- * Features:
- * - WebSocket connection to Binance for real-time prices
- * - REST polling fallback with a batched request
- * - Ref-counted feed holds + per-symbol tracking for external consumers
- *   (OutcomeAutopilotService, WatchListPanel, …)
- *
- * The former per-trade price-alert layer (Entry/TP/SL thresholds with
- * notifications and quiet hours) was removed: nothing in production could
- * create an alert anymore (createAlert had zero callers), so its latching,
- * queuing, and notification paths were unreachable dead code.
- *
- * On native platforms the WebSocket/polling loop is paused on `pause` and
- * resumed on `resume` via @capacitor/app.
+ * Live prices from Binance for everyone who needs them: by WebSocket, and by a request for all coins at once when that
+ * is down. It runs only while someone holds it or follows a coin. On phones it stops in the background.
  */
 
 import { Capacitor } from '@capacitor/core';
@@ -25,39 +12,25 @@ class PriceAlertServiceClass {
     private prices: Map<string, number> = new Map();
     private pollingInterval: ReturnType<typeof setInterval> | null = null;
     private wsReconnectAttempts = 0;
-    /** Last price accepted per symbol — identical consecutive ticks are
-     *  deduped (the Binance ticker repeats its close across frames). */
+    /** The last price per coin; an unchanged one isn't passed on. */
     private lastTickPrices = new Map<string, number>();
-    // Tracked so pause()/stopMonitoring() can cancel a pending reconnect —
-    // an untracked timer would reopen the socket (and its monitoring loop)
-    // after the user backgrounded the app.
+    // Kept so that it can be stopped. Otherwise the connection would open again in the background.
     private wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
     private maxReconnectAttempts = 5;
     private isPaused = false; // true when app is backgrounded
     private nativeListenersRegistered = false;
-    /** Lowercase symbols actually present in the OPEN combined-stream URL.
-     *  The stream list is baked at connect time — comparing the needed set
-     *  against it is what lets ensureMonitoring detect a stale-but-OPEN
-     *  socket and rebuild it (Tier-0 #5: symbols armed mid-session used to
-     *  never receive ticks until an unrelated socket flap). */
+    /** The coins in the open connection. They are fixed when it opens, so a new coin needs a new connection. */
     private streamSymbols = new Set<string>();
     // Consumers can hook the same real-time price feed instead of opening
     // their own socket/poll loop.
     private priceSubscribers: Set<(symbol: string, price: number) => void> = new Set();
-    // Non-alert consumers that need the feed running even with nothing
-    // tracked (setup watches). Monitoring stops only when holders and
-    // tracked symbols are both 0.
+    // How many callers need the feed without following a coin.
     private externalMonitorHolders = 0;
-    // Symbols that must stay in the feed (setup watches, live-price
-    // refresh). Merged into the WebSocket stream list and the polling loop
-    // so ticks reach emitPriceTick for them.
+    // How many callers follow each coin.
     private trackedSymbols: Map<string, number> = new Map();
 
     constructor() {
-        // Wire native app lifecycle (pause/resume) so we stop the
-        // WebSocket + polling loop when the app is backgrounded and restart
-        // it on resume. This saves battery and prevents WebView throttling
-        // from causing stale prices.
+        // On phones: stop in the background, start again after.
         this.registerNativeLifecycle();
     }
 
@@ -117,47 +90,28 @@ class PriceAlertServiceClass {
         }
     }
 
-    /**
-     * Initialize the service for a profile. The per-trade alert storage this
-     * used to hydrate was removed as dead code, so the remaining work is
-     * registering the native pause/resume lifecycle. The `username` parameter
-     * is kept for call-site compatibility (useUserProfileLoader).
-     */
+    /** Prepares the service for a profile. `username` isn't used; the profile loader passes it. */
     async init(username?: string): Promise<void> {
         void username;
         await this.registerNativeLifecycle();
     }
 
-    /**
-     * Profile switch: drop the tracked-symbol ref-counts and stop the feed
-     * (audit §2.5 — the ref-counts of the OUTGOING profile's feed holds must
-     * not survive the switch; the autopilot releases its own around this
-     * call, and a leaked count would strand the old user's symbols in every
-     * later stream).
-     */
+    /** For a change of profile: stop, and forget the coins of the old one. */
     reset(): void {
         this.trackedSymbols.clear();
         this.stopMonitoring();
     }
 
     /**
-     * Subscribe to raw price ticks for every monitored symbol. The callback
-     * receives (symbol, price) on each WebSocket message / polling tick for
-     * any symbol the service is currently tracking. Returns an unsubscribe
-     * function. Consumers that need ticks while nothing is tracked must also
-     * hold the feed via acquireMonitor().
+     * Calls back with every price of the followed coins. Returns the function to stop. Following no coin yourself? Then
+     * also call acquireMonitor().
      */
     subscribePrices(callback: (symbol: string, price: number) => void): () => void {
         this.priceSubscribers.add(callback);
         return () => this.priceSubscribers.delete(callback);
     }
 
-    /**
-     * Declare that an external consumer needs the price feed running even
-     * with nothing tracked (e.g. setup watches pre-create). Returns a
-     * release function — the feed stops once the last holder releases and no
-     * symbols remain tracked.
-     */
+    /** Keeps the feed running without a coin of one's own. Returns the function to let go. */
     acquireMonitor(): () => void {
         this.externalMonitorHolders++;
         this.ensureMonitoring();
@@ -186,12 +140,7 @@ class PriceAlertServiceClass {
         return this.prices.get(symbol);
     }
 
-    /**
-     * Register a symbol that must stay in the price feed (setup watches,
-     * veto ledger). Ref-counted: several consumers may track the same
-     * symbol, and one consumer releasing must not drop the feed for the
-     * others. Starts monitoring on first holder.
-     */
+    /** Follows a coin. Several callers can follow the same one. The first starts the feed. */
     trackSymbol(symbol: string): boolean {
         const normalized = this.normalizeSymbol(symbol);
         if (!normalized) return false;
@@ -202,11 +151,7 @@ class PriceAlertServiceClass {
         return true;
     }
 
-    /**
-     * Release one tracking claim on a symbol. The symbol leaves the feed
-     * only when the LAST holder releases. Monitoring stops only when
-     * holders and tracked symbols are both gone.
-     */
+    /** Lets go of a coin. It leaves the feed when nobody follows it any more. */
     untrackSymbol(symbol: string): boolean {
         const normalized = this.normalizeSymbol(symbol);
         const count = this.trackedSymbols.get(normalized) ?? 0;
@@ -220,13 +165,7 @@ class PriceAlertServiceClass {
         return true;
     }
 
-    /**
-     * Ref-counted symbol hold with a release function (mirrors
-     * acquireMonitor). The OutcomeAutopilotService wraps each registration's
-     * subscribeTicks window in one of these so autopilot-only coins actually
-     * receive ticks — without a symbol hold, getCurrentPrice stayed empty
-     * forever and the tick episodes silently never accumulated.
-     */
+    /** Follows a coin and returns the function to let go. Without this, no price of that coin arrives. */
     acquireSymbol(symbol: string): () => void {
         this.trackSymbol(symbol);
         let released = false;
@@ -257,12 +196,8 @@ class PriceAlertServiceClass {
             return;
         }
 
-        // Socket is OPEN — but the combined-stream URL was baked at connect
-        // time, so symbols added mid-session never arrive (Tier-0 #5).
-        // Rebuild the stream whenever a needed symbol is missing from it.
-        // Removals are deliberately NOT a rebuild trigger: an extra streamed
-        // symbol is harmless, and closing on every untrack would cause
-        // reconnect churn.
+        // Open, but a new coin may be missing from it; then it is opened again. A coin too many does no harm and is
+        // left.
         const needed = this.neededStreamSymbols();
         for (const symbol of needed) {
             if (!this.streamSymbols.has(symbol)) {
@@ -282,8 +217,7 @@ class PriceAlertServiceClass {
         ]);
     }
 
-    /** True when the OPEN socket's stream covers everything we need right now
-     *  (the polling loop uses this to decide it may stand down). */
+    /** True when the open connection has every coin that is needed. */
     private streamIsCurrent(): boolean {
         for (const symbol of this.neededStreamSymbols()) {
             if (!this.streamSymbols.has(symbol)) return false;
@@ -292,11 +226,8 @@ class PriceAlertServiceClass {
     }
 
     /**
-     * Detach every handler from the current socket and drop the reference
-     * BEFORE it is replaced or closed. Without this, a stale onclose from
-     * the old socket can schedule a reconnect over (or flap) the healthy
-     * replacement — and the old socket kept re-entering acceptTick after
-     * we considered it gone.
+     * Takes the handlers off the old connection first. Its late close event could otherwise replace the new, healthy
+     * one.
      */
     private closeSocketQuietly(): void {
         const ws = this.ws;
@@ -320,8 +251,6 @@ class PriceAlertServiceClass {
             const symbols = [...this.neededStreamSymbols()];
             if (symbols.length === 0) return;
 
-            // Drop any previous socket's handlers before the reference is
-            // replaced (its onclose must never touch the new one).
             this.closeSocketQuietly();
 
             const streams = symbols.map(s => `${s}@ticker`).join('/');
@@ -354,15 +283,9 @@ class PriceAlertServiceClass {
 
             this.ws.onclose = () => {
                 devLog('[PriceAlertService] WebSocket closed');
-                // Attempt reconnect — but NEVER while backgrounded: pause()
-                // closes the socket, and close() fires onclose asynchronously,
-                // so without this guard a backgrounded app re-spawns the
-                // socket (and the poll) five seconds later.
+                // Not in the background. The close event arrives after pause() and would open the connection again.
                 if (this.isPaused) return;
-                // externalMonitorHolders MUST be in this guard: a consumer
-                // that only monitors prices (zero tracked symbols of its own)
-                // could never recover a flapped socket because nothing armed
-                // the reconnect.
+                // A caller without a coin of its own counts too, or its feed would never come back.
                 const needsFeed = this.externalMonitorHolders > 0
                     || this.trackedSymbols.size > 0;
                 if (needsFeed && this.wsReconnectAttempts < this.maxReconnectAttempts) {
@@ -378,12 +301,7 @@ class PriceAlertServiceClass {
         }
     }
 
-    /**
-     * One price observation from any source (WS or poll). Dedupes identical
-     * ticks — Binance's ticker repeats the same close price across frames,
-     * and re-running the subscriber fan-out for an unchanged number is pure
-     * waste.
-     */
+    /** A price from either source. The same price twice is passed on once. */
     private acceptTick(symbol: string, price: number): void {
         if (!Number.isFinite(price) || price <= 0) return;
         if (this.lastTickPrices.get(symbol) === price) return;
@@ -392,26 +310,14 @@ class PriceAlertServiceClass {
         this.emitPriceTick(symbol, price);
     }
 
-    /**
-     * Start polling as fallback. The interval stays cheap while the
-     * WebSocket is healthy (it returns without fetching) and takes over the
-     * moment the socket drops — so the poll is a true fallback, not a
-     * parallel second feed. Symbols are fetched in ONE batched request
-     * instead of one sequential fetch per symbol.
-     */
+    /** Asks for all prices in one request, every 10 seconds, but only while the WebSocket is down or incomplete. */
     private startPolling(): void {
-        // One request at a time. The body is async inside setInterval, so a
-        // stalled or geo-blocked exchange used to spawn a fresh hanging fetch
-        // every 10s for the whole session — and responses could land out of
-        // order, letting an older tick overwrite a newer one in acceptTick.
+        // One request at a time. A slow one could otherwise overwrite a newer price.
         let inFlight = false;
         this.pollingInterval = setInterval(async () => {
             if (inFlight) return;
             if (this.isPaused) return;
-            // WS healthy AND its stream covers every needed symbol → the
-            // socket is the feed; skip the poll. An OPEN-but-stale stream
-            // (symbols added mid-session before the rebuild landed) must NOT
-            // silence the poll — that early-return was half of Tier-0 #5.
+            // The WebSocket is enough only if it has every coin.
             if (this.ws && this.ws.readyState === WebSocket.OPEN && this.streamIsCurrent()) return;
             const symbols = [...new Set([
                 ...Array.from(this.trackedSymbols.keys()),
@@ -456,8 +362,7 @@ class PriceAlertServiceClass {
             this.wsReconnectTimer = null;
         }
         this.wsReconnectAttempts = 0;
-        // Forget the dedup memory: the next monitoring start must fan out its
-        // first tick even if the price never changed while we were stopped.
+        // So that the first price after a restart is passed on, even if it is unchanged.
         this.lastTickPrices.clear();
     }
 

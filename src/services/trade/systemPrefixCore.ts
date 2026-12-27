@@ -1,17 +1,7 @@
 /**
- * systemPrefixCore — frozen system-prefix + `<system-update>` delta protocol.
- *
- * Mutating the leading `system` prompt on every turn (when skills, memory
- * slices, or chart context change) invalidates provider KV prompt caches for
- * the entire conversation. This module keeps the session's initial system
- * prefix BYTE-IDENTICAL across turns and emits compact `<system-update>` delta
- * messages only for dynamic sections that differ from that frozen prefix.
- *
- * The comparison is with the FROZEN text, never with "what was sent last turn":
- * a delta is not a transcript row, so the next request is rebuilt without it and
- * the frozen prefix is the only earlier version the model can still see. It also
- * makes a prepared prompt free to throw away — an aborted or failed turn has
- * recorded nothing, and its retry gets the same delta.
+ * Keeps the system prompt exactly the same within a session, so that the provider can use its cache. What has changed
+ * since goes into a small `<system-update>` message. It is always compared with the kept prompt, not with the last
+ * update, because updates aren't part of the history. A failed turn therefore needs no clean-up.
  */
 
 export interface SystemSection {
@@ -20,8 +10,7 @@ export interface SystemSection {
 }
 
 interface SessionPrefixState {
-    /** The standing instructions the prefix was frozen from. A different base
-     *  (mode, prompt profile, constitution) ends the freeze. */
+    /** The fixed instructions. If they change (mode, version, risk rules), a new prompt is made. */
     readonly staticBase: string;
     /** Frozen system prompt string established on the session's first turn. */
     readonly frozenSystem: string;
@@ -49,28 +38,18 @@ export interface RefreezeInput {
     readonly frozenChars: number;
     /** Size of the delta, sent uncached every turn until the prefix is refrozen. */
     readonly deltaChars: number;
-    /** Turns in a row this exact delta was needed, this one included. 1 means it
-     *  just changed; context that moves every turn never gets past 1. */
+    /** For how many turns the same update was needed, this one included. */
     readonly sameDeltaTurns: number;
-    /** Size of the history sent behind the prefix. A new prefix makes the
-     *  provider re-read it uncached too. 0 when the caller does not know it. */
+    /** The length of the history. A new prompt makes the provider read that again too. 0 when unknown. */
     readonly historyChars?: number;
 }
 
-/** A delta must survive this many turns before a refreeze is considered, so a
- *  one-off change, however large, never pays for a re-read on its own. */
+/** An update must be the same for this many turns before a new prompt is worth it. */
 const MIN_SAME_DELTA_TURNS = 3;
 
 /**
- * Whether to freeze a new prefix now instead of sending the same delta again.
- * Refreezing stops the repeat, but the provider re-reads the system prompt AND
- * the whole history behind it once, uncached.
- *
- * The break-even rule: keep paying the delta until what it has cost so far
- * equals one refreeze, then refreeze. Nobody knows how long a delta will last,
- * and this rule never pays more than about twice the best choice made with
- * hindsight. Characters stand in for tokens, and cache price weights are left
- * out (they differ by provider and are within ~1.3× of each other here).
+ * Is a new prompt cheaper than repeating the update? Yes, once the updates so far have cost as much as one full read of
+ * prompt and history. That is never more than about twice the best possible. Counted in characters.
  */
 export const shouldRefreeze = ({ frozenChars, deltaChars, sameDeltaTurns, historyChars = 0 }: RefreezeInput): boolean => {
     if (sameDeltaTurns < MIN_SAME_DELTA_TURNS) return false;
@@ -87,14 +66,10 @@ export interface PreparedSystemPrompt {
 }
 
 /**
- * Assemble a cache-friendly system prompt for `sessionId`.
- *  - Turn 1 (unseen session), or a changed `staticBase`: freezes `staticBase +
- *    dynamicSections` as the session's canonical system prefix.
- *  - Turns 2..N: returns the exact frozen system prefix byte-for-byte, plus a
- *    compact `<system-update>` block containing ONLY sections whose content
- *    differs from the frozen prefix (or `null` when none does). The block
- *    repeats every turn until the prefix is frozen again, or until repeating it
- *    has cost more than a refreeze would (`shouldRefreeze`).
+ * Returns the system prompt for a session.
+ * - First turn, or new fixed instructions: a new prompt with everything.
+ * - Later: the same prompt again, plus an update with only the parts that changed, or `null`.
+ * The update is repeated each turn until a new prompt is cheaper (`shouldRefreeze`).
  */
 export function prepareStableSystemPrompt(
     sessionId: string,
@@ -169,13 +144,11 @@ export function prepareStableSystemPrompt(
     };
 }
 
-/** The prefix key of an Agents-surface conversation. The dock keys by its own
- *  session id, so the two homes of one thread never share a frozen prefix. */
+/** The key for a conversation of the Chat page. The dock uses its session's id, so they never share a prompt. */
 export const surfacePrefixKey = (conversationId?: string | null): string =>
     conversationId ? `surface:${conversationId}` : '';
 
-/** Clear cached prefix state for a session (compaction, rewind, deletion): the
- *  history behind the prefix changed, so the next turn freezes a fresh one. */
+/** Forgets the prompt of a session after its history changed (shortened, taken back or deleted). */
 export function resetStableSystemPrompt(sessionId?: string): void {
     if (!sessionId) {
         sessionPrefixes.clear();

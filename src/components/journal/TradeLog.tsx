@@ -1,4 +1,3 @@
-
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import {AlertTriangle, Bookmark, ShieldAlert, X, Zap, ChevronDownIcon, ChevronLeftIcon, TrashIcon, StarIcon, LoadingIcon} from '../shared/Icons';
@@ -25,18 +24,15 @@ import { PaperTradeBreakdown } from './PaperTradeBreakdown';
 interface TradeLogContentProps {
     trades: LoggedTrade[];
     onDeleteTrades: (ids: string[]) => void;
-    /** Optional while App's wiring lands in the next slice — the raw wipe
-     *  button is gone, so no caller needs to supply this today. */
+    /** Not used at present. */
     onClearAllTrades?: () => void;
-    /** Undo bridge for the bulk-void gate. Absent until App threads it in;
-     *  the gate still writes the audit trail and the chat note. */
+    /** Puts deleted trades back. Without it, only the notes are written. */
     onRestoreTrades?: (trades: LoggedTrade[]) => void;
     modelIdToName: Record<string, string>;
     onUpdateInsights: (ids: string[]) => void;
     isSummarizing?: boolean;
     currentInsightIds: string[];
-    /** Optional: the classifier labels automatically, and this is the way to
-     *  disagree with it. Mounts that don't offer editing simply omit it. */
+    /** To correct a trade's class. Without it, it can't be changed. */
     /** Correct a mis-logged outcome from the expanded card. */
     /** Edit PnL (dollar amount + leveraged percent) from the expanded card. */
     /** Active user — scopes the reasoning-record lookup per trade. */
@@ -44,21 +40,17 @@ interface TradeLogContentProps {
     onDocumentOpenChange?: (open: boolean) => void;
 }
 
-/** The 60-second undo buffer for a confirmed bulk void. `deadline` is an
- *  epoch-ms timestamp so the countdown is derived from wall-clock time, not
- *  from how many interval ticks happened to fire. */
+/**
+ * Deleted trades that can still be brought back for 60 seconds. `deadline` is a clock time, so a tab in the background
+ * can't stretch it.
+ */
 type BulkUndoBuffer = {
     rows: LoggedTrade[];
     reason: string;
     deadline: number;
 };
 
-/**
- * Full-screen trade detail — the drill-down destination when a row is
- * clicked (the old inline expansion dropped the content down inside the
- * list, with no way back but re-clicking). Has an explicit Back button that
- * returns to the trade list.
- */
+/** One trade on the full page, with a button back to the list. */
 const TradeDetailView: React.FC<{
     trade: LoggedTrade;
     onBack: () => void;
@@ -124,13 +116,7 @@ const TradeDetailView: React.FC<{
                             <SetupLifecycleCard analysis={analysis} outcome={outcome} triggeredEntryIndices={trade.triggeredEntryIndices} compact embedded />
                             <div className="grid grid-cols-2 gap-4 text-ui-base pt-2 font-figure tabular-nums">
 
-                                {/* Trade parameters, READ-ONLY (Phase 4, P-6):
-                                    the manual outcome / PnL / leverage / class
-                                    editors left — the desk's settlement-
-                                    correction card is the writer now (parity
-                                    probe P-6; the VOID arm deletes). One tap
-                                    asks the desk to propose the correction
-                                    through its card. */}
+                                {/* The trade's values, only to read. To correct one, the button asks the desk, which shows a card. */}
                                 <div className="col-span-2 flex items-center justify-between bg-surface-page p-3.5 rounded-control border border-hairline mb-1 flex-wrap gap-3">
                                     <span className="text-ui-dense font-semibold text-zinc-500">Trade Parameters</span>
                                     <div className="flex items-center gap-2.5 flex-wrap">
@@ -173,11 +159,7 @@ const TradeDetailView: React.FC<{
                                     </div>
                                 </div>
 
-                                {/* Execution quality, measured from the candles the
-                                    position actually occupied. Rendered only once at
-                                    least one side exists, so the (large) population
-                                    of pre-feature trades stays clean rather than
-                                    showing dashes everywhere. */}
+                                {/* How well it was carried out, from the candles. Older trades without these values show nothing. */}
                                 {(trade.maxAdverseExcursion !== undefined || trade.maxFavorableExcursion !== undefined) && (
                                     <div className="col-span-2 p-4 bg-surface-page rounded-bubble border border-hairline" data-testid="trade-excursions">
                                         <span className="text-ui-dense font-semibold text-zinc-500 block mb-1.5">Held Through</span>
@@ -229,18 +211,13 @@ const TradeDetailView: React.FC<{
                                         if (legacyModels.length > 0) {
                                             return legacyModels.map(m => modelIdToName[m] ?? m).join(' + ');
                                         }
-                                        // Legacy provenance, not a current feature: a row with no
-                                        // modelsUsed and no legacy per-provider fields was
-                                        // answered by the ensemble, and saying so keeps the
-                                        // old row readable without pretending the panel
-                                        // still exists to pick.
+                                        // Older rows without a model came from several models together.
                                         return 'Ensemble (legacy)';
                                     })()}</span>
                                     {moderatorModel && <span>Mod (legacy): {modelIdToName[moderatorModel] || 'AI'}</span>}
                                 </div>
 
-                                {/* Pattern-memory gate at analysis time — shows when
-                                    memory halted / downsized / warned this trade. */}
+                                {/* What the trade check said at the time. */}
                                 {trade.patternMemoryGate && trade.patternMemoryGate.gateResult !== 'PASS' && (
                                     <div className={`col-span-2 rounded-control border px-3 py-2 ${trade.patternMemoryGate.gateResult === 'HALT'
                                         ? ` ${TONE.negative.strongBorder} ${toneClass('negative', 'surface')}`
@@ -272,22 +249,13 @@ const TradeDetailView: React.FC<{
                                     </div>
                                 )}
 
-                                {/* The Model Reasoning panel went with the
-                                    debate engine and the reasoning corpus
-                                    store: it rendered an empty section on
-                                    every trade. */}
+                                {}
                             </div>
                         </div>
                         </div>
                     </details>
 
-                    {/* The post-mortem (E-57 §1). In the open, not behind a
-                        fold: it is a sentence about a position the trader took,
-                        and the app wrote it — so it shows with the outcome, not
-                        one click after it. The note's own first line names the
-                        app as its author; the field beside it names the model,
-                        because a journal the model can write into must never
-                        read as the trader's own handwriting. */}
+                    {/* The review. The app wrote it, and it says so with the model's name, so that it isn't taken for the trader's own note. */}
                     {postMortem?.trim() && (
                         <section className="mt-10" data-testid="trade-post-mortem">
                             <h3 className="text-ui-base font-semibold text-zinc-100 tracking-tight">Post-mortem</h3>
@@ -299,12 +267,7 @@ const TradeDetailView: React.FC<{
                         </section>
                     )}
 
-                    {/* The tracker's record. It is separate from the legacy note
-                        above on purpose: the note is prose the old settlement
-                        path wrote, while this one carries the measured path and
-                        the diagnosis, and only exists for trades the tracker
-                        followed. A trade with both shows both, with different
-                        titles, rather than one record impersonating the other. */}
+                    {/* The record from following the trade. Separate from the review above; a trade can have both. */}
                     <TrackedPostMortem
                         trade={trade}
                         username={username}
@@ -338,8 +301,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
     const [outcomeFilter, setOutcomeFilter] = useState<'all' | TradeOutcome>('all');
     const [simFilter, setSimFilter] = useState<'all' | 'real' | 'simulated'>('all');
 
-    // Bulk-void gate. Two steps — arm, then confirm — replace the old
-    // one-click modal delete, and a confirmed delete is reversible for 60s.
+    // Deleting several trades takes two steps, and can be undone for 60 seconds.
     const [gateOpen, setGateOpen] = useState(false);
     const [gateArmed, setGateArmed] = useState(false);
     const [deleteReason, setDeleteReason] = useState('');
@@ -354,9 +316,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
         return () => onDocumentOpenChange?.(false);
     }, [detailTradeId, onDocumentOpenChange]);
 
-    // Wall-clock countdown. Recomputed from the deadline on every tick so a
-    // throttled background tab cannot stretch the undo window, and cleared
-    // from state the moment it expires so the banner disappears on its own.
+    // From the clock at every step, and gone when the time is over.
     useEffect(() => {
         if (!undoBuffer) {
             setSecondsLeft(0);
@@ -384,20 +344,16 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
         return true;
     }), [trades, tradeTypeFilter, outcomeFilter, simFilter]);
 
-    /** How many rows carry a scalp/swing label at all. The filter reads a field
-     *  the pipeline never writes automatically, so an empty Scalp list almost
-     *  always means "nothing has been classified", not "you made no scalps" —
-     *  and those two need different sentences. The desk tools already follow
-     *  this rule for a failed fetch: an unavailable measurement must never read
-     *  as an absence of evidence. */
+    /**
+     * How many trades have a class at all. An empty list usually means that none was set, and the text must say that
+     * instead of "no scalps".
+     */
     const classifiedCount = useMemo(() => (trades || []).reduce(
         (n, trade) => n + ((trade.tradeType || trade.analysis?.tradeType) ? 1 : 0),
         0,
     ), [trades]);
 
-    // The snapshot behind the gate card's summary and, on confirm, the undo
-    // buffer. Reads from the live rows at open time — the gate is a review of
-    // what is about to be removed, not a stale selection of ids.
+    // The selected trades, as they are now.
     const selectedTrades = useMemo(
         () => (trades || []).filter(t => selectedIds.includes(t.id)),
         [trades, selectedIds],
@@ -409,16 +365,10 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
         );
     }, []);
 
-    // Stable detail-open handler for the memoized row — an inline arrow per
-    // row would rebuild on every render and defeat React.memo.
-    // Both callbacks sit ABOVE every conditional return: they used to live
-    // below them, which crashed row-click with "Rendered fewer hooks than
-    // expected" (a trade detail render has 2 fewer hooks than the list).
+    // The same function for every row, so that rows aren't drawn again. Hooks must stay above every early return.
     const openDetailForTrade = useCallback((id: string) => setDetailTradeId(id), []);
 
-    // Full-screen trade detail (Back button returns to the list).
-    // Must sit AFTER every hook — opening a trade used to return here before
-    // filter state, which crashed with "Rendered fewer hooks than expected".
+    // Must stay below all hooks.
     if (detailTrade) {
         return (
             <TradeDetailView
@@ -449,10 +399,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
         setDeleteReason('');
     };
 
-    // Step 2: snapshot BEFORE the delete, write the audit record, then remove
-    // the rows. The chat transcript line is the durable copy of the action —
-    // unlike the localStorage ring it survives a browser-data clear because
-    // it lives in the session the trader actually reads.
+    // First note what is deleted, then delete. The line in the chat stays even if the browser's storage is cleared.
     const handleConfirmBulkDelete = (): void => {
         if (selectedIds.length === 0) return;
         const rows = selectedTrades;
@@ -484,13 +431,10 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
         if (onRestoreTrades) {
             onRestoreTrades(undoBuffer.rows);
             setUndoNote(null);
-            // Only claim the rows came back when the bridge actually exists.
-            // Without it the audit/chat note above records the void, and a
-            // "Restored" line here would be a false claim in the transcript.
+            // Only say "restored" if it really happened.
             addChatSystemEntry(`[JOURNAL BULK DELETE UNDONE] Restored ${restoredCount} trade(s).`);
         } else {
-            // The App bridge lands in the next slice. Be explicit about the
-            // degraded state rather than pretending the rows came back.
+            // They can't be brought back here, and the text says so.
             const note = 'Restore bridge is not connected in this surface yet — the void is recorded in the audit trail and chat transcript.';
             setUndoNote(note);
             console.warn(`[JOURNAL BULK DELETE UNDONE] ${note}`);
@@ -498,9 +442,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
         setUndoBuffer(null);
     };
 
-    // Route through the desk: it owns the correction/void card and its own
-    // confirmation. Hand it the first selected row, or the whole id set when
-    // no single row can be pinned, then step out of the way.
+    // The desk shows the card to correct or delete. It gets the first selected trade, or all ids.
     const handleAskDeskVoid = (): void => {
         const first = selectedTrades[0];
         if (first) {
@@ -584,8 +526,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                 </div>
             </div>
 
-            {/* A confirmed bulk void is reversible for 60 seconds. The banner
-                sits above the list so it cannot be scrolled out of reach. */}
+            {/* Above the list, so that it is always visible. */}
             {undoBuffer && (
                 <div data-testid="bulk-delete-undo-banner" className="mx-8 mb-3 shrink-0 rounded-control border border-hairline bg-zinc-800 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
                     <div className="min-w-0">
@@ -672,9 +613,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                 </div>
             )}
 
-            {/* Inline two-step gate. No modal, no one-click wipe: the trader
-                sees exactly which rows are about to go and why before the
-                confirm arm enables. */}
+            {/* The two steps, with the trades that would be deleted. */}
             {selectedIds.length > 0 && gateOpen && (
                 <div data-testid="bulk-delete-gate-card" className="p-4 border-b border-hairline bg-surface-panel shrink-0 animate-fade-in">
                     <div className="flex items-start justify-between gap-3">

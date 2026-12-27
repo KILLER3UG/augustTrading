@@ -1,30 +1,6 @@
 /**
- * Learning — the surface that shows how the system decided, and the home of the
- * two panels split off from it (WS-5.1).
- *
- * 2026-11-08 (v4 plan, D2): Skills and Memory became surfaces of their own, so
- * this component now renders ONE panel per surface, chosen by the `tab` prop —
- * the tab bar was chrome for a surface with three destinations, and a surface
- * with one destination does not need it. Learning shows Health (scorecards,
- * lessons, runtime telemetry); Skills shows the library; Memory shows the
- * notebook.
- *
- * The order the tabs used to imply is the loop's own:
- *
- *   Skills → Memory → Health
- *   where it lives   what it reads   whether it's sound
- *
- * The APPROVALS tab (the old Coach tab) was removed by owner ruling
- * (2026-11-03). Skills are documents now, written by the model's `skill_write`
- * or the library; memory corrections have been direct writes since
- * 2026-10-29. There is nothing left to approve, so there is no
- * tab to click it in.
- *
- * The playbook LIBRARY is deliberately not a tab here: StrategyStudio is the
- * one owner of that table, it has its own surface (Alt+3), and mounting it a
- * second time from here left it without the onClose the Studio surface passes —
- * which made its "Try in chat" a dead button. Memory mounts this surface's own
- * notebook browser rather than reimplementing it.
+ * Three pages in one component; `tab` says which: Skills (the library), Memory (the notebook) and Learning (how well it
+ * works). The playbooks aren't here, they have their own page.
  */
 
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -55,8 +31,7 @@ type LearnTab = 'skills' | 'memory' | 'health';
 
 export type { LearnTab };
 
-/** The notebook entry's detail — the one dock this surface opens; the skill
- *  document reads in the Skills surface, not in a second viewer. */
+/** The panel with one memory entry. */
 const MEMORY_TOPIC_DOCK = 'memory-topic';
 
 const Fallback: React.FC = () => <LoadingFallback variant="panel" />;
@@ -64,28 +39,20 @@ const Fallback: React.FC = () => <LoadingFallback variant="panel" />;
 interface LearnViewProps {
     username: string;
     trades: LoggedTrade[];
-    /** The global-memory switch's state, handed straight through to
-     *  MemoryFilesManager — which is the ONE writer of this flag (Settings →
-     *  Memory kept only a link here). Both optional so the Memory surface still
-     *  mounts in tests that don't care; the switch itself only renders when the
-     *  setter is supplied. */
+    /**
+     * The switch for the shared memory, passed on to MemoryFilesManager, the only place that changes it. Without the
+     * setter it isn't shown.
+     */
     isGlobalMemoryEnabled?: boolean;
     setIsGlobalMemoryEnabled?: (enabled: boolean) => void;
     memoryConfig?: ProviderConfig | null;
-    /** The skill library (Studio + trade plans + forged tools). Handed in as a
-     *  node because the Studio reads the live regime and owns the strategy
-     *  search, neither of which this surface has. */
+    /** The skill library, passed in because it needs data this page doesn't have. */
     renderSkills?: () => React.ReactNode;
-    /** The journal review's pattern synthesis — moved out of the Journal's
-     *  trade log (2026-10-07). App supplies the review text, its loading flag
-     *  and the regenerate handler; without them the card still reads the
-     *  notebook file, minus the regenerate affordance. */
+    /** The summary of the journal review. Without these the card still shows the stored text, but can't make a new one. */
     reviewSummary?: string | null;
     reviewLoading?: boolean;
     onRegenerateReview?: () => void;
-    /** Which panel this surface shows. Skills, Memory and Learning (Health) are
-     *  three surfaces of ONE component (2026-11-08): the surface, not a leftover
-     *  preference, decides what is on screen, so there is no tab bar to steer. */
+    /** Which page to show. */
     tab: LearnTab;
 }
 
@@ -95,19 +62,15 @@ const LearnView: React.FC<LearnViewProps> = ({
     onRegenerateReview,
 }) => {
 
-    // ── The right-panel shell ─────────────────────────────────────────────
-    // Right-panel contract: the hook owns geometry and lifecycle, the layout
-    // below owns where the width lands, and the panel itself owns what a
-    // notebook entry looks like when it is READ rather than edited.
+    // The panel on the right
     const rightPanel = useRightPanel({ surface: 'learn', defaultWidth: 480, minWidth: 340, maxWidth: 760 });
 
     useEffect(() => {
-        // `register` is stable; the hook object changes identity on every width
-        // commit, and re-announcing per drag tick is pure noise.
+        // Only `register`, which never changes. The object itself is new with every change of width.
         rightPanel.register({ id: MEMORY_TOPIC_DOCK, label: 'Entry' });
     }, [rightPanel.register]);
 
-    // ── The memory topic detail (gaps 2 + 3) ─────────────────────────────
+    // One memory entry
     const [topicFileId, setTopicFileId] = useState<string | null>(null);
 
     const openMemoryTopic = useCallback((fileId: string): void => {
@@ -128,9 +91,7 @@ const LearnView: React.FC<LearnViewProps> = ({
 
     return (
         <div className="flex h-full min-h-0 flex-col bg-surface-page" data-testid="learn-view">
-            {/* `relative` anchors the panel's hidden (out-of-flow) state, which
-                is how the shell preserves a panel's scroll offset without a
-                closed one taking a column of width. */}
+            {/* `relative`, so that a closed panel keeps its scroll position without taking up room. */}
             <div className="relative flex min-h-0 flex-1">
                 <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
                 {tab === 'skills' && (
@@ -141,23 +102,16 @@ const LearnView: React.FC<LearnViewProps> = ({
 
                 {tab === 'memory' && (
                     <div className="mx-auto w-full max-w-[860px] space-y-3 px-8 pb-10 pt-8" data-testid="learn-memory">
-                        {/* The synthesis first — it is what the memory is FOR;
-                            the notebook browser below holds the raw files. */}
+                        {/* The summary first, the files below it. */}
                             <PatternMemoryCard
                                 trades={trades}
                                 finalSummary={reviewSummary}
                                 isLoading={reviewLoading}
                                 onRegenerate={onRegenerateReview}
                             />
-                            {/* CONTENT before STORAGE: the topic index reads the
-                                notebook the way the reference reads memory — named
-                                entries with summaries — and only then does the raw
-                                file manager follow. */}
+                            {/* Entries with a short text first, then the files. */}
                             <MemoryTopicsCard onOpenTopic={openMemoryTopic} />
-                        {/* The boundary wraps ONLY the lazy file manager. One
-                            boundary over the whole tab made the rows below it
-                            wait on a chunk nothing above needs, so the tab
-                            painted "Loading…" instead of its content. */}
+                        {/* Only around the part that loads later, so that the rest shows at once. */}
                         <Suspense fallback={<Fallback />}>
                             <MemoryFilesManager
                                 username={username}
@@ -225,15 +179,11 @@ const LearnView: React.FC<LearnViewProps> = ({
                                     </Suspense>
                                 </>
                             )}
-                            {/* The sticky memory write failure — the one signal
-                                that says the notebook is NOT on disk. Renders
-                                nothing while writes are reaching disk. */}
+                            {/* Shown while the memory can't be saved. */}
                             <Suspense fallback={<Fallback />}>
                                 <NotebookWriteFailurePanel />
                             </Suspense>
-                            {/* The HOLD record — `decline_trade` writes one bounded
-                                row per declined setup and this tab is its only
-                                reader. Renders nothing while there is no decline. */}
+                            {/* The setups that were declined. Empty shows nothing. */}
                             <Suspense fallback={<Fallback />}>
                                 <DeclinePanel />
                             </Suspense>
@@ -266,9 +216,7 @@ const LearnView: React.FC<LearnViewProps> = ({
                             memoryConfig={memoryConfig}
                             onClose={() => closePanel(MEMORY_TOPIC_DOCK)} />
                         : null}
-                    {/* Neither dock selected but the shell is open (a stale id):
-                        say so rather than rendering an empty box that reads as a
-                        broken feature. */}
+                    {/* The panel is open, but its entry no longer exists: say so. */}
                     {rightPanel.isOpen && rightPanel.activeId !== MEMORY_TOPIC_DOCK
                         ? <p className="p-4 text-ui-dense text-zinc-500">Nothing selected to read.</p>
                         : null}

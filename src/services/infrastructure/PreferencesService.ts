@@ -1,15 +1,6 @@
 /**
- * PreferencesService.ts
- * 
- * Native key-value storage service using @capacitor/preferences.
- * Uses Android SharedPreferences / iOS UserDefaults for reliable persistence.
- * Falls back to localStorage on web.
- * 
- * Use this for:
- * - API keys
- * - User settings/preferences
- * - Small configuration values
- * - Feature flags
+ * Small stored values such as settings: in files on the desktop, in the system's own store on phones, in `localStorage`
+ * on the web.
  */
 
 import { Capacitor } from '@capacitor/core';
@@ -59,13 +50,7 @@ export const PREF_KEYS = {
  */
 const isNative = (): boolean => Capacitor.isNativePlatform();
 
-/**
- * Desktop is NOT Capacitor — `isNative()` is false in Electron — so this used to
- * fall through to `localStorage` for every store, sharing one ~5 MiB origin
- * budget with the chats and the notebook. Electron now has a file backend
- * (`crates/august-runtime/src/store.rs` behind `window.electronAPI.store`), and this module is
- * the seam: same async API, so no caller changes. Web keeps localStorage.
- */
+/** The desktop app isn't Capacitor, so `isNative()` is false there. It stores in files, through storeBackend. */
 
 /**
  * Set a value in preferences
@@ -76,9 +61,7 @@ export const setPreference = async (key: string, value: string): Promise<void> =
         return;
     }
     const res = await writeStore(key, value);
-    // Throwing is the contract every writer already relies on: the notebook's
-    // `persist` records the failure, rethrows, and the Health card says the bytes
-    // did not land. A silent success here is the bug that surface exists for.
+    // It must throw, because the callers report a failed save that way.
     if (!res.ok) throw new Error(res.error ?? 'preference write failed');
 };
 
@@ -91,8 +74,7 @@ export const getPreference = async (key: string): Promise<string | null> => {
         return result.value;
     }
     const res = await readStore(key);
-    // A failed read reports null WHILE the backend refuses writes (storeBackend's
-    // readFailed), so an unreadable store is never overwritten by an empty seed.
+    // Null, and the backend refuses to write this key until it can be read again.
     if (!res.ok) {
         console.warn(`[Preferences] read failed for "${key}": ${res.error}`);
         return null;
@@ -132,17 +114,8 @@ export const getPreferenceObject = async <T>(key: string): Promise<T | null> => 
 };
 
 /**
- * Get a JSON ARRAY with a runtime check — the hardened read for the many
- * list-shaped prefs (pass records, injection logs, tombstones).
- * getPreferenceObject is `as T` with no check: a legacy/corrupted/foreign
- * blob (an object, a number, an array of junk items) used to flow straight
- * into callers' `.map`/`.filter`/`.slice` chains.
- *
- * - Non-array / unparseable / null → `[]`.
- * - With `guard`: junk items are dropped (Array.prototype.filter with a type
- *   predicate), so the result is `T[]` by construction.
- * - Without `guard`: only the Array.isArray check is applied (items pass
- *   through as-is) — prefer a guard when the element shape matters.
+ * Reads a list. Anything that isn't a list gives `[]`. With `guard`, entries of the wrong shape are left out; use it
+ * when the shape matters.
  */
 export const getPreferenceArray = async <T>(
     key: string,
@@ -164,26 +137,13 @@ export const hasPreference = async (key: string): Promise<boolean> => {
 /** The file store's root directory for preference keys. */
 const PREFERENCES_STORE_ROOT = 'prefs/';
 
-/** The spelling `getAllKeys` lists for `key` on desktop: the file store's
- *  address without its root. `fileKeyFor` is the one escaping rule, and an
- *  already-escaped key escapes to itself, so read/remove on this spelling
- *  address the SAME file. */
+/** The name of a key as `getAllKeys` returns it on the desktop. Changing it twice makes no difference. */
 export const listedKeyFor = (key: string): string =>
     fileKeyFor(key).slice(PREFERENCES_STORE_ROOT.length);
 
 /**
- * Get all keys (native only returns plugin-managed keys)
- *
- * Desktop (Electron) keeps most stores in FILES under `userData/store`, not in
- * localStorage, so the localStorage listing alone missed the notebook, prompt
- * overrides, learning state, injections, sessions… The file store is the only
- * thing that can enumerate them, and `list()` returns storage ADDRESSES
- * (`prefs/<fileKeyFor(key)>`). The address's last segment is the already-escaped
- * key: `fileKeyFor` leaves it unchanged (every character it can contain is in
- * the allowed set), so reading/removing it through this service addresses the
- * SAME file. The original spelling is deliberately not guessed back (the
- * escaping is not invertible in general); prefix filters that need both
- * spellings use {@link getAllKeysMatching}.
+ * All keys. On the desktop these are file names, where some characters are changed (`fileKeyFor`), but reading and
+ * deleting work with them. To search by the start of a key, use {@link getAllKeysMatching}.
  */
 export const getAllKeys = async (): Promise<string[]> => {
     if (isNative()) {
@@ -204,15 +164,7 @@ export const getAllKeys = async (): Promise<string[]> => {
     return [...keys];
 };
 
-/**
- * Every key in `prefix`'s namespace, across both stores.
- *
- * On desktop a file-backed key is listed under its escaped address (see
- * {@link getAllKeys}), which differs from the caller's spelling exactly where
- * the key carries a character outside `[A-Za-z0-9._-]` (a username with a
- * space, a `:`-scoped store). Matching BOTH spellings keeps a sidecar written
- * under either form findable.
- */
+/** All keys that start like this, in both spellings: as it is, and as it is in a file name. */
 export const getAllKeysMatching = async (prefix: string): Promise<string[]> => {
     const escaped = listedKeyFor(prefix);
     return (await getAllKeys()).filter(k => k.startsWith(prefix) || k.startsWith(escaped));
@@ -229,9 +181,7 @@ export const clearAllPreferences = async (): Promise<void> => {
     }
 };
 
-// ============================================================================
-// CONVENIENCE FUNCTIONS FOR COMMON OPERATIONS
-// ============================================================================
+// Short forms
 
 /**
  * Check if SQLite migration has been completed
@@ -248,9 +198,7 @@ export const setSqliteMigrated = async (): Promise<void> => {
     await setPreference(PREF_KEYS.SQLITE_MIGRATED, 'true');
 };
 
-// ============================================================================
-// MIGRATION HELPER - Move localStorage to Preferences
-// ============================================================================
+// Moving from localStorage
 
 /**
  * Migrate specific localStorage keys to Preferences
@@ -279,10 +227,8 @@ export const migrateLocalStorageToPreferences = async (): Promise<number> => {
         }
     }
 
-    // Per-user scoped keys (learning_rules_v2_<user>, attributed_insights_kb_<user>,
-    // global_learning_state_<user>, rl_signals_data) are NOT in PREF_KEYS, so the
-    // loop above skips them and they silently die on an Android WebView data
-    // clear. Sweep every remaining localStorage key so none is left behind.
+    // Keys with a trader's name aren't in PREF_KEYS, so everything else in localStorage is moved as well. Android can
+    // clear that storage.
     try {
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);

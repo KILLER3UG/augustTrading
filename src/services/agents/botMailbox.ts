@@ -1,27 +1,10 @@
 /**
- * Bot Mailbox — teammate DMs.
- *
- * Bots here are IN-PROCESS — same message array, same provider configs — so
- * there is no socket relay: the whole layer collapses to this file, a
- * per-target queue with TTL semantics plus the pure logic (roster validation,
- * attribution, the teammate protocol text, the DM marker grammar).
- *
- * The DM contract:
- *   • DMs are TEXTING: validate the target against the live roster, prefix
- *     the sender's attribution server-side (never trust the model's own
- *     prefix), ack immediately, and the reply WAKES the sender later.
- *   • A busy target queues (a per-target lock + turn_wait); an envelope
- *     older than the TTL is refused at drain time, not delivered as a
- *     zombie.
- *   • Containment: the protocol section is injected ONLY into bot threads
- *     — never Team debates, never Coach, never post-mortems.
- *   • Loop guard: a DM chain carries a hop count; replies past the cap
- *     become notices instead of new turns. A cap on either axis is mandatory.
- *
- * The transport is the message array itself: threads are DERIVED views
- * (threadForProvider), so appending a user-role DM + an AI reply attributed
- * to the target's (providerId, modelId) lands both in the target's thread
- * no matter which thread is open. Name-as-identity, no pointers.
+ * Messages between bots: the rules, without the running itself (hooks/useBotMailbox.ts).
+ * - The receiver must exist. The app adds the sender's name; what the model writes there doesn't count.
+ * - A busy bot's messages wait. One that waited too long is refused.
+ * - The rules are only given to bots, never to a debate or a review.
+ * - A chain of messages has a limit, so two bots can't go on forever.
+ * Messages are normal entries in the chat, and each bot's thread is picked from them.
  */
 
 import type { AgentBot } from './agentRoster';
@@ -31,11 +14,9 @@ import { lessonTokenInstruction } from '../../utils/lessonToken';
 
 /** An envelope this old is refused at drain time. */
 export const DM_ENVELOPE_TTL_MS = 15 * 60_000;
-/** A DM chain deeper than this stops auto-running; the text becomes a
- *  plain notice in the target thread instead. */
+/** After this many hops a message is only shown and starts no turn. */
 const DM_MAX_HOPS = 3;
-/** A reply can hand work to at most this many teammates (the protocol's
- *  "at most two" rule, now enforced — the prompt asks, the cap guarantees). */
+/** At most this many receivers per answer. The prompt asks for it, and the code enforces it. */
 export const DM_MAX_FANOUT = 2;
 /** Global anti-storm budget: DM turns per rolling window. */
 export const DM_RATE_LIMIT = 12;
@@ -51,13 +32,11 @@ interface DMMark {
     expecting?: string;
 }
 
-/** Collapse a display name to its mention handle: lowercase, alphanumerics
- *  only (matches name, title, and collapsed no-space forms). */
+/** The short name for mentions: small letters and digits only. */
 export const botHandle = (name: string): string =>
     name.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/** Resolve a typed handle against the live roster. Case-insensitive;
- *  matches the exact handle, the no-space collapse, and the title. */
+/** Finds a bot by its short name, its full name or its title. */
 export const resolveRosterHandle = (bots: AgentBot[], handle: string): AgentBot | null => {
     const needle = handle.toLowerCase().replace(/^@/, '').trim();
     if (!needle) return null;
@@ -70,23 +49,13 @@ export const resolveRosterHandle = (bots: AgentBot[], handle: string): AgentBot 
 };
 
 /**
- * Parse `[[dm:@handle]] text` markers out of a bot reply. Returns the
- * cleaned display text (markers stripped) and the marks in order. The
- * model composes the message; the harness owns delivery + attribution —
- * exactly the message_agent split.
- *
- * A handoff is a TYPED envelope, not free text (the OpenBot message_bot
- * shape): on the lines after a DM marker, `[[constraints:…]]` and
- * `[[expecting:…]]` attach to the most recent mark and are stripped from
- * the display text. A field with no DM in front of it is dropped — a
- * constraint for nobody is noise.
+ * Finds `[[dm:@name]] text` in an answer and returns the text without these marks, and the messages in order.
+ * `[[constraints:…]]` and `[[expecting:…]]` after a message belong to it; without a message before them they are
+ * dropped.
  */
 export const parseDmMarkers = (raw: string): { clean: string; marks: DMMark[] } => {
     const marks: DMMark[] = [];
-    // Body = up to the next marker or the end of the line (the protocol:
-    // one marker per line, at the end of the reply). A line-scoped body
-    // means prose AFTER the marker stays in the bubble instead of being
-    // swallowed into the DM.
+    // A message ends at the next mark or at the end of its line. Text after that stays in the answer.
     const re = /\[\[dm:@([^\]\s]+)\]\][ \t]*([^\n]*?)(?=\[\[dm:@|\n|$)|\[\[(constraints|expecting):[ \t]*([^\]\n]*)\]\]/g;
     const clean = raw.replace(re, (_all, handle: string | undefined, text: string | undefined, field: string | undefined, fieldValue: string | undefined) => {
         if (field) {
@@ -119,16 +88,13 @@ export const dmEnvelopeText = (
     return lines.join('\n');
 };
 
-/** The wake-up notice delivered into the SENDER's thread when the target
- * replies — the completion-notification shape. */
+/** Tells the sender that there is an answer. */
 export const dmReplyNoticeText = (targetName: string, reply: string): string =>
     `↩ ${targetName} replied to your DM: ${reply}`;
 
 /**
- * The teammate protocol section (bot_mode_probe.py parity): injected ONLY
- * into bot-thread turns. Byte-stable for a given roster so prompt caching
- * survives; roster rendered as `- @handle — role` lines so every bot knows
- * WHO to message for which job.
+ * The part of the prompt about messages, with a list of the other bots. The same bots always give the same text, so
+ * that the provider's cache works.
  */
 const buildTeammateProtocolSection = (bots: AgentBot[], me: AgentBot): string => {
     const teammates = bots.filter(b => b.id !== me.id);
@@ -158,12 +124,7 @@ const rulesFor = (me: AgentBot, rosterLines: string): string => [
     `- ${lessonTokenInstruction}`,
 ].join('\n');
 
-/**
- * The persona system prompt for one bot's casual/DM turn (and fixes a
- * pre-existing gap: bot threads used the generic assistant prompt).
- * Persona (system.md) + the bot's own notes (memory.md) + the teammate
- * protocol. Deterministic for stable inputs.
- */
+/** A bot's system prompt: its character, its notes and the rules for messages. */
 export const buildBotSystemPrompt = (
     bot: AgentBot,
     opts: { persona?: string | null; notes?: string | null; teammates: AgentBot[] },
@@ -178,7 +139,7 @@ export const buildBotSystemPrompt = (
     return parts.join('\n\n');
 };
 
-// ─── The queue (pure state; the hook drives the async drain) ────────────────
+// The queue
 
 export interface DMEnvelope {
     id: string;
@@ -212,11 +173,7 @@ const botIsReachable = (
     isReady: (providerId: string, modelId: string) => boolean,
 ): boolean => isReady(bot.providerId, bot.modelId);
 
-/**
- * Validate an outgoing DM against the roster. Pure — the caller turns a
- * refusal into a notice in the sender's thread (fail VISIBLE, never
- * silently drop: a lost DM is the bug class to design against).
- */
+/** May this message be sent? A refusal becomes a visible note. */
 export const validateDM = (
     bots: AgentBot[],
     from: AgentBot,
@@ -247,11 +204,10 @@ export const validateDM = (
     };
 };
 
-/** A DM message row for the target thread (user-role: the thread derives
- *  it into place and the model treats it as an incoming turn). The text is
- *  the full envelope (what the model reads in history); the structured
- *  `dmEnvelope` view rides alongside so the renderer can draw the task,
- *  constraints, and expectation as separate lines instead of one blob. */
+/**
+ * The message as an entry in the receiver's thread. The model reads the full text; `dmEnvelope` has the parts for the
+ * display.
+ */
 export const dmMessageRow = (
     text: string,
     id: string,
@@ -265,10 +221,7 @@ export const dmMessageRow = (
     dmEnvelope: envelope,
 });
 
-/** A notice row for a thread (system-role, attributed so threadForProvider
- *  files it into the right bot's thread). `botId` makes that filing exact: a
- *  notice addressed to one bot must not surface in another bot's thread just
- *  because the two think with the same provider+model. */
+/** A note in a bot's thread. `botId` decides whose thread, since two bots can use the same model. */
 export const dmNoticeRow = (
     text: string, providerId: string, modelId: string, id: string, botId?: string,
 ): Message => ({

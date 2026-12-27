@@ -1,41 +1,14 @@
 /**
- * agentBridgeCore — the pure half of the AGENT BRIDGE: how an external agent
- * (Claude Code, Codex, Gemini CLI, any MCP client or a shell script) reaches
- * August's desk.
- *
- * THE PATH. The desktop app's main process listens on 127.0.0.1 only, behind a
- * bearer token, and only while the trader has switched "Agent access" on
- * (crates/august-runtime/src/agent_bridge.rs). Every request is forwarded to the
- * renderer, which runs it through the SAME executor the desk's own seat uses
- * (DeskToolsService › executeDeskTools) — one implementation, one allow-list,
- * one set of holds. `scripts/august-mcp.cjs` speaks MCP over stdio for agent
- * CLIs; `scripts/august-cli.cjs` is the same client for a shell.
- *
- * THE SCOPE is the trader's, never the agent's: main stamps it on every
- * request from its own config file.
- *   read  the desk tools that only look: market reads, analysis and compute,
- *         searches, journal and memory READS (kind read / compute / search,
- *         and never a Plan-Mode-locked name). Nothing is written, armed or
- *         emitted.
- *   full  every tool the desk executor runs — signals, memory and skill
- *         edits, standing triggers, background tasks, paper orders, trade
- *         journal edits — plus `desk.ask`.
- * The catalogue is the executor's own (DESK_TOOL_DEFINITIONS), plus, under
- * full, the chart, watch and plan-card tools (`AGENT_CHART_TOOLS`,
- * `AGENT_VIEW_TOOLS`): the first run in
- * the desk panel through its registered sink (`agentChartSink`), so an agent
- * draws, arms and presents on the live chart with the panel's own executor.
- * An agent's `emit_signal` / `present_trade` is HELD until its session ran the
- * evidence (`agentEvidenceHold`), then gets the desk's own holds.
- * `settings_read` / `settings_update` (`agentSettings`) exist only here: the
- * owner lets the agents they connect manage August's settings. A limit on real
- * trades is still a card the trader confirms, and keys, order approval and
- * Agent access itself are in neither tool.
- * Never exposed: `ask_user_input` (it waits on the trader's screen),
- * `suggest_next` (the end-of-turn strip of a desk turn), `load_tools` (the
- * catalogue is the tool list itself) and the `repo_*` dev tools (an agent
- * with a shell edits the repo directly). The app places no exchange orders,
- * so no scope can.
+ * The rules for outside agents (Claude Code, Codex, any MCP client or a script) that use August's desk. The desktop app
+ * listens only on this computer, with a token, and only while "Agent access" is on
+ * (crates/august-runtime/src/agent_bridge.rs). The tools run in the same code as August's own. The trader sets what is
+ * allowed:
+ * - read: looking, calculating and searching. Nothing is changed.
+ * - full: every tool, also signals, memory, paper orders, the journal, the live chart and `desk.ask`.
+ * An agent must first look at the evidence before it presents a trade (`agentEvidenceHold`). It can change settings
+ * (`agentSettings`), but a limit for real trades is a card for the trader. Keys, order approval and Agent access can't
+ * be reached, and no agent can place an exchange order.
+ * Never offered: `ask_user_input`, `suggest_next`, `load_tools` and `repo_*`.
  */
 import { isBlockedInPlanMode, TOOL_LABELS, toolKindOf } from '../../utils/toolKinds';
 
@@ -48,8 +21,7 @@ export const BRIDGE_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
 /** Tool kinds that only look. A read-scope agent gets these and nothing else. */
 export const READ_SCOPE_KINDS: ReadonlySet<string> = new Set(['read', 'compute', 'search']);
 
-/** The settings tools (`agentSettings`): the one pair only agents have. Reading
- *  needs any scope; changing needs full. */
+/** Only agents have these two. Reading works with any access, changing needs full. */
 export const AGENT_SETTINGS_TOOL_KINDS: Readonly<Record<string, 'read' | 'write'>> = { settings_read: 'read', settings_update: 'write' };
 export const agentSettingsToolNames = (scope: AgentScope): string[] =>
     Object.keys(AGENT_SETTINGS_TOOL_KINDS).filter(n => scope === 'full' || AGENT_SETTINGS_TOOL_KINDS[n] === 'read');
@@ -62,8 +34,7 @@ export type BridgeMethod = typeof BRIDGE_METHODS[number];
 
 export const FULL_ONLY_METHODS: ReadonlySet<BridgeMethod> = new Set(['desk.ask']);
 
-/** The desk tools an agent may call under a scope, out of the executor's
- *  catalogue (`all` — the names of DESK_TOOL_DEFINITIONS). */
+/** The tools an agent may use with this access. */
 export const bridgeToolNames = (scope: AgentScope, all: readonly string[]): string[] =>
     all.filter(n => !BRIDGE_EXCLUDED_TOOLS.has(n)
         && (scope === 'full' || (!isBlockedInPlanMode(n) && READ_SCOPE_KINDS.has(bridgeToolKind(n)))));
@@ -96,8 +67,7 @@ export const parseBridgeRequest = (raw: unknown): { ok: true; req: BridgeRequest
     return { ok: true, req: { id, method, params, agent, scope } };
 };
 
-/** The harness turn a `desk.ask` becomes: August answers it in the thread on
- *  screen, and the trader sees who asked. */
+/** The text of a `desk.ask`. August answers in the open thread, and the trader sees who asked. */
 export const formatAgentAsk = (agent: string, message: string): string =>
     `[AGENT REQUEST — from "${agent}", an external agent the trader connected through Agent access; this is not the trader typing] ${message.trim().slice(0, 4000)}\n`
     + 'Answer it in this thread the way you would answer the trader, with fresh reads where it matters. The agent reads your reply.';
@@ -106,12 +76,8 @@ export const formatAgentAsk = (agent: string, message: string): string =>
 export const isLoggedAgentCall = (kind: string): boolean => kind === 'write' || kind === 'present' || kind === 'draw';
 
 /**
- * The chart, watch and plan-card tools an agent may run on the LIVE canvas.
- * They execute in the desk panel (`services/trade/panelToolExecutor`), not the
- * market executor, so the bridge reaches them through the panel's registered
- * sink (`agentChartSink`) — the same code path August's own turn uses.
- * FULL scope only: every one of them draws, arms, presents or looks at the
- * trader's screen.
+ * Tools that need the open chart. They run in the desk panel (`agentChartSink`), as for August itself. Full access
+ * only.
  */
 export const AGENT_CHART_TOOLS: readonly string[] = [
     'draw_on_chart', 'draw_detected', 'draw_tool_levels', 'mark_trade_levels', 'clear_chart_drawings',
@@ -121,11 +87,7 @@ export const AGENT_CHART_TOOLS: readonly string[] = [
 /** Chart-turn tools the desk's own executor runs, no panel needed. FULL only. */
 export const AGENT_VIEW_TOOLS: readonly string[] = ['set_chart_timeframe', 'toggle_chart_study', 'decline_trade'];
 
-/**
- * Proposals the trader answers on a CARD. The executor records them, but only
- * the panel puts the card in the thread, so an agent's go through the panel's
- * sink too: without it the trader was never asked.
- */
+/** Proposals the trader answers on a card. Only the panel can show one, so they go through it too. */
 export const AGENT_CARD_TOOLS: readonly string[] = [
     'correct_trade_outcome', 'update_trade', 'close_trade', 'propose_risk_change', 'propose_strategy_activation',
     'propose_ai_setting_change', 'propose_session_plan', 'propose_rule_change',
@@ -141,19 +103,15 @@ export const agentChartRefusal = (name: string, args: Record<string, unknown>): 
         ? 'clear_chart_drawings scope "all" would erase the trader\'s own drawings — an agent may clear only model shapes (scope "model")'
         : null;
 
-/** The evidence an agent must have run in its session before a commit:
- *  the trade's geometry and costs, and a base rate for the setup. */
+/** What an agent must have looked at first: the trade's numbers and costs, and how often the setup works. */
 export const AGENT_EVIDENCE: readonly { label: string; anyOf: readonly string[] }[] = [
     { label: 'the trade math (entry, stop, target, costs, R:R)', anyOf: ['trade_math'] },
     { label: 'a base rate for this setup on past data', anyOf: ['setup_replay', 'setup_base_rate'] },
 ];
 
 /**
- * The bridge's evidence hold: an agent's `emit_signal` / `present_trade` is
- * HELD until its session ran the evidence above. Deterministic, in the one
- * executor path every harness shares — a model that skips the work cannot
- * commit, however capable. The in-app seat is governed by its own turn rules;
- * this applies to agents only.
+ * Holds an agent's `emit_signal` or `present_trade` until it has run the evidence tools in its session. Only for
+ * outside agents.
  */
 export const agentEvidenceHold = (name: string, ran: ReadonlySet<string>): string | null => {
     if (name !== 'emit_signal' && name !== 'present_trade') return null;

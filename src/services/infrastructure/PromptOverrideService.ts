@@ -1,14 +1,7 @@
 /**
- * PromptOverrideService — user-editable prompt overrides.
- *
- * Every prompt the app sends to models is registered in
- * constants/promptRegistry.ts; the call sites resolve the live text through
- * `getPrompt(id, fallback)`, which returns the user's override when one
- * exists and the built-in default otherwise.
- *
- * Overrides are stored per-user in Preferences (`prompt_overrides_v1_<user>`)
- * and mirrored in a synchronous module cache so prompt assembly (which runs
- * at call time, not render time) can read them without awaiting storage.
+ * Prompts the trader or the desk has changed. constants/promptRegistry.ts lists all prompts; `getPrompt(id, fallback)`
+ * returns the changed text or the original. Stored per trader, with a copy in memory, because prompts are built without
+ * waiting.
  */
 
 import { getPreferenceObject, setPreferenceObject, removePreference } from './PreferencesService';
@@ -35,47 +28,19 @@ export const initPromptOverrides = async (username: string): Promise<void> => {
     }
 };
 
-/**
- * Resolve the live prompt text for a registered prompt id.
- * Synchronous by design — prompt assembly happens inside provider calls.
- *
- * There is no A/B lane: the lane machinery shipped as a dial that recorded a
- * label without changing what any run was sent (O-140/O-148), and the owner
- * ruled to remove it rather than measure noise. `getPrompt` resolves the
- * trader's edit or the built-in default, one way, for every caller — the
- * background learners (`notebook.chat_note`, `strategy.ocr_page` and friends)
- * and the post-mortem runs all read the same store the Settings editor writes.
- * The dock's tool turn resolves NO overrides at all today, and that gap is
- * registered (E-57 §3) rather than papered over by a default.
- */
+/** The text to use now: the changed one or the original. The dock's tool turns don't use changed prompts. */
 export const getPrompt = (id: string, fallback: string): string => {
     const override = overridesCache[id];
     return typeof override === 'string' && override.trim() ? override : fallback;
 };
 
 /**
- * A fingerprint of the prompt corpus THIS call resolves, for provenance.
- *
- * `defaults` means the run resolved the built-in text on every id; `edited-<hash>`
- * covers the exact override set the run resolved, so two different edits are
- * two versions. Nothing finer is available here: a change to a BUILT-IN prompt
- * ships with the app build and is recorded by the app version, not by this
- * string. Stamped only by the runs that actually resolve overrides (the
- * post-mortem path and the settlement reflection) — a journal row produced by
- * the chat turn carries no version, because no prompt on that path resolves
- * one; stamping it would present a fingerprint that did not shape the answer.
- *
- * Deliberately hashed over the in-memory override map rather than over
- * `PROMPT_REGISTRY`: importing the registry into a run path pulls all 1,245
- * lines of prompt text into the entry chunk — measured at +18.7 kB, which put
- * the bundle over its 1,400 kB ratchet. The fingerprint cannot cost more than
- * the thing it names.
+ * A mark for the prompts a run used: `defaults`, or `edited-<hash>` for exactly this set of changes. Only runs that
+ * really use changed prompts carry it. A change to an original prompt shows in the app's version instead. It reads only
+ * the changes, because loading the list of all prompts would make the start larger.
  */
 export const promptCorpusVersion = (): string => {
-    // Only ids the registry still knows. An override left behind by a prompt that
-    // has since been deleted used to hash into every live run's fingerprint, so
-    // a version label could describe nothing the model was ever sent — and
-    // "Reset all (N)" counted the same ghosts.
+    // Only prompts that still exist, or the mark would name something no model has seen.
     const ids = Object.keys(overridesCache)
         .filter(id => (overridesCache[id] || '').trim() && isRegisteredPromptId(id))
         .sort();
@@ -94,11 +59,7 @@ export const promptCorpusVersion = (): string => {
 /** Current override map (for the Settings UI). */
 export const getPromptOverrides = (): Record<string, string> => ({ ...overridesCache });
 
-/**
- * Persist a user's override and update the sync cache immediately so the
- * next provider call sees it. An empty/whitespace-only text clears the
- * override (falls back to the built-in default).
- */
+/** Saves a changed prompt; the next call uses it. Empty text brings back the original. */
 export const savePromptOverride = async (id: string, text: string, username: string): Promise<void> => {
     const trimmed = text.trim();
     if (!trimmed) {

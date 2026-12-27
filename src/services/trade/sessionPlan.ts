@@ -1,26 +1,7 @@
 /**
- * sessionPlan — the agent's PROPOSED plan for the coming session, and the
- * trader's decision on it.
- *
- * WHY THIS EXISTS. Analysis produces structure, liquidity, catalysts and a
- * bias; a signal turns that into direction, trigger, invalidation and targets.
- * The plan for a session is the bounded form of that signal: a short list of
- * focus pairs, a bias, how many trades may be taken, how much may be lost, and
- * what would prove the read wrong. The agent may PROPOSE it, but only the
- * trader's confirm ACTIVATES it — through this module's persist path, the same
- * way the trader's own settings are written. The agent never activates a plan
- * directly.
- *
- * THE SHAPE mirrors riskChangeProposal / strategyActivation: a proposal that
- * resolves on a decision, keyed by its target (here: the session date), with a
- * short revert window after a confirm. One pending plan per date — a new
- * proposal supersedes an open one, because the newest reasoning is the one
- * worth reading. `decided` keys on the PROPOSAL id, so a new plan for the same
- * date is a new decision, never one masked by the previous plan's state.
- *
- * The active plan is PERSISTED (username-scoped) so it survives a reload — the
- * in-memory Maps are an interaction cache, not the source of truth. Every
- * localStorage access is wrapped: private mode / tests may have no storage.
+ * A model may propose a plan for the day: coins, direction, number of trades, largest loss, and what would prove it
+ * wrong. Only the trader's yes on a card makes it count. There is one open plan per day; a new one replaces it. It can
+ * be undone for a short time.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -64,9 +45,7 @@ const decided = new Map<string, SessionPlanDecisionState>();
 /** UTC date key — the same boundary the trader's session guard reads. */
 export const currentSessionDateKey = (nowMs: number = Date.now()): string => new Date(nowMs).toISOString().slice(0, 10);
 
-/** The one storage key, username-scoped. `getActiveUsername` reads localStorage
- *  internally, so resolve it defensively too — a throwing getItem must not
- *  take down a read/write that is itself wrapped. */
+/** One key per trader. Reading the name can fail when the storage is closed. */
 const resolveKey = (username?: string): string => {
     const name = username !== undefined ? username : ((): string => {
         try {
@@ -78,10 +57,7 @@ const resolveKey = (username?: string): string => {
     return `session_plan_v1_${name}`;
 };
 
-/** Dismissals have no persisted plan to prove them, so the DECISION itself is
- *  mirrored under the same registered prefix. Without it a dismissed card
- *  comes back pending after a reload — a second decision the trader never
- *  asked to make. */
+/** A refusal is stored too, or the card would be open again after a reload. */
 const decisionsKey = (username?: string): string => `${resolveKey(username)}_decisions`;
 
 const readDecisions = (username?: string): Record<string, 'confirmed' | 'dismissed'> => {
@@ -104,8 +80,7 @@ const writeDecision = (id: string, state: 'confirmed' | 'dismissed', username?: 
     } catch { /* private mode — the in-memory decision still stands */ }
 };
 
-/** The persisted disposition for a mirrored card, or undefined when the card
- *  is still open. Hydration reads this BEFORE falling back to plan evidence. */
+/** The stored decision for a card, or undefined while it is open. */
 export const readSessionPlanDecision = (
     proposalId: string,
     username?: string,
@@ -171,9 +146,7 @@ export const checkSessionPlanProposal = (input: {
         return { ok: false, refused: 'a session plan needs a reason the trader can read' };
     }
 
-    // A supplied dateKey is a promise about which session the plan bounds:
-    // validate the YYYY-MM-DD form or refuse it — never silently retarget a
-    // dated plan to today. Absent (or blank) means today's session date.
+    // A given date must be valid (YYYY-MM-DD) and is never changed to today. Without one, today counts.
     const rawDateKey = input?.dateKey;
     let dateKey: string;
     if (rawDateKey === undefined || rawDateKey === null || rawDateKey === '') {
@@ -203,9 +176,7 @@ export const checkSessionPlanProposal = (input: {
     return { ok: true, proposal };
 };
 
-/** Validate and RECORD a proposal. Nothing is activated — only the trader's
- *  confirm writes the active plan. One pending per date; a new proposal
- *  supersedes the previous open one. */
+/** Checks and notes a proposal. It doesn't count yet. It replaces an open one for the same day. */
 export const proposeSessionPlan = (input: {
     focusPairs: unknown;
     sessionBias: unknown;
@@ -234,10 +205,10 @@ export const openSessionPlans = (): SessionPlanProposal[] => [...pending.values(
 
 export const sessionPlanStateOf = (proposalId: string): SessionPlanDecisionState | undefined => decided.get(proposalId);
 
-/** The trader confirmed. Find the pending plan BY ID (the slot is keyed by
- *  date, and a superseded card may still be on screen), optionally require the
- *  tapped card's date, clear the slot, record the decision, and persist the
- *  active plan under the username's key. */
+/**
+ * The trader said yes: finds the plan by its id, because an older card may still be on screen, notes the decision and
+ * stores the plan.
+ */
 export const confirmSessionPlan = (
     proposalId: string,
     expectedDateKey?: string,
@@ -267,9 +238,7 @@ export const confirmSessionPlan = (
     return active;
 };
 
-/** The trader declined. Resolves the card; nothing is persisted. The DECISION
- *  is still mirrored under the caller's username key so a dismissed card does
- *  not come back pending after a reload. */
+/** The trader said no. Only the decision is stored. */
 export const dismissSessionPlan = (proposalId: string, username?: string): boolean => {
     let slot: string | undefined;
     for (const [key, proposal] of pending) {
@@ -285,9 +254,7 @@ export const dismissSessionPlan = (proposalId: string, username?: string): boole
     return true;
 };
 
-/** Read the persisted active plan for a session. The store is the truth across
- *  reloads, so a plan whose dateKey does not match the requested session is
- *  treated as absent. */
+/** The plan that counts for this day, or null. A plan for another day doesn't count. */
 export const readActiveSessionPlan = (
     username?: string,
     dateKey: string = currentSessionDateKey(),
@@ -304,8 +271,7 @@ export const readActiveSessionPlan = (
     }
 };
 
-/** Remove the stored key wholesale. `dateKey` is accepted for call-site
- *  symmetry but the plan for a username lives under one key. */
+/** Deletes the stored plan. `dateKey` isn't used, since there is only one per trader. */
 export const clearActiveSessionPlan = (username?: string, dateKey?: string): void => {
     void dateKey;
     try {
@@ -313,15 +279,13 @@ export const clearActiveSessionPlan = (username?: string, dateKey?: string): voi
     } catch { /* nothing to clear */ }
 };
 
-// ── The revert window ────────────────────────────────────────────────────────
+// Undo
 
 export const SESSION_PLAN_REVERT_WINDOW_MS = 60_000;
 
 const revertWindows = new Map<string, { previousPlan: ActiveSessionPlan | undefined; deadline: number }>();
 
-/** Record what a confirmed plan REPLACED, so the card can offer to put it
- *  back. Keyed by the PROPOSAL id; the previous plan is stamped by the caller
- *  from the live store before the confirm writes the new one. */
+/** Notes the plan from before, by the id of the proposal. Call it before the new one is stored. */
 export const markSessionPlanRevertWindow = (
     proposalId: string,
     previousPlan: ActiveSessionPlan | undefined,
@@ -344,9 +308,7 @@ export const sessionPlanRevertOf = (
     return { previousPlan: w.previousPlan, msLeft };
 };
 
-/** Put the previous plan back (or clear the key when there was none), then
- *  close the window. An expired window reads as absent, so a stale card cannot
- *  revert a plan long after the window shut. */
+/** Brings back the plan from before, or none. Does nothing after the time is over. */
 export const revertSessionPlan = (proposalId: string, username?: string): ActiveSessionPlan | undefined => {
     const w = sessionPlanRevertOf(proposalId);
     if (!w) return undefined;
@@ -360,9 +322,7 @@ export const revertSessionPlan = (proposalId: string, username?: string): Active
     return w.previousPlan;
 };
 
-/** Hydration (F10): a mirrored pending card comes back after a reload with the
- *  stores empty — seed the date slot so it is interactive again, or record the
- *  decision evidence says already landed. */
+/** After a reload: brings back a card stored with its message, open or already decided. */
 export const seedSessionPlanForHydration = (
     proposal: SessionPlanProposal,
     decidedState?: SessionPlanDecisionState,
@@ -380,10 +340,9 @@ export const __clearSessionPlansForTests = (): void => {
     revertWindows.clear();
 };
 
-// ── The notes the model reads after the trader decides ──────────────────────
+// Notes to the model
 
-/** The confirm note: the plan is now in force for the session — the model
- *  must reason within its bounds, not re-decide them. */
+/** The plan counts now, and the model must stay within it. */
 export const formatSessionPlanAppliedForModel = (p: ActiveSessionPlan | SessionPlanProposal): string => harnessTurn(
     `[SESSION PLAN APPLIED — the app, not the trader] The trader CONFIRMED your session plan for ${p.dateKey}:`
     + ` focus pairs ${p.focusPairs.join(', ')}; bias ${p.sessionBias}; max trades ${p.maxTrades}; max loss ${p.maxLossR}R.`
@@ -398,8 +357,7 @@ export const formatSessionPlanRevertedForModel = (p: ActiveSessionPlan | Session
     + ` Reason from the restored plan; do not apply the reverted plan without a fresh proposal.`,
 );
 
-/** A concise, bounded slice of the active plan for the seat's context — or ''
- *  when there is no confirmed plan for the session. Storage-safe. */
+/** The plan in short for the prompt, or '' when there is none. */
 export const formatSessionPlanContextSummary = (username?: string, dateKey?: string): string => {
     const plan = readActiveSessionPlan(username, dateKey ?? currentSessionDateKey());
     if (!plan) return '';

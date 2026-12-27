@@ -17,15 +17,11 @@ interface ToolActivityRowProps {
     /** The answer this row belongs to is still streaming. */
     running?: boolean;
     className?: string;
-    /** One payload id per entry in `lines`, same order. A row whose id resolves
-     *  becomes a `<details>` that opens onto the REAL output the tool returned —
-     *  always available, never gated behind a density toggle. '' / missing means
-     *  the line has no payload and stays a plain row. */
+    /** One id per line, in the same order. A row with an id opens to show what the tool really returned. */
     payloadIds?: string[];
 }
 
-/** Re-exported from the one grammar owner (`utils/turnStatus.ts`) so the rows
- *  and the turn's status line read the same line the same way. */
+/** From utils/turnStatus.ts, so that rows and status line read a line the same way. */
 export type { ToolRowState };
 
 export interface PairedToolRow {
@@ -34,27 +30,16 @@ export interface PairedToolRow {
     state: ToolRowState;
 }
 
-/** The glyph each kind of step carries.
- *
- *  A step used to wear one wrench for everything, so a READ and a WRITE looked
- *  identical on screen — and a trader reading the transcript could not tell
- *  what the desk had DONE, only that it had done something. The kind is a
- *  property of the tool (`utils/toolKinds.ts`), and the glyph is how it shows
- *  here: one look tells you whether the desk was looking something up,
- *  working something out, or changing something.
- *
- *  The map itself lives in `components/shared/toolKindIcons.tsx`, so the
- *  Settings catalogue and this row draw the SAME mark for the same kind. */
+/**
+ * The icon shows whether the desk looked something up, worked something out or changed something (utils/toolKinds.ts).
+ * Settings uses the same icons.
+ */
 export { KIND_GLYPH };
 
-/** A row AFTER the consecutive-fold: one or more same-label calls rendered as a
- *  single line. `count` is 1 for an unfolded row.
- *
- *  Folding is CONSECUTIVE-ONLY, which is the whole safety property: the fold
- *  never reorders what the seat actually did, it only collapses a run of the
- *  same tool that happened back to back. A `chart draw`, then an `order book`,
- *  then another `chart draw` stays three rows — because the order of the work is
- *  the information. */
+/**
+ * One or more calls of the same tool in a row, shown as one line. Only calls directly after each other are joined, so
+ * the order stays visible.
+ */
 interface ToolRowGroup {
     label: string;
     /** How many same-label calls this line stands for. */
@@ -67,20 +52,13 @@ interface ToolRowGroup {
     payloadIds: string[];
 }
 
-/** Pairing, index-aware. The pairing itself lives in `utils/turnStatus.ts` —
- *  the ONE reader of the digest grammar — so the rows, the turn's status line
- *  and the turn's summary are three readers of one fact. A second pairing
- *  here is how a row and the summary stop agreeing about what was called. */
+/** Pairs the start and the end of a call. In utils/turnStatus.ts, because status line and summary need it too. */
 export { pairToolRows };
 
-/** What one expandable row shows when opened, resolved once per row.
- *
- *  Two sources, in honest order: the persisted payload store (the call's real
- *  output, kept after a reload), and for a result clipped THIS turn the live
- *  artifact store may still hold the bytes paged under a `ta-…` id. Only when
- *  neither has them does the row say so — it never opens onto an empty box that
- *  looks like output, because a blank panel claiming to be a result is the
- *  decorative-empty-state defect the `imageOmitted` row already avoids. */
+/**
+ * What an opened row shows: the stored result, or else the one still in memory from this turn. If neither exists, the
+ * row says so.
+ */
 interface PayloadBody {
     /** The text to render, or null when nothing was kept. */
     text: string | null;
@@ -94,8 +72,7 @@ const resolvePayload = (toolCallId: string): PayloadBody => {
     const artifactId = persisted?.artifact;
     if (artifactId) {
         const page = readToolArtifact(artifactId, 0, 8000);
-        // A miss is a `DATA_UNAVAILABLE` string, not an empty result — only an
-        // `ok` page with content counts as bytes actually recovered.
+        // A failed read returns a text too, so only `ok` with content counts.
         if (page.ok && page.content) return { text: page.content, refused: null };
     }
     const kept = persisted?.kept;
@@ -106,30 +83,22 @@ const resolvePayload = (toolCallId: string): PayloadBody => {
     return { text: null, refused: 'full result not kept' };
 };
 
-/** One folded line: `order book ×4`, expanding to each member's real output.
- *
- *  A group with one member is the ordinary case and renders exactly as the
- *  single-row path did. When it folds, the count is the disclosure: the row says
- *  how many calls it stands for, and opening it lists every member's payload
- *  rather than picking one. */
+/** One line such as `order book ×4`. Opened, it lists the result of every call. */
 const ToolRowGroupView: React.FC<{ group: ToolRowGroup; running: boolean }> = ({ group, running }) => {
     const [open, setOpen] = useState(false);
     const expandable = group.payloadIds.some(id => !!id);
     const anyCalling = group.states.some(s => s === 'calling') && running;
     const anyFailed = group.states.some(s => s === 'failed');
-    // The folded line shows the LAST member's detail — the most recent outcome —
-    // with the count beside it naming how many calls the line stands for.
+    // The last call's result, next to the number.
     const detail = group.details[group.details.length - 1] ?? '';
-    // The kind of the step: what the desk DID. The glyph carries it on screen;
-    // the name travels with the row for a screen reader and a tooltip.
+    // What kind of step it was, for the icon, the tooltip and screen readers.
     const kind = toolKindOf(group.label).kind;
     const Glyph = KIND_GLYPH[kind];
     const kindName = toolKindLabel(kind);
 
     const line = (
         <div className="group/tool flex min-w-0 items-center gap-2 text-ui-caption leading-5 text-zinc-500" data-kind={kind}>
-            {/* Keyed by state: the settled glyph POPS in where the running
-                dot was, so "done" reads at a glance. A failure takes rose. */}
+            {/* A new key per state, so that the icon appears with a small animation. Failures are red. */}
             {anyCalling ? (
                 <span key="calling" className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-400 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
             ) : (
@@ -259,24 +228,15 @@ const ToolCallBody: React.FC<{
     );
 };
 
-/** Fold CONSECUTIVE same-label rows into one line — `order book ×4`.
- *
- *  Consecutive-only is the safety property: a fold never reorders what the seat
- *  actually did. `chart draw`, `order book`, `chart draw` stays three rows,
- *  because the order of the work is the information; four `order book` calls in
- *  a row collapse to one line that expands back to four.
- *
- *  `payloadIds` is indexed by position in the ORIGINAL line list. Each paired row
- *  consumed one or two source lines (its `calling…` line and its result), and the
- *  id lives on the RESULT line — so a group holds exactly ONE id per member,
- *  keeping `payloadIds[i]` answerable for `details[i]`. */
+/**
+ * Joins calls of the same tool that directly follow each other. `payloadIds` belongs to the original lines, and the id
+ * is on the line with the result, so every joined call keeps exactly one.
+ */
 const foldConsecutiveToolRows = (lines: string[], payloadIds: string[] = []): ToolRowGroup[] => {
     const rows = pairToolRows(lines);
     const groups: ToolRowGroup[] = [];
     for (const row of rows) {
-        // A row's own payload id: the id stamped on the line that CARRIED the
-        // bytes. Looking it up positionally across the whole line list lands on
-        // the calling line, which never has one.
+        // The id is on the line with the result, not on the "calling" line.
         const id = row.sources.map(s => payloadIds[s] ?? '').find(v => !!v) ?? '';
         const prev = groups[groups.length - 1];
         if (prev && prev.label === row.label) {
@@ -297,9 +257,7 @@ const foldConsecutiveToolRows = (lines: string[], payloadIds: string[] = []): To
     return groups;
 };
 
-/** Old runs joined parallel calls into one line ("calling a… · calling b…");
- *  split those into one row per call. Joined DIGEST lines carry real detail
- *  in the middle, so only split when EVERY segment is a call. */
+/** Older runs wrote parallel calls into one line. It is split only when every part is a call. */
 const expandLine = (raw: string): string[] => {
     const line = stripTraceMarkers(raw ?? '').trim();
     if (!line) return [];
@@ -309,11 +267,8 @@ const expandLine = (raw: string): string[] => {
 };
 
 /**
- * ZCode-style tool transcript: every desk-tool call renders as ONE compact
- * row whose state UPDATES in place — `⚒ chart view · calling…` flips to
- * `⚒ chart view · ok` (or `⚒ order book · ETHUSDT · buy wall …`) without
- * ever appending a second line. Markdown markers are stripped — model text
- * never leaks `**` into the transcript.
+ * The tools of a turn, one row per call. A row changes in place from "calling…" to its result. Markdown signs are
+ * removed.
  */
 const ToolActivityRow: React.FC<ToolActivityRowProps> = ({ lines, running = false, className = '', payloadIds }) => {
     const expanded = lines.flatMap(expandLine);

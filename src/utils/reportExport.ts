@@ -1,8 +1,4 @@
-/**
- * Report export utilities — turn the trade log into a CSV download or a
- * print-ready HTML report (open → Ctrl/Cmd+P → save as PDF), and turn a
- * profile's conversations into a CSV or Markdown transcript.
- */
+/** Exports: the trades as CSV or as a page to print, and the chats as CSV or Markdown. */
 
 import { LoggedTrade, TradeOutcome, Conversation, Message } from '../types';
 import { countedOutcome, countedOutcomeText, countedR } from './countedResult';
@@ -40,10 +36,7 @@ export const exportTradesCSV = (trades: LoggedTrade[]): void => {
         'Fees ($)', 'Funding ($)', 'Best MFE (%)', 'Worst MAE (%)', 'Exit Reason',
         'Held', 'Regime', 'Session', 'Family', 'Strategy', 'Confidence', 'Thesis', 'Post-Mortem',
     ];
-    /** A journal row written before import validation rejected `analysis: null`
-     *  still belongs in the trader's export. Empty plan cells, not a throw and not a
-     *  silently missing row — a CSV that drops a trade is the same class of lie as a
-     *  tally that invents one. */
+    /** Some older rows have no analysis. They are exported with empty cells, not left out. */
     const MISSING_PLAN = {} as LoggedTrade['analysis'];
     const rows = trades.map(t => {
         const a = t.analysis ?? MISSING_PLAN;
@@ -83,10 +76,7 @@ export const exportTradesCSV = (trades: LoggedTrade[]): void => {
     downloadBlob(csv, `august-trades-${dateStamp()}.csv`, 'text/csv;charset=utf-8;');
 };
 
-/**
- * Escape a value for safe interpolation into the report HTML — coin names,
- * strategies and directions come from AI output and can contain markup.
- */
+/** Names and strategies can come from a model and contain HTML. */
 const escapeHtml = (value: unknown): string => {
     const str = value === null || value === undefined ? '' : String(value);
     return str
@@ -98,14 +88,8 @@ const escapeHtml = (value: unknown): string => {
 };
 
 /**
- * Export the trade log as a printable HTML report (monochrome, print
- * stylesheet included — open it and use the browser's print-to-PDF).
- *
- * On the web the report opens in a new tab. In the Electron shell the
- * window-open handler denies every target that is not https:, so a blob:
- * URL could never become a window there — the button clicked and nothing
- * happened. Desktop downloads the same file instead (the path the CSV and
- * JSONL exports already use); open it and print-to-PDF as before.
+ * The trades as a page to print or save as PDF. On the web it opens in a new tab; the desktop app doesn't allow that,
+ * so it downloads the file.
  */
 export const exportTradesHTML = (trades: LoggedTrade[]): void => {
     const completed = trades.filter(t => [TradeOutcome.WIN, TradeOutcome.LOSS].includes(countedOutcome(t)));
@@ -194,26 +178,14 @@ export const exportTradesHTML = (trades: LoggedTrade[]): void => {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 
-/**
- * Export the journal as JSONL — one leak-free training record per line (schemaVersion 2,
- * built by `utils/trainingRecord.ts` › `trainingRecordFor`) for offline fine-tuning.
- */
+/** One line per trade for training, without anything that was only known later (utils/trainingRecord.ts). */
 export const exportTrainingDataJSONL = (trades: LoggedTrade[]): void => {
     const body = trades.map(t => JSON.stringify(trainingRecordFor(t))).join('\n');
     downloadBlob(`${body}${body ? '\n' : ''}`, `august-training-data-${dateStamp()}.jsonl`, 'application/x-ndjson');
 };
 
-/* ════════════════════════════ MESSAGE TRANSCRIPTS ═══════════════════════════
-   The conversation is the other record this app keeps, and until now it only
-   ever left the machine as a whole-profile JSON backup — a format nothing else
-   reads. These two exporters cover the same data in the two shapes a trader
-   actually asks for: Markdown to read, CSV to sort.
-
-   ONE flattener, two writers. That is the whole design: a CSV and a Markdown
-   file of the same chat that disagree about whether the reasoning was included
-   would be two records of one conversation, which is the drift this repo keeps
-   hitting everywhere else. `messageRecord` decides what a message IS; both
-   formats render from it and neither gets to add or drop a field on its own. */
+/* Chats. `messageRecord` decides what belongs to a message, and both formats use it, so they always have the same
+   content. */
 
 /** One message, flattened to the fields BOTH transcript formats carry. */
 interface MessageRecord {
@@ -248,16 +220,10 @@ const stampOf = (iso: string | undefined, fallback: number): string => {
     return Number.isFinite(t) ? new Date(t).toISOString().replace('T', ' ').slice(0, 16) : new Date(fallback).toISOString();
 };
 
-/** A number that exports as text, and an absent one exports as nothing — a `0`
- *  cost and a not-recorded cost are different facts and must not print alike. */
+/** A missing number stays empty; it isn't 0. */
 const num = (v: number | undefined): string => (typeof v === 'number' ? String(v) : '');
 
-/** The single definition of "what a message contains".
- *
- *  There is deliberately no "interrupted" column: `interrupted` is a DOCK ENTRY
- *  field, not a `Message` one, and the two homes of one conversation do not
- *  carry the same set of flags. Inventing one here would export a column that is
- *  empty for every row and reads as "no turn was ever stopped". */
+/** What a message contains. There is no "interrupted" column, because only entries of the dock know that. */
 const messageRecord = (m: Message, chatTitle: string, chatId: string, at: number): MessageRecord => {
     const a = m.analysis;
     return {
@@ -265,15 +231,12 @@ const messageRecord = (m: Message, chatTitle: string, chatId: string, at: number
         chatId,
         at: stampOf(m.createdAt, at),
         role: String(m.role ?? ''),
-        // A bot's row names the bot; a desk row is the desk. Nothing is invented
-        // here — an unattributed row exports empty rather than guessing a seat.
+        // The bot's name, or empty when it isn't known.
         speaker: m.botId ?? m.dmEnvelope?.fromName ?? '',
         model: Object.values(m.modelsUsed ?? {}).filter(Boolean).join(' / '),
         effort: m.runStats?.effort ?? '',
         text: m.text ?? '',
-        // providerId → trace. Joined with a blank line and prefixed per provider,
-        // because a multi-model run holds one trace each and losing which seat
-        // thought what would make the export unreadable rather than incomplete.
+        // One part per provider, each with its name.
         reasoning: Object.entries(m.thoughtProcesses ?? {})
             .filter(([, t]) => !!t && t.trim())
             .map(([p, t]) => (Object.keys(m.thoughtProcesses ?? {}).length > 1 ? `[${p}]\n${t}` : t))
@@ -292,16 +255,15 @@ const messageRecord = (m: Message, chatTitle: string, chatId: string, at: number
         images: m.images?.length ?? 0,
         planId: m.planId ?? '',
         error: m.error ?? '',
-        // Verbatim rather than parsed: the transport decides its own shape, and a
-        // reader that guesses at the fields silently drops them.
+        // As it was stored.
         wireAudit: m.wireAudit?.length ? JSON.stringify(m.wireAudit) : '',
     };
 }
 
-/** Every message of every conversation, oldest chat first — then the dock
- *  sessions that have no canonical thread and would otherwise never be exported.
- *  The caller passes ONLY those (a dock session that does have a `conversationId`
- *  is the same conversation, and listing it twice would double-count the file). */
+/**
+ * All messages, the oldest chat first, then the dock's own sessions. The caller passes only sessions without a
+ * conversation, or some would be there twice.
+ */
 const flattenChats = (conversations: Conversation[], dock: DockChatInput[] = []): MessageRecord[] => {
     const ordered = [...(conversations ?? [])].sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0));
     const out: MessageRecord[] = [];
@@ -317,16 +279,7 @@ const flattenChats = (conversations: Conversation[], dock: DockChatInput[] = [])
 
 interface TranscriptExportSummary { chats: number; messages: number }
 
-/** A chat that lives ONLY in the Chart AI dock.
- *
- *  One conversation has two homes, and `entriesForSession` merges them — but a
- *  dock session with no `conversationId` has NO counterpart: it is a chart-side
- *  session of its own, with its own tool rounds and key levels. Exporting only
- *  the profile's conversations would therefore drop real messages while the
- *  button said "every stored message", so the caller passes these too.
- *
- *  A structural input rather than an import of `chatSessions`, on purpose: this
- *  module is a util and must not start depending on a service to render a file. */
+/** A session that exists only in the dock. The caller passes these, because this file must not depend on a service. */
 interface DockEntryInput {
     at?: number;
     role: string;
@@ -357,9 +310,7 @@ const dockRecord = (e: DockEntryInput, c: DockChatInput): MessageRecord => ({
     at: c.at ? new Date(c.at).toISOString().replace('T', ' ').slice(0, 16) : '',
     role: e.notice ? 'notice' : e.role,
     speaker: e.speaker ?? '',
-    // The session's model, not a per-message one: a dock entry does not record
-    // which model answered it, and inventing a column that is really the chat's
-    // setting would read as per-turn provenance.
+    // The session's model; a dock entry doesn't store its own.
     model: c.model ?? '',
     effort: e.effort ?? '',
     text: e.text ?? '',
@@ -384,11 +335,7 @@ const TRANSCRIPT_COLUMNS: Array<keyof MessageRecord> = [
     'error', 'wireAudit',
 ];
 
-/**
- * Export every stored message as CSV — one row per message, one column per
- * stored field, so a spreadsheet can filter by model, tier or chat the way the
- * journal export lets you filter by outcome.
- */
+/** One row per message. */
 export const exportMessagesCSV = (conversations: Conversation[], dock: DockChatInput[] = []): TranscriptExportSummary => {
     const rows = flattenChats(conversations, dock);
     const header = TRANSCRIPT_COLUMNS.map(c => c.replace(/^([a-z])/, (_s, ch) => ch.toUpperCase()));
@@ -399,16 +346,11 @@ export const exportMessagesCSV = (conversations: Conversation[], dock: DockChatI
     return { chats: new Set(rows.map(r => r.chatId)).size, messages: rows.length };
 };
 
-/** A Markdown block quote, so a trace containing `#`, `-` or ``` cannot rewrite
- *  the document it is exported into. */
+/** As a quote, so that signs in the text don't change the document. */
 const quoted = (text: string): string =>
     text.split('\n').map(l => `> ${l}`).join('\n');
 
-/**
- * Export every stored message as a Markdown transcript — readable in any editor,
- * diffable, and the format the reasoning actually survives in (a CSV cell of
- * 4,000 characters of thinking is technically present and practically dead).
- */
+/** The chats as readable text. */
 export const exportMessagesMarkdown = (conversations: Conversation[], dock: DockChatInput[] = []): TranscriptExportSummary => {
     const rows = flattenChats(conversations, dock);
     const byChat = new Map<string, MessageRecord[]>();
