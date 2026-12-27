@@ -11,6 +11,7 @@ import { formatAutopsyForPrompt } from './executionAutopsy/autopsyFindings';
 import type { ExecutionAutopsyReport } from './executionAutopsy/autopsyReport';
 import { buildExecutionAutopsy } from './executionAutopsy/buildAutopsy';
 import { getPaperAccount } from '../paper/PaperBrokerService';
+import { finishedPaperTrades } from '../paper/paperReadout';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
     BACKGROUND_REVIEW_ALLOWED_TOOLS,
@@ -134,7 +135,7 @@ const newAutopsyFindings = async (): Promise<ExecutionAutopsyReport | undefined>
         ]);
         const signals = readSignals(username).filter(r => r.resolution && r.resolution.status !== 'never_triggered');
         const paper = await getPaperAccount(username);
-        const paperTrades = Array.isArray(paper?.closedTrades) ? paper.closedTrades : [];
+        const paperTrades = Array.isArray(paper?.closedTrades) ? finishedPaperTrades(paper) : [];
         if (signals.length + paperTrades.length === 0) return undefined;
         const report = buildExecutionAutopsy({ signals, paperTrades });
         if (!report.sufficientSample || report.findings.length === 0) return undefined;

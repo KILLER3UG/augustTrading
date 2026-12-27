@@ -11,6 +11,7 @@ import React from 'react';
 import { LoggedTrade, TradeOutcome } from '../../types';
 import { ChevronRightIcon } from '../shared/Icons';
 import StatusPill, { VerdictReviewPill, type PillTone } from '../ui/StatusPill';
+import { countedOutcome, countedR } from '../../utils/countedResult';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
 import { tradeTaughtLesson } from '../../utils/journalProvenance';
 import { fmtRiskReward, fmtSignedR, plannedRiskRewardFromAnalysis } from '../../utils/riskReward';
@@ -50,7 +51,7 @@ const TradeLogRowImpl: React.FC<{
     onSelect: (id: string) => void;
     isInsight: boolean;
 }> = ({ trade, onOpenDetail, isSelected, onSelect, isInsight }) => {
-    const { analysis, outcome, timestamp, pnlPercent, pnlAmount } = trade;
+    const { analysis, timestamp, pnlPercent, pnlAmount } = trade;
     const coinName = analysis?.coinName || 'Unknown';
     const direction = analysis?.direction || 'Neutral';
     // The class the type filter sorts on, shown so the filter can be checked
@@ -104,9 +105,8 @@ const TradeLogRowImpl: React.FC<{
     // How much of the move was kept; only once a measured excursion exists.
     const capture = captureEfficiencyPct(trade);
     const paperSummary = trade.paper ? summarizePaperOutcome(trade) : null;
-    const paperR = trade.paper && !trade.paperStillOpen && typeof trade.realizedR === 'number' && Number.isFinite(trade.realizedR)
-        ? fmtSignedR(trade.realizedR)
-        : null;
+    const r = trade.paper ? countedR(trade) : undefined;
+    const paperR = r === undefined ? null : fmtSignedR(r);
     const thesisPreview = trade.paper?.thesis?.trim() || '';
     const meta = [
         direction,
@@ -139,10 +139,11 @@ const TradeLogRowImpl: React.FC<{
                 <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-2">
                         <span className="truncate text-ui-base font-medium text-zinc-100" title={coinName}>{coinName}</span>
-                        <OutcomeBadge outcome={outcome} />
+                        <OutcomeBadge outcome={countedOutcome(trade)} />
                         {trade.paperStillOpen && (
                             <span
                                 data-testid="trade-log-partial-badge"
+                                title="Part of this trade is still open. The result can still change."
                                 className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300"
                             >
                                 Partial

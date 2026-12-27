@@ -52,7 +52,7 @@ const renderText = (el: React.ReactElement): string =>
     renderToStaticMarkup(el).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 describe('partial-close grouping and Trade Log counts', () => {
-    it('collapses BTC two-slice close into 1 finished loss and keeps half-open RIVER as 1 open partial trade', () => {
+    it('collapses BTC two-slice close into 1 finished loss and counts half-open RIVER as 1 win so far', () => {
         const btcTp1 = makeSettlement({
             positionId: 'pos-btc',
             symbol: 'BTCUSDT',
@@ -124,19 +124,19 @@ describe('partial-close grouping and Trade Log counts', () => {
         assert.equal(btc.paperExits?.length, 2);
         assert.equal(btc.analysis.rrRatio, 1.28);
 
-        // RIVER: 1 open partial trade, NOT counted as a finished win yet
+        // RIVER: 1 open partial trade, pending until it closes, counted as a win so far
         assert.equal(river.id, 'paper-pos-river');
         assert.equal(river.outcome, TradeOutcome.PENDING);
         assert.equal(river.paperStillOpen, true);
         assert.equal(river.pnlAmount, 26.68);
         assert.equal(river.paperExits?.length, 1);
 
-        // Journal stats count 0W / 1L (0%), NOT 2W / 1L (66.7%)
+        // Journal stats count one win and one loss, not one per exit
         const stats = computeJournalStats(merged);
         assert.equal(stats.total, 2);
-        assert.equal(stats.wins, 0);
+        assert.equal(stats.wins, 1);
         assert.equal(stats.losses, 1);
-        assert.equal(stats.winRate, 0);
+        assert.equal(stats.winRate, 50);
 
         // No-op replay preserves exact array reference
         const replayed = mergePaperSettlements(merged, [btcSl, riverTp1, btcTp1], openIds);

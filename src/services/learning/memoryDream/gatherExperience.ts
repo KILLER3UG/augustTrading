@@ -4,6 +4,7 @@ import type { SignalRow } from '../../../types/signal';
 import type { PaperSettledTrade } from '../../paper/paperCore';
 import { getUserProfile } from '../../infrastructure/dbService';
 import { getPaperAccount } from '../../paper/PaperBrokerService';
+import { finishedPaperTrades } from '../../paper/paperReadout';
 import { readSignals } from '../../signals/signalLedger';
 import { CORRECTION_CUE_RE } from '../backgroundReview';
 import type { LedgerSummaryRow } from './checkAgainstRecord';
@@ -72,7 +73,7 @@ export const gatherExperience = async (username: string, sinceMs: number): Promi
     } catch { /* the clean-up still works without signals */ }
     try {
         const paper = await getPaperAccount(username);
-        paperTrades = Array.isArray(paper?.closedTrades) ? paper.closedTrades : [];
+        paperTrades = Array.isArray(paper?.closedTrades) ? finishedPaperTrades(paper) : [];
     } catch { /* the clean-up still works without paper trades */ }
     return { ...chats, ledger, signalRows, paperTrades };
 };

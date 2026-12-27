@@ -5,6 +5,7 @@
  */
 
 import { LoggedTrade, TradeOutcome, Conversation, Message } from '../types';
+import { countedOutcome, countedOutcomeText, countedR } from './countedResult';
 import { phtDayKey, phtDayYear, phtFullStamp } from './timezone';
 import { plannedRiskRewardFromAnalysis } from './riskReward';
 import { humanHoldingDuration } from '../services/paper/paperExcursion';
@@ -53,7 +54,7 @@ export const exportTradesCSV = (trades: LoggedTrade[]): void => {
             t.timestamp,
             a.coinName || '',
             a.direction || '',
-            t.outcome,
+            countedOutcomeText(t),
             a.entryPoints?.[0]?.price || '',
             a.stopLoss || '',
             (a.takeProfit || []).map(tp => tp.price).join(' / '),
@@ -61,7 +62,7 @@ export const exportTradesCSV = (trades: LoggedTrade[]): void => {
             t.leverage ?? '',
             t.pnlAmount ?? '',
             t.pnlPercent ?? '',
-            t.realizedR ?? t.rMultiple ?? '',
+            countedR(t) ?? '',
             p?.grossPnlUsd ?? '',
             p?.feesUsd ?? '',
             p?.fundingPaidUsd ?? '',
@@ -107,14 +108,14 @@ const escapeHtml = (value: unknown): string => {
  * JSONL exports already use); open it and print-to-PDF as before.
  */
 export const exportTradesHTML = (trades: LoggedTrade[]): void => {
-    const completed = trades.filter(t => t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS);
-    const wins = completed.filter(t => t.outcome === TradeOutcome.WIN).length;
+    const completed = trades.filter(t => [TradeOutcome.WIN, TradeOutcome.LOSS].includes(countedOutcome(t)));
+    const wins = completed.filter(t => countedOutcome(t) === TradeOutcome.WIN).length;
     const losses = completed.length - wins;
     const winRate = completed.length > 0 ? Math.round((wins / completed.length) * 100) : 0;
     const priced = trades.filter(t => typeof t.pnlAmount === 'number');
     const totalPnl = priced.reduce((sum, t) => sum + (t.pnlAmount as number), 0);
-    const grossWin = trades.filter(t => t.outcome === TradeOutcome.WIN).reduce((s, t) => s + (t.pnlAmount || 0), 0);
-    const grossLoss = Math.abs(trades.filter(t => t.outcome === TradeOutcome.LOSS).reduce((s, t) => s + (t.pnlAmount || 0), 0));
+    const grossWin = trades.filter(t => countedOutcome(t) === TradeOutcome.WIN).reduce((s, t) => s + (t.pnlAmount || 0), 0);
+    const grossLoss = Math.abs(trades.filter(t => countedOutcome(t) === TradeOutcome.LOSS).reduce((s, t) => s + (t.pnlAmount || 0), 0));
     const profitFactor = grossLoss > 0 ? (grossWin / grossLoss).toFixed(2) : (grossWin > 0 ? '∞' : '—');
     const factorLabel = priced.length > 0 && priced.length < trades.length
         ? `Profit factor (${priced.length}/${trades.length})`
@@ -127,7 +128,7 @@ export const exportTradesHTML = (trades: LoggedTrade[]): void => {
             <td>${phtDayYear(t.timestamp)}</td>
             <td>${escapeHtml(a.coinName) || '—'}</td>
             <td>${escapeHtml(a.direction) || '—'}</td>
-            <td>${escapeHtml(t.outcome)}</td>
+            <td>${escapeHtml(countedOutcomeText(t))}</td>
             <td>${escapeHtml(a.entryPoints?.[0]?.price) || '—'}</td>
             <td>${escapeHtml(a.stopLoss) || '—'}</td>
             <td>${escapeHtml((a.takeProfit || []).map(tp => tp.price).join(' / ')) || '—'}</td>

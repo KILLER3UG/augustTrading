@@ -36,7 +36,9 @@ export interface TradeRecord {
     editable: boolean;
     coin: string;
     side: 'long' | 'short';
+    /** While part of the trade is open this is the result so far, and 'open' means nothing was closed yet. */
     result: PaperOutcome | 'open';
+    stillOpen: boolean;
     strategy: string | null;
     timeframe: string | null;
     openedBy: string | null;
@@ -91,7 +93,7 @@ export interface StrategyScore {
 }
 
 export const NOT_RECORDED = 'Not recorded';
-/** Under this many finished trades a strategy's score says nothing yet. */
+/** Under this many trades a strategy's score says nothing yet. */
 export const MIN_TRADES_TO_JUDGE = 5;
 
 const sum = (values: number[]): number => values.reduce((a, b) => a + b, 0);
@@ -120,7 +122,7 @@ const storyOf = (r: Omit<TradeRecord, 'story' | 'number'>): string => {
         const steps = r.exits.map(e => `${e.reason.charAt(0).toLowerCase()}${e.reason.slice(1)} at ${fmtChartPrice(e.price)}`);
         parts.push(`${r.exits.length > 1 ? `Closed in ${r.exits.length} parts: ` : ''}${steps.join(', then ')}.`.replace(/^./, c => c.toUpperCase()));
     }
-    if (r.result === 'open') return [...parts, parts.length > 0 ? 'The rest is still open.' : 'Still open.'].join(' ');
+    if (r.stillOpen) return [...parts, parts.length > 0 ? 'The rest is still open.' : 'Still open.'].join(' ');
     const fullHoldMeasured = r.moveSource === 'ticks' || (r.moveSource === 'candles' && !r.movePartial);
     if (r.result === 'loss' && (r.grossUsd ?? 0) > 0) {
         parts.push('Price made money, but fees and funding turned it into a loss.');
@@ -174,11 +176,12 @@ const paperRecord = (
     const bestR = moved(long ? move?.high : move?.low, 1);
     const worstR = moved(long ? move?.low : move?.high, -1);
     const closeReason = notes.closeReason ?? ordered.find(e => e.notes?.closeReason)?.notes?.closeReason ?? null;
-    const resKey: 'win' | 'loss' | 'even' | 'open' = stillOpen || !result ? 'open' : result.outcome;
+    const resKey: 'win' | 'loss' | 'even' | 'open' = result ? result.outcome : 'open';
     const grossUsd = result ? sum(exits.map(e => e.grossPnlUsd)) : null;
     const attribution = analyzeTradeOutcomePatterns({
         side: base.side,
-        outcome: resKey,
+        // Why it won or lost waits for the final result.
+        outcome: stillOpen ? 'open' : resKey,
         grossPnlUsd: grossUsd,
         netPnlUsd: netUsd,
         exitReason: ordered[ordered.length - 1]?.exitReason ?? null,
@@ -191,6 +194,7 @@ const paperRecord = (
     const draft: Omit<TradeRecord, 'story' | 'number'> = {
         id, kind: 'paper', editable: false, coin: base.symbol, side: base.side,
         result: resKey,
+        stillOpen: stillOpen || !result,
         strategy: notes.strategy ?? null,
         timeframe: notes.timeframe ?? null,
         openedBy: notes.openedBy ?? null,
@@ -274,6 +278,7 @@ const loggedRecord = (t: LoggedTrade): Omit<TradeRecord, 'number'> => {
         coin: a?.coinName || NOT_RECORDED,
         side: a?.direction === 'Short' ? 'short' : 'long',
         result,
+        stillOpen: false,
         strategy: a?.activeStrategies?.[0] || a?.strategy || null,
         timeframe: a?.chartInterval ?? null,
         openedBy: null, closedBy: null, closeReason: null, orderType: null,
@@ -300,7 +305,7 @@ const loggedRecord = (t: LoggedTrade): Omit<TradeRecord, 'number'> => {
     return { ...draft, story: mistakes.length > 0 ? `Mistakes you marked: ${mistakes.join(', ')}.` : storyOf(draft) };
 };
 
-/** Every trade, newest first: finished ones with their result, held ones as open. */
+/** Every trade, newest first. Partly closed ones have their result so far, untouched ones are open. */
 export const buildTradeRecords = (
     account: Pick<PaperAccount, 'positions' | 'closedTrades' | 'pastTrades'> | null,
     logged: readonly LoggedTrade[],
@@ -311,7 +316,7 @@ export const buildTradeRecords = (
 
     // Account closed/past ledger comes first (lessons and notes live there).
     // Journal rows fill gaps, keeping `paperStillOpen` flags intact so a reset
-    // never converts a half-sold trade into a finished win.
+    // never marks a half-sold trade as finished.
     const fromJournal: PaperSettledTrade[] = [];
     for (const t of logged) {
         if (!t.paper) continue;
@@ -360,7 +365,7 @@ export const recentTradesForAgent = (
     account: Pick<PaperAccount, 'positions' | 'closedTrades' | 'pastTrades'>,
 ): Array<Record<string, unknown>> =>
     buildTradeRecords(account, [])
-        .filter(r => r.result !== 'open')
+        .filter(r => !r.stillOpen)
         .sort((a, b) => (b.closedAt ?? b.openedAt) - (a.closedAt ?? a.openedAt))
         .slice(0, 3)
         .map(r => ({
@@ -373,7 +378,7 @@ export const recentTradesForAgent = (
             lesson: r.lesson ? 'saved' : 'missing',
         }));
 
-/** Each strategy's finished trades, the most used first. */
+/** Each strategy's trades that have a result, the most used first. Partly closed trades count with their result so far. */
 export const strategyScores = (records: readonly TradeRecord[]): StrategyScore[] => {
     const groups = new Map<string, TradeRecord[]>();
     for (const r of records) {

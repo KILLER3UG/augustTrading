@@ -23,6 +23,7 @@ import { KLINE_INTERVALS_5M_TO_1D } from '../../../utils/chartIntervals';
 import { isBlockedInPlanMode, MEMORY_OFF_TOOLS, STAMPED_TOOLS, STATEFUL_DESK_TOOLS, toolLabel } from '../../../utils/toolKinds';
 import { skillFormatIssues } from '../../../utils/skillFrontmatter';
 import { baseOf } from '../../../utils/symbol';
+import { countedOutcome, isPartlyClosed } from '../../../utils/countedResult';
 import { RECENT_TRADES_WINDOW, buildRecentTradesBrief, selectRecentTrades, tallyLine } from '../../../utils/recentTradesBrief';
 import { dataUnavailable, isDataUnavailable } from '../../../utils/harnessMarks';
 import { filterTradesBySimulationMode, countSimulatedTrades, isSimulatedTrade, type SimulationStatsMode } from '../../tracking/paperExecution';
@@ -1883,6 +1884,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                             symbol: t.analysis?.coinName ?? null,
                             direction: t.analysis?.direction ?? null,
                             outcome: t.outcome,
+                            ...(isPartlyClosed(t) ? { outcomeSoFar: countedOutcome(t) } : {}),
                             simulated: isSimulatedTrade(t),
                             fillAssumptions: t.fillAssumptions ?? t.analysis?.fillAssumptions ?? null,
                             entry: t.analysis?.entryPoints?.[0]?.price ?? null,

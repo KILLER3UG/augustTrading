@@ -9,6 +9,7 @@
 import type { LoggedTrade } from '../../types/trade';
 import { TradeOutcome } from '../../types/enums';
 import type { Kline } from '../../types/message';
+import { isPartlyClosed } from '../../utils/countedResult';
 import { computeJournalStats } from '../../utils/journalAnalytics';
 import { AMT_SETUP_TIMEFRAMES, AMT_TRIGGER_TIMEFRAMES, intervalMsOf } from '../../utils/chartIntervals';
 import { fetchRecentForTools, refusalEnvelope } from '../analysis/marketTools';
@@ -44,10 +45,11 @@ export interface AmtSnapshotToolOptions {
 const DAY_MS = 86_400_000;
 
 /** Wins (+) or losses (-) in a row, by the time each trade closed. 0 a day after
- *  the last one: the playbook's pause is "stop the day", not until the next win. */
+ *  the last one: the playbook's pause is "stop the day", not until the next win.
+ *  Partly closed trades are left out, so a target hit does not end a losing run early. */
 export const journalStreak = (trades: readonly LoggedTrade[], asofMs: number): number => {
     const closedAt = (t: LoggedTrade): number => Date.parse(t.outcomeResolvedAt || t.timestamp) || 0;
-    const stats = computeJournalStats([...trades].sort((a, b) => closedAt(a) - closedAt(b)));
+    const stats = computeJournalStats(trades.filter(t => !isPartlyClosed(t)).sort((a, b) => closedAt(a) - closedAt(b)));
     const lastClose = Math.max(0, ...trades.filter(t => t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS).map(closedAt));
     return asofMs - lastClose <= DAY_MS ? stats.currentStreak : 0;
 };

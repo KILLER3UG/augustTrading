@@ -1,4 +1,5 @@
 import { LoggedTrade, TradeOutcome } from '../types';
+import { countedOutcome, countedR, isPartlyClosed } from './countedResult';
 
 /**
  * When the DECISION behind a trade was made — the one clock time-bucketed
@@ -45,9 +46,9 @@ const pnlOf = (t: LoggedTrade): number =>
 // Prefer realized R (or rMultiple) for R-based expectancy so leveraged ROE%
 // never masquerades as R; fall back to pnlPercent only on legacy autopilot rows.
 const rOf = (t: LoggedTrade): number => {
-  if (typeof t.realizedR === 'number' && Number.isFinite(t.realizedR)) return t.realizedR;
-  if (typeof t.rMultiple === 'number' && Number.isFinite(t.rMultiple)) return t.rMultiple;
-  return pnlOf(t);
+  const r = countedR(t);
+  if (r !== undefined) return r;
+  return isPartlyClosed(t) ? NaN : pnlOf(t);
 };
 
 const LEGACY_PAPER_STRATEGY = 'paper_broker_simulation';
@@ -64,7 +65,7 @@ const groupBy = (
     const key = raw || 'Unknown';
     const entry = map.get(key) ?? { trades: 0, wins: 0, pnl: 0 };
     entry.trades++;
-    if (t.outcome === TradeOutcome.WIN) entry.wins++;
+    if (countedOutcome(t) === TradeOutcome.WIN) entry.wins++;
     const pnl = pnlOf(t);
     if (!Number.isNaN(pnl)) entry.pnl += pnl;
     map.set(key, entry);
@@ -83,12 +84,15 @@ const groupBy = (
 
 /**
  * Pure journal analytics — win rate, expectancy, streaks and per-strategy /
- * per-symbol breakdowns. Kept dependency-free for unit testing.
+ * per-symbol breakdowns. A partly closed trade counts with its result so far. Kept dependency-free for unit testing.
  */
 export const computeJournalStats = (trades: LoggedTrade[]): JournalStats => {
-  const decided = trades.filter(t => t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS);
-  const wins = decided.filter(t => t.outcome === TradeOutcome.WIN);
-  const losses = decided.filter(t => t.outcome === TradeOutcome.LOSS);
+  const decided = trades.filter(t => {
+    const outcome = countedOutcome(t);
+    return outcome === TradeOutcome.WIN || outcome === TradeOutcome.LOSS;
+  });
+  const wins = decided.filter(t => countedOutcome(t) === TradeOutcome.WIN);
+  const losses = decided.filter(t => countedOutcome(t) === TradeOutcome.LOSS);
 
   const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
   const avg = (arr: number[]) => (arr.length ? sum(arr) / arr.length : 0);
@@ -102,7 +106,7 @@ export const computeJournalStats = (trades: LoggedTrade[]): JournalStats => {
   let bestWinStreak = 0;
   let bestLossStreak = 0;
   for (const t of decided) {
-    const isWin = t.outcome === TradeOutcome.WIN;
+    const isWin = countedOutcome(t) === TradeOutcome.WIN;
     if (run === 0 || (run > 0) === isWin) run = isWin ? run + 1 : run - 1;
     else run = isWin ? 1 : -1;
     bestWinStreak = Math.max(bestWinStreak, run);

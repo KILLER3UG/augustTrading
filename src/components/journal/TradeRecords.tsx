@@ -43,6 +43,10 @@ const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
     { id: 'open', label: 'Still open' },
 ];
 
+/** A partly closed trade is in two lists: its result so far, and still open. */
+const matches = (r: TradeRecord, filter: Filter): boolean =>
+    filter === 'open' ? r.stillOpen : filter === 'all' || r.result === filter;
+
 const Chip: React.FC<{ record: TradeRecord }> = ({ record }) => (
     <span className={`shrink-0 rounded-badge px-1.5 py-0.5 text-ui-2xs font-semibold ${outcomeChip(record.result === 'open' ? 'even' : record.result)}`}>
         {resultLabel(record)}
@@ -141,7 +145,7 @@ const Details: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'];
         }
         return analyzeTradeOutcomePatterns({
             side: r.side,
-            outcome: r.result,
+            outcome: r.stillOpen ? 'open' : r.result,
             grossPnlUsd: r.grossUsd,
             netPnlUsd: r.netUsd,
             closeReason: r.closeReason,
@@ -153,7 +157,7 @@ const Details: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'];
     }, [r, entrySnap, exitSnap, overlay]);
     return (
     <div className="space-y-5 border-t border-hairline px-4 py-4" data-testid="trade-record-details">
-        <Words title={r.result === 'open' ? 'So far' : 'How it ended'} text={r.story} />
+        <Words title={r.stillOpen ? 'So far' : 'How it ended'} text={r.story} />
         <Words title="Why this trade" text={r.why} postHoc={r.postHocFields.includes('thesis')} />
         <Words title="Evidence" text={r.evidence} postHoc={r.postHocFields.includes('evidence')} />
         <Words title="Cancel if" text={r.cancelIf} postHoc={r.postHocFields.includes('cancelIf')} />
@@ -237,7 +241,7 @@ const RecordRow: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'
                     </span>
                     <span className="text-ui-xs text-zinc-500">{phtStamp(r.closedAt ?? r.openedAt)}</span>
                     <span className={`ml-auto font-figure text-ui-sm font-semibold ${outcomeText(r.netUsd === null ? undefined : r.netUsd > 0 ? 'win' : r.netUsd < 0 ? 'loss' : 'even')}`}>
-                        {r.netUsd === null ? '—' : `${signedUsd(r.netUsd)}${r.netR === null ? '' : ` · ${signedR(r.netR)}`}`}{r.result === 'open' && r.netUsd !== null ? ' so far' : ''}
+                        {r.netUsd === null ? '—' : `${signedUsd(r.netUsd)}${r.netR === null ? '' : ` · ${signedR(r.netR)}`}`}{r.stillOpen && r.netUsd !== null ? ' so far' : ''}
                     </span>
                 </>
             )}
@@ -255,8 +259,8 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
     const [auditorOpen, setAuditorOpen] = useState(false);
     const [corpusStatus, setCorpusStatus] = useState<string | null>(null);
     const scores = useMemo(() => strategyScores(records), [records]);
-    const shown = filter === 'all' ? records : records.filter(r => r.result === filter);
-    const countOf = (id: Filter): number => (id === 'all' ? records.length : records.filter(r => r.result === id).length);
+    const shown = filter === 'all' ? records : records.filter(r => matches(r, filter));
+    const countOf = (id: Filter): number => (id === 'all' ? records.length : records.filter(r => matches(r, id)).length);
     const recordsSig = useMemo(() => records.map(r => `${r.id}:${r.result}:${r.closedAt ?? ''}`).join('|'), [records]);
 
     useEffect(() => {
@@ -323,7 +327,7 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
                 {archivedCorpus.length > 0 && <PatternEdgeCard records={archivedCorpus} />}
                 {scores.length > 0 && (
                     <section data-testid="trade-records-strategies">
-                        <SectionLabel as="h3">By strategy, finished trades</SectionLabel>
+                        <SectionLabel as="h3">By strategy</SectionLabel>
                         <ul className="mt-2 rounded-card border border-hairline">
                             {scores.map(s => (
                                 <li key={s.strategy} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-4 py-2 text-ui-xs last:border-b-0">
