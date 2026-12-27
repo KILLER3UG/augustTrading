@@ -25,30 +25,57 @@ const isEntry = (value: unknown): value is ProfileMemoryEntry => {
     return !!e && typeof e.slug === 'string' && typeof e.description === 'string' && typeof e.body === 'string';
 };
 
-/** With the deleted ones. */
+interface MemoryList {
+    /** One of each slug, the newest, also when it is a deleted one. */
+    entries: ProfileMemoryEntry[];
+    /** Rows of another shape. They are kept when the list is saved. */
+    unknown: unknown[];
+}
+
+/** Null when the saved text is damaged. */
+const parseList = (raw: string | null): MemoryList | null => {
+    let saved: unknown;
+    try {
+        saved = JSON.parse(raw || '[]');
+    } catch {
+        return null;
+    }
+    if (!Array.isArray(saved)) return null;
+    const bySlug = new Map<string, ProfileMemoryEntry>();
+    for (const entry of saved.filter(isEntry)) {
+        const other = bySlug.get(entry.slug);
+        if (!other || (entry.updatedAt || '') >= (other.updatedAt || '')) bySlug.set(entry.slug, entry);
+    }
+    return { entries: [...bySlug.values()], unknown: saved.filter(row => !isEntry(row)) };
+};
+
+/** With the deleted ones. A damaged list reads as empty. */
 export const readMemoryList = async (key: string): Promise<ProfileMemoryEntry[]> => {
     const writesBefore = globalWrites;
-    const raw = await getPreference(key);
-    let entries: ProfileMemoryEntry[] = [];
-    try {
-        const saved: unknown = JSON.parse(raw || '[]');
-        if (Array.isArray(saved)) entries = saved.filter(isEntry);
-    } catch { /* read as empty */ }
+    const entries = parseList(await getPreference(key))?.entries ?? [];
     // A write that finished meanwhile is newer than what was read.
     if (key === GLOBAL_MEMORY_KEY && writesBefore === globalWrites) globalList = entries;
     return entries;
 };
 
-/** False when it could not be saved. */
-export const writeMemoryList = async (key: string, entries: ProfileMemoryEntry[]): Promise<boolean> => {
+/** Saves what `change` makes of the list. A damaged list is left as it is, so that it can still be repaired. */
+export const changeMemoryList = async (
+    key: string, change: (entries: ProfileMemoryEntry[]) => ProfileMemoryEntry[],
+): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const list = parseList(await getPreference(key));
+    if (!list) {
+        console.error(`[sharedMemory] "${key}" is damaged. Nothing was written to it.`);
+        return { ok: false, error: 'the saved memory list is damaged, so nothing was written to it' };
+    }
+    const entries = change(list.entries);
     try {
-        await setPreference(key, JSON.stringify(entries));
+        await setPreference(key, JSON.stringify([...entries, ...list.unknown]));
     } catch {
-        return false;
+        return { ok: false, error: 'storage write failed' };
     }
     if (key === GLOBAL_MEMORY_KEY) {
         globalWrites += 1;
         globalList = entries;
     }
-    return true;
+    return { ok: true };
 };

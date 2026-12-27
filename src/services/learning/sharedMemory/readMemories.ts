@@ -2,12 +2,12 @@
 import { getPreference } from '../../infrastructure/PreferencesService';
 import type { ProfileMemoryEntry } from '../facts/fact';
 import { parseFact } from '../facts/factFile';
-import { FACTS_FOLDER, flushProfileMemoryWrites } from '../facts/factStore';
+import { FACTS_FOLDER, allFacts, flushProfileMemoryWrites } from '../facts/factStore';
 import { listProfileMemories } from '../facts/readFacts';
-import { rememberProfileMemory } from '../facts/writeFacts';
+import { forgetProfileMemory, rememberProfileMemory } from '../facts/writeFacts';
 import { getMemoryFilesOwner, notebookKey, type MemoryFilesStore } from '../notebook/notebookState';
 import {
-    GLOBAL_MEMORY_KEY, loadedGlobalList, profileExtKey, readMemoryList, withMemoryListLock, writeMemoryList,
+    GLOBAL_MEMORY_KEY, changeMemoryList, loadedGlobalList, profileExtKey, readMemoryList, withMemoryListLock,
 } from './memoryLists';
 
 const isLive = (e: ProfileMemoryEntry): boolean => !e.deletedAt && !e.invalidatedAt;
@@ -60,26 +60,36 @@ export const buildGlobalMemoryIndexSync = (): string => {
     ].join('\n');
 };
 
-/** Moves the waiting memories of a profile into its notebook, now that it is open. */
+/** Whether the notebook changed or deleted this fact after the waiting change was made. */
+const isOutdated = ({ slug, updatedAt }: ProfileMemoryEntry, username: string): boolean =>
+    allFacts(username).some(f => f.slug === slug && (f.updatedAt || '') > (updatedAt || ''));
+
+/** False when the notebook refused it. */
+const rememberWaiting = (waiting: ProfileMemoryEntry, username: string): boolean => {
+    const { slug, title, description, kind, body, sensitive, aliases, subject, section, sourceSession, sourceTurnId } = waiting;
+    const result = rememberProfileMemory({
+        slug, title, description, kind, body, sensitive, aliases, subject, section, sourceSession, sourceTurnId,
+        source: waiting.source ?? 'model',
+        author: waiting.author ?? 'model',
+        tag: waiting.tag ?? 'stated',
+    }, username);
+    return !result.conflict && result.persisted !== false;
+};
+
+/** Moves the changes that waited for a profile into its notebook, now that it is open. What the notebook refuses keeps waiting. */
 export const syncExtMemoriesToActiveNotebook = async (username: string): Promise<void> => {
     if (!username || getMemoryFilesOwner() !== username) return;
     await withMemoryListLock(async () => {
-        const waiting = await readMemoryList(profileExtKey(username));
+        const key = profileExtKey(username);
+        const waiting = await readMemoryList(key);
         if (waiting.length === 0) return;
-        for (const { slug, title, description, kind, body, source, author, tag, ...rest } of waiting.filter(isLive)) {
-            rememberProfileMemory({
-                slug, title, description, kind, body,
-                source: source ?? 'model',
-                author: author ?? 'model',
-                tag: tag ?? 'stated',
-                sensitive: rest.sensitive,
-                aliases: rest.aliases,
-                subject: rest.subject,
-                section: rest.section,
-                sourceSession: rest.sourceSession,
-                sourceTurnId: rest.sourceTurnId,
-            }, username);
+        const refused: ProfileMemoryEntry[] = [];
+        for (const entry of waiting) {
+            if (isOutdated(entry, username)) continue;
+            // The trader can still undo this for 30 days.
+            if (entry.deletedAt) forgetProfileMemory(entry.slug, username, 'model');
+            else if (isLive(entry) && !rememberWaiting(entry, username)) refused.push(entry);
         }
-        if ((await flushProfileMemoryWrites()).ok) await writeMemoryList(profileExtKey(username), []);
+        if ((await flushProfileMemoryWrites()).ok) await changeMemoryList(key, () => refused);
     });
 };
