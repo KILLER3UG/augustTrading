@@ -141,14 +141,13 @@ const readSource = (rel) => {
     return text;
 };
 
-/** The indicator list and the files it was split into, read as one text. */
-const readTaLibrary = () => {
-    const out = [readSource('src/services/analysis/taLibrary.ts')];
-    for (const file of walk(path.join(ROOT, 'src/services/analysis/indicators'), { accept: (name) => name.endsWith('.ts') })) {
-        out.push(fs.readFileSync(file, 'utf8'));
-    }
-    return out.join('\n');
-};
+/** A file and the folder it was split into, read as one text. */
+const readWithFolder = (file, folder) => [
+    readSource(file),
+    ...walk(path.join(ROOT, folder), { accept: (name) => name.endsWith('.ts') }).map((f) => fs.readFileSync(f, 'utf8')),
+].join('\n');
+const readTaLibrary = () => readWithFolder('src/services/analysis/taLibrary.ts', 'src/services/analysis/indicators');
+const readTechnicalReads = () => readWithFolder('src/services/analysis/TechnicalAnalysisService.ts', 'src/services/analysis/technical');
 
 /** The desk tool implementation is a DIRECTORY now: DeskToolsService.ts is the
  *  facade and deskTools/** owns the code. A source-slice pin must read the SET,
@@ -5878,7 +5877,7 @@ const runCaptureChecks = async () => {
         flat.vwap === 0 && flat.upperBand1 === 0 && flat.lowerBand2 === 0 && flat.bias === 'neutral',
         JSON.stringify(flat));
     ok('O-164: TechnicalAnalysisService keeps no private VWAP accumulator',
-        !/cumulativeTPV|sumWeightedSqDiff/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts')));
+        !/cumulativeTPV|sumWeightedSqDiff/.test(readTechnicalReads()));
 
     // ── vwapCore.computeVwap (vwap tool, anchored VWAP, decision/replay VWAP) ──
     // The copy it replaced took the deviation in ONE pass, E[tp²] − vwap².
@@ -6286,7 +6285,7 @@ const runCaptureChecks = async () => {
         (() => { const one = ta.calculateAdvancedVolume(Array.from({ length: 30 }, (_, i) => ({ time: t0 + i * 3_600_000, open: 0.000123, high: 0.000123, low: 0.000123, close: 0.000123, volume: 5 }))).volumeProfile;
             return one.poc === 0.000123 && one.valueAreaHigh === 0.000123 && one.shape === 'single_cluster'; })());
     ok('O-168 D7: TechnicalAnalysisService keeps no private profile bucketing, and the core bins in one place',
-        !/volumeByBucket|kline\.volume \/ span/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts'))
+        !/volumeByBucket|kline\.volume \/ span/.test(readTechnicalReads())
         && (readSource('src/services/market/volumeProfileCore.ts').match(/overlap \/ span/g) || []).length === 1);
 
     // ── D8: get_indicators' pivots are the packet's (taLibrary › pivotSession) ──
@@ -6313,8 +6312,8 @@ const runCaptureChecks = async () => {
     ok('O-168 D8: with no day boundary the levels say tf-relative, and both pivot paths read the one session picker',
         tl.pivotPoints(tape.slice(0, 5).map(k => ({ ...k, time: 0 }))).scope === 'tf-relative'
         && !/bars\[bars\.length - 2\]/.test(readTaLibrary())
-        && /pivotSession\(/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts'))
-        && !/completedDays/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts')));
+        && /pivotSession\(/.test(readTechnicalReads())
+        && !/completedDays/.test(readTechnicalReads()));
 
     // ── D9: NumericChartService's swing H/L is swingStructureCore › findSwings ──
     // The copy it replaced took the most recent ONE-bar fractal among the
