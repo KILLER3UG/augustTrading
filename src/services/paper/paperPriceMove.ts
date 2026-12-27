@@ -1,24 +1,20 @@
 /**
- * paperPriceMove — the highest and lowest price a finished paper trade saw while
- * it was open. Live tick-tracked extremes (`highPrice`/`lowPrice` on settled
- * exits) cover the full hold; when a legacy trade lacks them, we fall back to
- * complete public candles strictly inside `[openedAt, closedAt]` and flag the
- * reading as `source: 'candles', partial: true` so nothing ever claims a full-hold
- * bound from partial candles.
+ * The highest and lowest price a finished paper trade saw. Old trades have no recorded range, so theirs comes
+ * from the full candles inside the trade and is marked `partial`.
  */
 import { fetchFuturesOHLCVFromTime } from '../analysis/MarketDataService';
 import type { PaperAccount, PaperSettledTrade } from './paperCore';
 import type { PaperPriceMove } from './paperNotes';
 import { paperTradeResults, type PaperTradeResult } from './paperReadout';
 
-/** The smallest candle that covers the trade in one 1,500-candle request. */
+/** The smallest candle that covers the trade in one request of 1,500. */
 const INTERVALS: ReadonlyArray<readonly [string, number]> = [
     ['1m', 60_000], ['5m', 300_000], ['15m', 900_000], ['1h', 3_600_000], ['4h', 14_400_000],
 ];
 const MAX_CANDLES = 1_400;
 const finitePos = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
-/** Extract exact tick-tracked extremes from settled exits and/or open position when present. */
+/** The range recorded while the trade was open, from its exits and whatever is still open. */
 export const tickPriceMoveOf = (
     exits: readonly Pick<PaperSettledTrade, 'entryPrice' | 'highPrice' | 'lowPrice' | 'exitPrice'>[],
     open?: Pick<PaperSettledTrade, 'entryPrice' | 'highPrice' | 'lowPrice'> | null,

@@ -1,9 +1,4 @@
-/**
- * paperEarlyExitMonitor — background completed-candle invalidation sweep for
- * open paper positions that carry a `candleInvalidation` rule (e.g. "close if
- * a 1h candle closes below 1.2271"). Throttled per position+interval so the
- * 30s tick monitor never spams Binance REST.
- */
+/** Runs the candle-close rules of open paper positions: "close if a 1h candle closes below 1.2271". */
 import { fetchFuturesOHLCV } from '../analysis/MarketDataService';
 import type { PaperAccount, PaperOrderInput } from './paperCore';
 import {
@@ -21,9 +16,8 @@ export interface CandleInvalidationSweepDeps {
 }
 
 /**
- * Check every open position with an armed `candleInvalidation` rule against
- * completed candles. Fires at most once per newly closed candle bucket (only
- * stamping the bucket when no breach occurred or the close succeeded).
+ * Each rule asks for candles at most once per candle. A failed request or a failed close does not count, so it
+ * is tried again on the next sweep. Returns how many positions it closed.
  */
 export const sweepCandleInvalidations = async (
     account: Pick<PaperAccount, 'positions' | 'config'>,

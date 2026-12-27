@@ -1,25 +1,24 @@
 /**
- * The funding Binance settled, as the paper account pays it: each coin's own
- * times, rates and marks. A coin settles every 1, 4 or 8 hours and Binance can
- * change that while a position is open, so nothing here predicts a schedule.
+ * The funding settlements Binance made for a coin, with each one's own time, rate and price. A coin settles
+ * every 1, 4 or 8 hours and Binance can change that while a position is open, so nothing here predicts one.
  */
 
 import { fetchFundingRateHistory } from '../analysis/MarketDataService';
-import type { PaperFundingFrame } from './paperCore';
+import type { PaperFundingFrame } from './paperFundingCharge';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-/** One request per coin at most this often while the list is not up to date. */
+/** While the list is out of date, ask at most this often per coin. */
 const RETRY_MS = 5_000;
-/** A request older than this is given up on: a reply can stall and never end. */
+/** A request without an answer after this long is given up. */
 const GIVE_UP_MS = 60_000;
-/** A stop waits behind a request, so no tick waits longer than this for one. */
+/** The longest a price update waits for the list, because a stop may be waiting behind it. */
 const MAX_WAIT_MS = 2_000;
 const hourOf = (at: number): number => Math.floor(at / HOUR_MS);
 
 interface FundingList {
     frames: PaperFundingFrame[];
-    /** The last hour whose settlement `frames` is sure to hold. */
+    /** The last hour whose settlement is sure to be in `frames`. */
     coveredHour: number;
     askedAt: number;
     pending: Promise<void> | null;
@@ -28,11 +27,11 @@ const lists = new Map<string, FundingList>();
 
 const load = async (symbol: string, list: FundingList): Promise<void> => {
     const { askedAt } = list;
-    // Everything the endpoint gives: 500 rows, 20 days of an hourly coin.
+    // The most Binance gives is 500 rows, 20 days for a coin that settles every hour.
     const rows = await fetchFundingRateHistory(symbol, 1000, 0).catch(() => []);
     if (rows.length === 0 || list.askedAt !== askedAt) return;
     list.frames = rows.map(row => ({
-        // Binance stamps a settlement some milliseconds past the hour.
+        // Binance stamps a settlement a few milliseconds past the hour.
         slotMs: Math.floor(row.t / MINUTE_MS) * MINUTE_MS,
         rate: row.rate,
         markPrice: row.mark,
@@ -41,10 +40,9 @@ const load = async (symbol: string, list: FundingList): Promise<void> => {
 };
 
 /**
- * The coin's settlements. They land on whole hours, so a list asked for more than
- * a minute into the hour holds until the next one. When Binance does not answer,
- * this is what is known: a settlement not listed yet stays owed by the open
- * position, and is charged on the first tick that sees it.
+ * Settlements land on whole hours, so a list asked for more than a minute into the hour is good until the next
+ * one. When Binance does not answer, the list may be missing one. The position then still owes it, and pays on
+ * the first price update that has it.
  */
 export const readPaperFunding = async (symbol: string): Promise<PaperFundingFrame[]> => {
     const key = symbol.toUpperCase();
@@ -65,5 +63,5 @@ export const readPaperFunding = async (symbol: string): Promise<PaperFundingFram
     return list.frames;
 };
 
-/** Test hook. */
+/** For tests. */
 export const resetPaperFunding = (): void => lists.clear();

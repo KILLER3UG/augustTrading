@@ -22,11 +22,8 @@ installDocumentShim({ canvas: true });
 
 import TradeProposalCard, { buildPaperOrderFromProposal } from '../src/components/trade/panels/TradeProposalCard';
 import { LearningDashboard } from '../src/components/dashboards/LearningDashboard';
-import {
-    createPaperAccount,
-    placePaperOrder,
-    type PaperSettledTrade,
-} from '../src/services/paper/paperCore';
+import { createPaperAccount, type PaperSettledTrade } from '../src/services/paper/paperCore';
+import { placePaperOrder } from '../src/services/paper/paperOrders';
 import { submitPaperOrder, getPaperAccount, __paperBrokerTestHooks } from '../src/services/paper/PaperBrokerService';
 import type { TradeProposal } from '../src/services/trade/proposedTrade';
 import type { SignalRow } from '../src/types/signal';

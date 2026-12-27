@@ -8607,9 +8607,10 @@ const checkPass2Fixes = () => {
  */
 const checkPaperBroker = () => {
     const read = (rel) => readSource(rel);
-    const core = read('src/services/paper/paperCore.ts');
-    const paperFunding = read('src/services/paper/paperFunding.ts');
-    const paperBroker = read('src/services/paper/PaperBrokerService.ts');
+    const readPaper = (...files) => files.map(f => read(`src/services/paper/${f}.ts`)).join('\n');
+    const core = readPaper('paperCore', 'paperSizing', 'paperTick');
+    const paperFunding = readPaper('paperFunding');
+    const paperPrices = readPaper('PaperBrokerService', 'paperQuotes', 'paperMonitor');
     const journal = read('src/services/paper/paperJournal.ts');
     const desk = readDeskSources();
     const kinds = read('src/utils/toolKinds.ts');
@@ -8630,15 +8631,22 @@ const checkPaperBroker = () => {
     ok('paper: no equity edit / reset / closed-trade delete action exists',
         !/resetPaper|setEquity|deleteClosed|editClosed|action:\s*'reset'/.test(desk));
 
+    // Only the broker may save an account: anything else could write its own balance.
+    ok('paper: only the broker saves a paper account',
+        fs.readdirSync(path.join(ROOT, 'src'), { recursive: true })
+            .filter(f => /\.tsx?$/.test(f)).map(f => `src/${f.replaceAll('\\', '/')}`)
+            .filter(f => /\bpersistPaperAccount\b/.test(read(f))).sort().join()
+            === 'src/services/paper/PaperBrokerService.ts,src/services/paper/paperAccountStore.ts');
+
     // Fill mechanics — strict cross, mark-only liquidation, UTC funding.
     ok('paper: a buy limit requires low < limit and a sell limit high > limit',
-        /low\s*<\s*order\.limitPrice/.test(core) && /high\s*>\s*order\.limitPrice/.test(core));
+        /range\.low\s*<\s*order\.limitPrice/.test(core) && /range\.high\s*>\s*order\.limitPrice/.test(core));
     ok('paper: liquidation is gated on markPrice, never a candle wick',
         /mark\s*<=\s*position\.liquidationPrice/.test(core)
         && /mark\s*>=\s*position\.liquidationPrice/.test(core));
     ok('paper: funding is what Binance settled, on every quote and tick the broker builds',
         /fetchFundingRateHistory\(/.test(paperFunding) && !/FUNDING_INTERVAL_MS|\* 8 \*/.test(paperFunding)
-        && (paperBroker.match(/readPaperFunding\(/g) ?? []).length === 4);
+        && (paperPrices.match(/readPaperFunding\(/g) ?? []).length === 4);
     ok('paper: L2 depth is walked through the shared estimator with a flagged fallback',
         /estimateBookSlippage\(/.test(core) && /source:\s*'spread_fallback'/.test(core)
         && /source:\s*'price_fallback'/.test(core));

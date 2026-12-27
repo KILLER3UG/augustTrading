@@ -5,13 +5,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { installStorageShim } from './helpers/testEnvironment';
 
 installStorageShim({ initial: [['last_active_user', 'paper-excursion-persist-probe']], session: true });
-import {
-    createPaperAccount,
-    evaluatePaperTick,
-    placePaperOrder,
-    type PaperAccount,
-    type PaperSettledTrade,
-} from '../src/services/paper/paperCore';
+import { createPaperAccount, type PaperAccount, type PaperSettledTrade } from '../src/services/paper/paperCore';
+import { placePaperOrder } from '../src/services/paper/paperOrders';
+import { evaluatePaperTick } from '../src/services/paper/paperTick';
 import {
     mergePaperSettlements,
     paperSettlementToLoggedTrade,

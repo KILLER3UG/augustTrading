@@ -24,8 +24,9 @@ import {
 } from '../learning/curatedMemory';
 import { listRejectedFingerprints } from '../learning/rejectedFingerprints';
 import { skillIndexRows, usableSkillRows } from '../learning/SkillFileService';
-import { getPaperAccount, getPaperCorruptionWarning, livePaperMarks } from '../paper/PaperBrokerService';
+import { getPaperAccount, getPaperCorruptionWarning } from '../paper/PaperBrokerService';
 import { paperAccountView } from '../paper/paperCore';
+import { livePaperMarks } from '../paper/paperQuotes';
 import { getPaperLiveFrame, hasLivePaperFeed } from './futuresStreams';
 import { drawingsControl } from './drawingsControl';
 import type { ChartDrawing } from './chartDrawings';

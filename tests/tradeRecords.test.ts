@@ -4,9 +4,13 @@ import { TradeOutcome } from '../src/types/enums';
 import type { LoggedTrade } from '../src/types/trade';
 import { buildTradeRecords, recentTradesForAgent, strategyScores } from '../src/services/journal/tradeRecords';
 import {
-    createPaperAccount, evaluatePaperTick, placePaperOrder,
-    type PaperAccount, type PaperOrderInput, type PaperPosition,
+    createPaperAccount,
+    type PaperAccount,
+    type PaperOrderInput,
+    type PaperPosition,
 } from '../src/services/paper/paperCore';
+import { placePaperOrder } from '../src/services/paper/paperOrders';
+import { evaluatePaperTick } from '../src/services/paper/paperTick';
 import { paperPositionToLoggedTrade, paperSettlementToLoggedTrade } from '../src/services/paper/paperJournal';
 import {
     annotatePaperTrade, archiveFinishedTrades, notesFromTool, readPaperNotes, undocumentedOrder,

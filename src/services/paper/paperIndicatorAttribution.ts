@@ -1,10 +1,7 @@
 /**
- * paperIndicatorAttribution — pure, zero-dependency sanitization, delta math,
- * and deterministic win/loss pattern attribution for TradeIndicatorSnapshot.
- *
- * Kept separate from `paperIndicatorSnapshot` (which imports TA calculators
- * and market data fetchers) so journal, training export, and UI surfaces stay
- * light and never drag `technicalindicators` into the entry bundle.
+ * Checks saved indicator readings, compares entry with exit, and names what a trade's result had in common with
+ * them. Kept apart from `paperIndicatorSnapshot.ts`, which pulls in the indicator library: the journal needs
+ * this file at startup and must stay small.
  */
 
 import type {
@@ -42,7 +39,7 @@ const CVD_TRENDS = ['buyers_control', 'sellers_control', 'balanced'] as const;
 const POC_POS = ['above', 'at', 'below'] as const;
 const OI_QUADRANTS = ['new_longs', 'new_shorts', 'short_covering', 'long_liquidation', 'flat'] as const;
 
-/** Safe validator when reloading stored indicator snapshots from disk/JSON. */
+/** Reads saved readings field by field, or undefined when they cannot be used. */
 export const sanitizeIndicatorSnapshot = (raw: unknown): TradeIndicatorSnapshot | undefined => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
     const r = raw as Record<string, unknown>;
@@ -146,7 +143,7 @@ export const sanitizeIndicatorSnapshot = (raw: unknown): TradeIndicatorSnapshot 
     };
 };
 
-/** Compute post-entry indicator deltas (exit − entry). Strictly outcome-side. */
+/** Exit minus entry. This is part of the result, so never feed it to a decision. */
 export const computeIndicatorDeltas = (
     entry: TradeIndicatorSnapshot | undefined,
     exit: TradeIndicatorSnapshot | undefined,
@@ -190,7 +187,7 @@ export interface AnalyzeTradeOutcomeInput {
     exitReason?: string | null;
     closeReason?: string | null;
     mfeR?: number | null;
-    /** Adverse excursion as a positive R magnitude (e.g. 0.7 = moved 0.7R against entry). */
+    /** Worst move against the entry in units of risk, as a positive number (0.7 = 0.7R against). */
     maeR?: number | null;
     entryIndicators?: TradeIndicatorSnapshot;
     exitIndicators?: TradeIndicatorSnapshot;
@@ -235,11 +232,7 @@ const HUMAN_TAG: Record<string, string> = {
 
 export const labelForPatternTag = (tag: string): string => HUMAN_TAG[tag] ?? tag.replace(/_/g, ' ');
 
-/**
- * Derive deterministic, machine-readable pattern tags + human causal readout
- * explaining HOW a trade won or lost from measured entry/exit indicators and
- * excursion data. Never invents causes when measurements are absent.
- */
+/** Tags and a short explanation of how the trade won or lost. Without a measurement it names no cause. */
 export const analyzeTradeOutcomePatterns = (
     input: AnalyzeTradeOutcomeInput,
 ): TradeOutcomeAttribution | undefined => {
@@ -252,7 +245,7 @@ export const analyzeTradeOutcomePatterns = (
     const isClosed = input.outcome !== 'open';
     const deltas = isClosed ? computeIndicatorDeltas(e, x) : undefined;
 
-    // 1. Entry setup regime & indicator quality
+    // The market and the indicators at entry.
     if (e) {
         if (e.htfAlignedWithSide === true) tags.push('aligned_with_htf');
         else if (e.htfAlignedWithSide === false) tags.push('counter_trend_entry');
@@ -302,7 +295,7 @@ export const analyzeTradeOutcomePatterns = (
         else if (e.cvdTrend === (long ? 'sellers_control' : 'buyers_control')) tags.push('flow_against_side');
     }
 
-    // 2. Price path & execution mechanics (closed trades only)
+    // How price moved. Closed trades only.
     const mfe = finite(input.mfeR) ? input.mfeR : null;
     const mae = finite(input.maeR) ? Math.abs(input.maeR) : null;
     if (isClosed) {
@@ -322,7 +315,7 @@ export const analyzeTradeOutcomePatterns = (
         }
     }
 
-    // 3. Entry -> Exit indicator shifts (closed trades only)
+    // What changed from entry to exit. Closed trades only.
     if (isClosed && deltas && x) {
         if (deltas.cvdFlipped && x.cvdTrend === (long ? 'sellers_control' : 'buyers_control')) {
             tags.push('cvd_flipped_against');
@@ -346,7 +339,6 @@ export const analyzeTradeOutcomePatterns = (
 
     if (tags.length === 0 && !deltas) return undefined;
 
-    // Concise factual summary from measured tags & deltas
     const entryFacts: string[] = [];
     if (e && finite(e.rsi14)) entryFacts.push(`RSI14 ${e.rsi14.toFixed(1)}`);
     if (e && finite(e.adx)) entryFacts.push(`ADX ${e.adx.toFixed(1)}`);
@@ -376,7 +368,7 @@ export const analyzeTradeOutcomePatterns = (
     return { patternTags: tags, ...(deltas ? { deltas } : {}), summary };
 };
 
-/** Compact single-line formatting for `analysis.marketConditions` strings. */
+/** One line for the journal's market conditions. */
 export const formatEntryIndicatorsForMarketConditions = (
     snap: TradeIndicatorSnapshot | undefined,
 ): { rsi?: string; macd?: string; timeframeAlignment?: string; sentiment?: string; atr?: number } => {
