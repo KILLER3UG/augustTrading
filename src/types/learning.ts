@@ -15,29 +15,21 @@ export interface FinComMarker {
   why: string;
 }
 
-/**
- * An insight with provider attribution and usage tracking. Lives in the
- * Trader notebook as a distilled/ memory file (plan store unification —
- * the old standalone `attributed_insights_kb` preference store was folded
- * into the notebook so one store, one cap, one UI owns it).
- */
+/** A short lesson from a past trade, and who wrote it. Kept as a file in the notebook's `distilled` folder. */
 export interface AttributedInsight {
   id: string;
   insight: string;
   sourceProvider: AIProvider | string;
   category: 'global' | 'coin' | 'pattern' | 'regime' | 'family';
-  scope?: string; // e.g., "BTCUSDT" for coin-specific, "Family C" for family-specific
-  qualityScore: number; // 0-100, based on user feedback or outcome correlation
-  wasValidated: boolean; // Did following this advice help?
+  /** What the category is about, such as `BTCUSDT` or `Family C`. */
+  scope?: string;
+  /** 0–100: the share of the trader's ratings that said it helped. 50 before the first one. */
+  qualityScore: number;
+  /** The trader has rated it. */
+  wasValidated: boolean;
   timesUsed: number;
   timesHelpful: number;
-  /** Negative explicit feedback — lets qualityScore reflect feedback only,
-   *  not mere surface marks (timesUsed counts displays, which inflated the
-   *  denominator and diluted the ratio). */
   timesNotHelpful?: number;
-  /** Dedupe guard for "surfaced to a prompt" marks. Session-scoped since the
-   *  notebook store — cross-restart re-marks cost one counter tick at most. */
-  lastSurfacedAt?: number;
   createdAt: string;
   tradeId: string;
 }

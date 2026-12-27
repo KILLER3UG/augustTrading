@@ -13,8 +13,7 @@ import { fmtPercent } from '../../utils/formatters';
 import { chartColor } from '../../utils/themeColors';
 import GlobalLearningService from '../../services/learning/GlobalLearningService';
 import { storageService } from '../../services/infrastructure/StorageService';
-import { getAttributedInsightsSummary } from '../../services/learning/severityInsights';
-import { recordInsightFeedback } from '../../services/learning/PatternMemorySynthesisService';
+import { rateInsight, summarizeInsights, type InsightSummary } from '../../services/learning/insights/rateInsights';
 import { ConfidenceCalibration } from '../../types';
 import { getMemoryFilesStats } from '../../services/learning/notebook/notebookFiles';
 
@@ -37,8 +36,8 @@ export const VersionHistoryDashboard: React.FC = () => {
     // is left is real, measured data, stacked in one scroll.
     const [signals, setSignals] = useState<ReinforcementSignal[]>([]);
     const [calibration, setCalibration] = useState<ConfidenceCalibration | undefined>(undefined);
-    const [insights, setInsights] = useState<ReturnType<typeof getAttributedInsightsSummary>['topInsights']>([]);
-    const [providerStats, setProviderStats] = useState<Record<string, { count: number; avgQuality: number }>>({});
+    const [insights, setInsights] = useState<InsightSummary['top']>([]);
+    const [providerStats, setProviderStats] = useState<InsightSummary['byProvider']>({});
 
     // Real-time System Stats
     const [storageCount, setStorageCount] = useState<number>(0);
@@ -70,18 +69,17 @@ export const VersionHistoryDashboard: React.FC = () => {
             // between polls can't point past the end of the new array (the
             // <select> would render no matching <option>).
 
-            const iStats = getAttributedInsightsSummary();
-            const topInsights = iStats.topInsights || [];
-            setInsights(topInsights);
-            setSelectedInsightIndex(i => Math.min(i, Math.max(0, topInsights.length - 1)));
-            setProviderStats(iStats.byProvider || {});
+            const { top, byProvider, total } = summarizeInsights();
+            setInsights(top);
+            setSelectedInsightIndex(i => Math.min(i, Math.max(0, top.length - 1)));
+            setProviderStats(byProvider);
 
             // 2. System Data
             setMemoryStats(getMemoryFilesStats());
 
             // Count only records this screen can actually explain.
             const logs = await storageService.getTradeLogs();
-            setStorageCount(logs.length + (iStats.totalInsights || 0));
+            setStorageCount(logs.length + total);
         } catch (error) {
             console.error('[VersionHistoryDashboard] Failed to load data:', error);
         }
@@ -94,7 +92,7 @@ export const VersionHistoryDashboard: React.FC = () => {
         if (!insightId) return;
         // Await the notebook write so the immediate reload observes the
         // new counters (the store persists through the notebook write lock).
-        await recordInsightFeedback(insightId, wasHelpful);
+        await rateInsight(insightId, wasHelpful);
         loadData();
     };
 

@@ -103,8 +103,8 @@ export const useUserProfiles = (params: UseUserProfilesParams) => {
                 OutcomeAutopilotService.reset();
                 const { resetTracker } = await import('../services/tracking/trackerService');
                 resetTracker();
-                const { setAttributedInsightsUser } = await import('../services/learning/PatternMemorySynthesisService');
-                setAttributedInsightsUser(null);
+                const { setInsightsUser } = await import('../services/learning/insights/insightStore');
+                setInsightsUser(null);
                 setIsUserModalOpen(true);
             }
         }

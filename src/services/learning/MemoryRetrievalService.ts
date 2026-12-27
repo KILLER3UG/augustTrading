@@ -21,7 +21,7 @@ import { searchNotebookNotes } from './notebook/modelNotes';
 import { getMemoryFiles } from './notebook/notebookState';
 import { readDiaryEntries, DIARY_DIGEST_MAX_ENTRIES } from './notebook/tradeDiary';
 import { readMarketSchema, MARKET_SCHEMA_MAX_CHARS } from './MarketSchemaService';
-import { findRelevantTrades } from './PatternMemorySynthesisService';
+import { findSimilarTrades } from './pastTrades/similarTrades';
 import { contentWords, jaccard } from '../../utils/textOverlap';
 import { isSkillFile, listSkillFiles, type SkillFile } from './skills/skillFiles';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
@@ -273,18 +273,16 @@ export const diaryDigestBlock = (query?: MemoryRetrievalQuery): string => {
 /** Similar closed trades — verdict-stage history (and the recall tool). */
 const similarTradesBlock = (query: MemoryRetrievalQuery | undefined, trades?: LoggedTrade[], asOfMs?: number): string => {
     if (!trades || trades.length === 0 || !query) return '';
-    // Age-decayed similarity — old associations weigh less in
-    // prompts, honoring the edge-decay contract end to end.
-    const relevant = findRelevantTrades({
+    const relevant = findSimilarTrades({
         coin: query.coin,
         direction: query.direction === 'Long' || query.direction === 'Short' ? query.direction : undefined,
         pattern: query.pattern,
         family: query.family,
         regime: query.regime as 'trending' | 'ranging' | 'volatile' | 'compression' | undefined,
-    }, trades, { decayByAge: true, cutoffMs: asOfMs }).slice(0, 5);
+    }, trades, asOfMs);
     if (relevant.length === 0) return '';
     const lines = relevant.map(t =>
-        `- ${t.coin} ${t.direction} ${t.outcome} (${t.similarity}% similar)${t.keyLesson ? ` — ${t.keyLesson}` : ''}`
+        `- ${t.coin} ${t.direction} ${t.outcome} (${t.similarity}% similar) — ${t.lesson}`
     );
     return `**Similar closed trades**\n${lines.join('\n')}`;
 };
