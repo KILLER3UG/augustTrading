@@ -83,7 +83,7 @@ it('a live bar waits for its own history and never lands behind the last bar', (
 
 it('every live update of the candles asks first, and a cleared chart holds nothing', () => {
     const chart = readFileSync(new URL('../src/components/trade/TradingChart.tsx', import.meta.url), 'utf8');
-    const live = chart.slice(chart.indexOf('// Live kline stream: patch'), chart.indexOf('// The last-price line: DOTTED'));
+    const live = chart.slice(chart.indexOf('// Live candle: update'), chart.indexOf('// The dotted last-price line'));
     const pieces = live.split(/(?:candlesRef\.current|\bcs)\.update\(/);
     assert.equal(pieces.length, 3);
     for (const before of pieces.slice(0, -1)) assert.match(before, /if \(!takesLiveBar\(/);

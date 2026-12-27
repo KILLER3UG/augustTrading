@@ -37,7 +37,7 @@ test('a price the chart cannot place drops the tag instead of leaving it behind'
 // placed, so the tag followed pans but never a tick.
 test('the last-price effect places the tag before any early return, and a resize places it too', () => {
     const chart = readFileSync(new URL('../src/components/trade/TradingChart.tsx', import.meta.url), 'utf8');
-    const effect = chart.slice(chart.indexOf('// The last-price line: DOTTED'));
+    const effect = chart.slice(chart.indexOf('// The dotted last-price line'));
     const sync = effect.indexOf('syncLastTag();');
     assert.ok(sync > 0 && sync < effect.indexOf('applyOptions(opts); return;'));
     assert.match(chart, /const handler = \(\): void => \{ scheduleRepaint\(\); syncLastTag\(\); \};/);
