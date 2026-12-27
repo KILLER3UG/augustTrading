@@ -75,20 +75,20 @@ export const calculateFibonacciLevels = (klines: Kline[]): FibonacciLevels => {
             const raw = trend === 'up'
                 ? swingHigh - range * ratio
                 : swingLow + range * ratio;
-            return { ratio: ratio.toString(), price: Math.round(raw * 100) / 100, kind: 'retracement' };
+            return { ratio: ratio.toString(), price: roundPrice(raw), kind: 'retracement' };
         }),
         ...extensionRatios.map((ratio): FibonacciLevels['levels'][number] => {
             const raw = trend === 'up'
                 ? swingHigh + range * (ratio - 1)
                 : swingLow - range * (ratio - 1);
-            return { ratio: ratio.toString(), price: Math.round(raw * 100) / 100, kind: 'extension' };
+            return { ratio: ratio.toString(), price: roundPrice(raw), kind: 'extension' };
         }),
     ].filter(l => l.price > 0);
 
     return {
         trend,
-        swingHigh: Math.round(swingHigh * 100) / 100,
-        swingLow: Math.round(swingLow * 100) / 100,
+        swingHigh: roundPrice(swingHigh),
+        swingLow: roundPrice(swingLow),
         levels
     };
 };
