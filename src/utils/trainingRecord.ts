@@ -119,6 +119,7 @@ export const trainingRecordFor = (t: LoggedTrade): Record<string, unknown> => {
         riskPctOfEquity: ctx?.riskPctOfEquity ?? null,
         accountEquityAtEntryUsd: ctx?.accountEquityAtEntryUsd ?? null,
         openPositionsAtEntry: ctx?.openPositionsAtEntry ?? null,
+        correlatedBetaHeatPct: ctx?.correlatedBetaHeatPct ?? null,
         entryFillSource: ctx?.entryFillSource ?? null,
         bestBidAtEntry: ctx?.bestBid ?? null,
         bestAskAtEntry: ctx?.bestAsk ?? null,

@@ -9,6 +9,7 @@ import type { PaperOrderInput, PaperPendingOrder, PaperPosition, PaperQuote } fr
 import { getCachedRegimesByTf, getCachedReplayStats, getCachedSpotVsPerp } from '../trade/marketReadCache';
 import { plannedRiskRewardSigned, targetsByDistance } from '../../utils/riskReward';
 import { sanitizeIndicatorSnapshot } from './paperIndicatorAttribution';
+import { computeCorrelatedPortfolioHeat, type HeatPositionInput } from './preTradeHooksCore';
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const finitePos = (n: unknown): n is number => finite(n) && n > 0;
@@ -36,6 +37,7 @@ export interface BuildPaperEntryContextInput {
     riskUsd: number;
     equityAtEntryUsd: number;
     openPositionsAtEntry: number;
+    correlatedBetaHeatPct?: number;
     openedAt: number;
     entryFillSource?: PaperEntryContext['entryFillSource'];
     bestBid?: number;
@@ -110,6 +112,7 @@ export const buildPaperEntryContext = (input: BuildPaperEntryContextInput): Pape
         ...(finitePos(input.equityAtEntryUsd) ? { accountEquityAtEntryUsd: round2(input.equityAtEntryUsd) } : {}),
         ...(riskPctOfEquity !== undefined ? { riskPctOfEquity } : {}),
         openPositionsAtEntry: Math.max(0, Math.floor(input.openPositionsAtEntry)),
+        ...(finite(input.correlatedBetaHeatPct) ? { correlatedBetaHeatPct: round2(input.correlatedBetaHeatPct) } : {}),
         ...(finitePos(input.stopLoss) ? { initialStopLoss: input.stopLoss } : {}),
         ...(orderedTps.length > 0 ? { initialTakeProfits: orderedTps } : {}),
         ...(initialPlannedRr !== undefined ? { initialPlannedRr } : {}),
@@ -173,6 +176,7 @@ export const sanitizeEntryContext = (raw: unknown): PaperEntryContext | undefine
         ...(finitePos(r.accountEquityAtEntryUsd) ? { accountEquityAtEntryUsd: r.accountEquityAtEntryUsd } : {}),
         ...(finitePos(r.riskPctOfEquity) ? { riskPctOfEquity: r.riskPctOfEquity } : {}),
         ...(finite(r.openPositionsAtEntry) && Number.isInteger(r.openPositionsAtEntry) && r.openPositionsAtEntry >= 0 ? { openPositionsAtEntry: r.openPositionsAtEntry } : {}),
+        ...(finite(r.correlatedBetaHeatPct) ? { correlatedBetaHeatPct: r.correlatedBetaHeatPct } : {}),
         ...(finitePos(r.initialStopLoss) ? { initialStopLoss: r.initialStopLoss } : {}),
         ...(tps.length > 0 ? { initialTakeProfits: tps } : {}),
         ...(finitePos(r.initialPlannedRr) ? { initialPlannedRr: r.initialPlannedRr } : {}),
@@ -197,6 +201,8 @@ export const refreshEntryContextOnFill = (
         riskUsd: number;
         equityAtFillUsd: number;
         openPositionsAtFill: number;
+        openPositions?: readonly HeatPositionInput[];
+        candidate?: HeatPositionInput;
         filledAt: number;
         orderCreatedAt: number;
         markPrice?: number | null;
@@ -212,6 +218,13 @@ export const refreshEntryContextOnFill = (
     const riskPctOfEquity = finitePos(params.riskUsd) && finitePos(params.equityAtFillUsd)
         ? round4((params.riskUsd / params.equityAtFillUsd) * 100)
         : orderCtx.riskPctOfEquity;
+    const fillHeat = params.candidate && finitePos(params.equityAtFillUsd)
+        ? computeCorrelatedPortfolioHeat({
+            positions: params.openPositions ?? [],
+            equityUsd: params.equityAtFillUsd,
+            candidate: params.candidate,
+        }).projectedNetBetaHeatPct
+        : undefined;
     const next: PaperEntryContext = {
         ...orderCtx,
         entryFillSource: 'limit_maker',
@@ -223,6 +236,8 @@ export const refreshEntryContextOnFill = (
         entryHourUtc: dt.getUTCHours(),
         entryDayOfWeekUtc: dt.getUTCDay(),
     };
+    if (fillHeat !== undefined) next.correlatedBetaHeatPct = round2(fillHeat);
+    else delete next.correlatedBetaHeatPct;
     if (hasMark) {
         next.markPriceAtEntry = params.markPrice as number;
         if (basisBps !== undefined) next.basisBps = basisBps;
@@ -244,6 +259,7 @@ export const attachPaperEntryContext = (params: {
     builtRiskUsd?: number;
     equity: number;
     openPositionsAtEntry: number;
+    correlatedBetaHeatPct?: number;
     nowMs: number;
     fillFallback?: boolean;
     quote: PaperQuote;
@@ -252,7 +268,7 @@ export const attachPaperEntryContext = (params: {
     regime: string | null;
     indicatorsAtEntry?: TradeIndicatorSnapshot;
 }): void => {
-    const { input, symbol, builtPos, builtOrder, builtRiskUsd, equity, openPositionsAtEntry, nowMs, fillFallback, quote, mark, fundingRate, regime, indicatorsAtEntry } = params;
+    const { input, symbol, builtPos, builtOrder, builtRiskUsd, equity, openPositionsAtEntry, correlatedBetaHeatPct, nowMs, fillFallback, quote, mark, fundingRate, regime, indicatorsAtEntry } = params;
     const target = builtPos ?? builtOrder;
     if (!target) return;
     target.entryContext = buildPaperEntryContext({
@@ -267,6 +283,7 @@ export const attachPaperEntryContext = (params: {
         riskUsd: builtRiskUsd ?? 0,
         equityAtEntryUsd: equity,
         openPositionsAtEntry,
+        ...(finite(correlatedBetaHeatPct) ? { correlatedBetaHeatPct } : {}),
         openedAt: nowMs,
         entryFillSource: input.action === 'open_limit' ? 'limit_maker' : (fillFallback ? 'spread_fallback' : 'order_book'),
         bestBid: input.action === 'open_limit' ? undefined : quote.bestBid,

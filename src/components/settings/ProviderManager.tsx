@@ -119,7 +119,7 @@ const RETRY_POLICY_OPTIONS: ReadonlyArray<{ value: ProviderRetryPolicy; label: s
 ];
 
 const API_FORMAT_OPTIONS: ReadonlyArray<{ value: ApiFormat; label: string }> = (
-    ['chat_completions', 'messages', 'responses', 'google'] as const
+    ['chat_completions', 'messages', 'responses', 'google', 'local_cli'] as const
 ).map(v => ({ value: v, label: API_FORMAT_LABELS[v] }));
 
 

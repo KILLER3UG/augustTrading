@@ -49,6 +49,7 @@ import { formatProposalR } from '../../../utils/proposalFormatCore';
 import { fmtPrice } from '../../../utils/formatters';
 import { PaperExecuteButton, PaperReceiptLine, usePaperExecution } from './TradeProposalPaperExecution';
 import { LiveExecuteButton, LiveExecutionDrawer, useLiveExchangeExecution } from './TradeProposalLiveExecution';
+import { PreEntryDangerStrip } from './PreEntryDangerStrip';
 import { csmfRefusalReason, evaluateProposalCsmf } from '../../../services/trade/csmfGateCore';
 import { TradeProposalCsmfPair } from './TradeProposalCsmfPair';
 
@@ -618,6 +619,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                         </div>
                     </div>
                 </div>
+                <PreEntryDangerStrip proposal={proposal} riskPercent={sizingInputs.riskPercent} />
                 <div className="flex flex-wrap items-center gap-1.5">
                     {canLog && (
                         <button type="button"

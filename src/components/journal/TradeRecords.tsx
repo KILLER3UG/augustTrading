@@ -8,8 +8,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTradeRecords, type TradeRecordsView } from '../../hooks/useTradeRecords';
 import { MIN_TRADES_TO_JUDGE, NOT_RECORDED, strategyScores, type TradeRecord } from '../../services/journal/tradeRecords';
+import { analyzeTradeOutcomePatterns } from '../../services/paper/paperIndicatorAttribution';
 import { signedPct, signedR, signedUsd } from '../../services/paper/paperReadout';
 import type { LoggedTrade } from '../../types/trade';
+import type { UnifiedTrainingRecord } from '../../types/training';
 import { fmtChartPrice } from '../../utils/axisPriceFormat';
 import { outcomeChip, outcomeText } from '../../utils/outcomeTone';
 import { display } from '../../utils/symbol';
@@ -22,6 +24,15 @@ import { FileSpreadsheet, FileText } from '../shared/Icons';
 import { Button } from '../ui/Button';
 import { SectionLabel } from '../ui/SectionLabel';
 import { TradeIndicatorComparison } from './TradeIndicatorComparison';
+import {
+    AftermathSection,
+    buildArchiveOverlayMap,
+    TradeRecordsCorpusBar,
+    type ArchiveOverlay,
+} from './TradeRecordsCorpusBar';
+import { PatternEdgeCard } from './PatternEdgeCard';
+
+const TrainingDatasetModal = React.lazy(() => import('./TrainingDatasetModal'));
 
 type Filter = 'all' | TradeRecord['result'];
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
@@ -121,7 +132,26 @@ const WriteLesson: React.FC<{ record: TradeRecord; write: TradeRecordsView['writ
     );
 };
 
-const Details: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'] }> = ({ record: r, write }) => (
+const Details: React.FC<{ record: TradeRecord; write: TradeRecordsView['write']; overlay?: ArchiveOverlay }> = ({ record: r, write, overlay }) => {
+    const entrySnap = r.indicatorsAtEntry ?? overlay?.indicatorsAtEntry ?? null;
+    const exitSnap = r.indicatorsAtExit ?? overlay?.indicatorsAtExit ?? null;
+    const effectiveAttribution = useMemo(() => {
+        if (r.attribution && (r.indicatorsAtEntry || !overlay?.indicatorsAtEntry) && (r.indicatorsAtExit || !overlay?.indicatorsAtExit)) {
+            return r.attribution;
+        }
+        return analyzeTradeOutcomePatterns({
+            side: r.side,
+            outcome: r.result,
+            grossPnlUsd: r.grossUsd,
+            netPnlUsd: r.netUsd,
+            closeReason: r.closeReason,
+            mfeR: r.movePartial ? null : r.bestR,
+            maeR: r.movePartial ? null : r.worstR,
+            entryIndicators: entrySnap ?? undefined,
+            exitIndicators: exitSnap ?? undefined,
+        }) ?? r.attribution;
+    }, [r, entrySnap, exitSnap, overlay]);
+    return (
     <div className="space-y-5 border-t border-hairline px-4 py-4" data-testid="trade-record-details">
         <Words title={r.result === 'open' ? 'So far' : 'How it ended'} text={r.story} />
         <Words title="Why this trade" text={r.why} postHoc={r.postHocFields.includes('thesis')} />
@@ -173,12 +203,19 @@ const Details: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'] 
             </section>
         )}
         {/* A real trade's lesson is its post-mortem, which History edits. */}
-        <TradeIndicatorComparison entry={r.indicatorsAtEntry} exit={r.indicatorsAtExit} attribution={r.attribution} compact />
+        <TradeIndicatorComparison
+            entry={entrySnap}
+            exit={exitSnap}
+            attribution={effectiveAttribution}
+            compact
+        />
+        {overlay?.aftermath && <AftermathSection aftermath={overlay.aftermath} />}
         {r.editable ? <WriteLesson key={r.id} record={r} write={write} /> : <Words title="Lesson" text={r.lesson} />}
     </div>
-);
+    );
+};
 
-const RecordRow: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'] }> = ({ record: r, write }) => {
+const RecordRow: React.FC<{ record: TradeRecord; write: TradeRecordsView['write']; overlay?: ArchiveOverlay }> = ({ record: r, write, overlay }) => {
     const [open, setOpen] = useState(false);
     return (
         <Disclosure
@@ -205,7 +242,7 @@ const RecordRow: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'
                 </>
             )}
         >
-            {open && <Details record={r} write={write} />}
+            {open && <Details record={r} write={write} overlay={overlay} />}
         </Disclosure>
     );
 };
@@ -213,9 +250,33 @@ const RecordRow: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'
 const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] }> = ({ username, trades }) => {
     const { records, loading, write } = useTradeRecords(username, trades);
     const [filter, setFilter] = useState<Filter>('all');
+    const [overlays, setOverlays] = useState<Map<string, ArchiveOverlay>>(() => new Map());
+    const [archivedCorpus, setArchivedCorpus] = useState<UnifiedTrainingRecord[]>([]);
+    const [auditorOpen, setAuditorOpen] = useState(false);
+    const [corpusStatus, setCorpusStatus] = useState<string | null>(null);
     const scores = useMemo(() => strategyScores(records), [records]);
     const shown = filter === 'all' ? records : records.filter(r => r.result === filter);
     const countOf = (id: Filter): number => (id === 'all' ? records.length : records.filter(r => r.result === id).length);
+    const recordsSig = useMemo(() => records.map(r => `${r.id}:${r.result}:${r.closedAt ?? ''}`).join('|'), [records]);
+
+    useEffect(() => {
+        setOverlays(new Map());
+        setArchivedCorpus([]);
+    }, [username]);
+
+    useEffect(() => {
+        let alive = true;
+        void import('../../services/learning/trainingArchive')
+            .then(m => m.readTrainingArchive(username))
+            .then(archived => {
+                if (alive) {
+                    setOverlays(buildArchiveOverlayMap(archived));
+                    setArchivedCorpus(archived);
+                }
+            })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [username, recordsSig]);
 
     return (
         <div className="h-full overflow-y-auto custom-scrollbar" data-testid="trade-records">
@@ -234,7 +295,18 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
                             </button>
                         ))}
                     </div>
-                    <div className="ml-auto flex items-center gap-2">
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                        <TradeRecordsCorpusBar
+                            username={username}
+                            trades={trades}
+                            onOverlaysUpdated={(map, archived) => {
+                                setOverlays(map);
+                                setArchivedCorpus(archived);
+                            }}
+                            onOpenAuditor={() => setAuditorOpen(true)}
+                            status={corpusStatus}
+                            onStatus={setCorpusStatus}
+                        />
                         <Button data-testid="trade-records-csv" disabled={records.length === 0} title="One row per trade, for a spreadsheet" onClick={() => exportTradeRecordsCsv(records)}>
                             <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Export CSV
                         </Button>
@@ -243,6 +315,12 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
                         </Button>
                     </div>
                 </div>
+                {corpusStatus && (
+                    <p role="status" data-testid="trade-records-corpus-status" className="text-ui-xs text-zinc-400">
+                        {corpusStatus}
+                    </p>
+                )}
+                {archivedCorpus.length > 0 && <PatternEdgeCard records={archivedCorpus} />}
                 {scores.length > 0 && (
                     <section data-testid="trade-records-strategies">
                         <SectionLabel as="h3">By strategy, finished trades</SectionLabel>
@@ -268,10 +346,19 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
                     </p>
                 ) : (
                     <div className="rounded-card border border-hairline">
-                        {shown.map(r => <RecordRow key={r.id} record={r} write={write} />)}
+                        {shown.map(r => <RecordRow key={r.id} record={r} write={write} overlay={overlays.get(`${r.kind}:${r.id}`)} />)}
                     </div>
                 )}
             </div>
+            {auditorOpen && (
+                <React.Suspense fallback={null}>
+                    <TrainingDatasetModal
+                        username={username}
+                        trades={trades}
+                        onClose={() => setAuditorOpen(false)}
+                    />
+                </React.Suspense>
+            )}
         </div>
     );
 };
