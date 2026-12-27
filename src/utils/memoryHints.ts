@@ -1,35 +1,19 @@
 /**
- * memoryHints — the deterministic pre-read, on every model.
- *
- * A plain string match of the trader's message against the memory index and the
- * skill slugs and descriptions. No model call, no vector anything. On a match the harness does
- * the remembering the seat might not bother to do: it attaches the matched
- * record's own body (at most two, never a sensitive one) so the answer is
- * decided WITH the fact in front of it, and for a skill it names the slug and
- * still requires `skill_view` — a procedure body is never injected unasked.
- *
- * It runs for a strong model too, for the reason the spec gives: forgetting is
- * not a weakness only small models have. The cost is bounded by the match — a
- * message that names nothing adds zero bytes — and it happens before the first
- * token is sent, so no answer waits on it.
- *
- * Sensitive rows are excluded here, in the one place that builds the pre-read:
- * a health or finance line the trader did not raise cannot be unsaid once it is
- * in front of the model. They stay readable by explicit slug.
+ * Finds memories and skills that match the trader's message by its words, and attaches them. A model may not think of
+ * looking them up itself. A memory comes with its text, two at most and never a sensitive one. A skill comes only by
+ * name.
  */
 
-/** Word tokens worth matching: ≥4 chars, lowercase, no digits-only. Hyphens
- *  are separators, not word characters — a slug like `user-btc-scalps` is
- *  three words, or it can never match a message that says "btc scalp". */
+/** Words of four letters or more. `user-btc-scalps` counts as three words. */
 const tokensOf = (text: string): Set<string> =>
     new Set((text.toLowerCase().replace(/-/g, ' ').match(/[a-z][a-z0-9]{3,}/g) ?? [])
         .filter(t => !/^\d+$/.test(t))
         .map(t => t.replace(/s$/, '')));
 
-/** A row or slug matches when EVERY significant word of its slug appears in
- *  the message, or any ≥5-char word of its description does. Slug-first keeps
- *  "my-btc-routine" from firing on every message that says "the". Trailing-s
- *  folding is crude on purpose — this is a hint, not a search engine. */
+/**
+ * A memory matches when all words of its name are in the message, or one long word of its description. A plural `s` is
+ * ignored.
+ */
 const STOP_WORDS = new Set(['user', 'feedback', 'project', 'reference', 'memory', 'note', 'the', 'and']);
 
 const matches = (messageTokens: Set<string>, slug: string, description?: string): boolean => {
@@ -39,12 +23,10 @@ const matches = (messageTokens: Set<string>, slug: string, description?: string)
     return descWords.some(w => messageTokens.has(w));
 };
 
-/** A skill matches on its slug (every word, as above) OR on its description:
- *  at least two distinct ≥5-char words of the description's POSITIVE part — the
- *  text before a "Do NOT use" exclusion — appear in the message. Slug-only was
- *  how this read before, and it almost never fired: a trader asks "is this sweep
- *  a reclaim long?", not "liquidity sweep reclaim". Two words, not one, because
- *  a single shared word like "price" would name every skill in the library. */
+/**
+ * A skill matches by its name, or by two long words of its description. The part after "Do NOT use" doesn't count. One
+ * word such as "price" would match every skill.
+ */
 const SKILL_DESC_MIN_HITS = 2;
 
 const skillMatches = (messageTokens: Set<string>, slug: string, description?: string): boolean => {
@@ -56,24 +38,19 @@ const skillMatches = (messageTokens: Set<string>, slug: string, description?: st
     return words.filter(w => messageTokens.has(w)).length >= SKILL_DESC_MIN_HITS;
 };
 
-/** A skill as the hint reads it: a bare slug, or the slug with its index description. */
 type SkillHintRow = string | { slug: string; description?: string };
 
 interface MemoryHintRow {
     slug: string;
     description?: string;
-    /** Extra match words (item 7's aliases). */
+    /** More words that match. */
     aliases?: string[];
-    /** Sensitive rows are NEVER pre-read — the hint can wait for an explicit
-     *  ask; a leaked health or finance line in a pre-read cannot be unsaid. */
+    /** Never attached. The trader has to ask for it. */
     sensitive?: boolean;
-    /** The record's own body. Attached on a match, which is the whole point:
-     *  the seat decides with the fact already in front of it. */
     body?: string;
 }
 
-/** Two records, each kept short: a pre-read that arrives as a paragraph is a
- *  second note the model has to read before answering the question. */
+/** A long note in front of the question would distract the model. */
 export const MEMORY_PRE_READ_MAX = 2;
 export const MEMORY_PRE_READ_CHARS = 240;
 const SKILL_HINT_MAX = 2;
@@ -81,11 +58,7 @@ const SKILL_HINT_MAX = 2;
 const clip = (text: string, max: number): string =>
     text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 
-/**
- * What the harness attaches to the trader's message before the turn is sent.
- * Empty array when nothing matched, which is the common case and must add zero
- * bytes.
- */
+/** Empty when nothing matches. */
 export const buildMemoryHints = (
     message: string,
     memories: readonly MemoryHintRow[],

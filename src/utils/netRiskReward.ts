@@ -1,136 +1,56 @@
 /**
- * netRiskReward — the ONE cost model, expressed in R.
- *
- * The app had NO cost model at all. Every `realizedR`, every win rate, every
- * calibration bucket and the whole skill ledger were **gross**: the field the
- * skill ledger called `netR` was the sum of GROSS R multiples, so the name
- * lied (audit finding F-13). The gates define the loosest trade the app will
- * allow — R:R 1.2 at Low, a scalp stop of ≤ 1 % — and a 0.10 % round trip
- * against a 1 % stop is 0.10 R: at a 50 % win rate and R:R 1.2 the gross
- * expectancy is +0.10 R, and the round trip consumes exactly that. The
- * breakeven win rate moves from 45.5 % to 50.0 %.
- *
- * This module is the arithmetic for that charge, and nothing else. It is
- * **pure** — no Preferences, no storage, no imports — so the journal write
- * path, the skill ledger and a future replay harness can all call it and get
- * the same number.
- *
- * ## The approved parameters (owner, 2026-10-20)
- *
- * **5 bps taker / 2 bps maker, ZERO slippage, with a visible "slippage not
- * modeled" label.** The slippage line is LABELLED, never a silent zero: an
- * unlabelled zero reads as a claim the model never made, which is the same
- * class of defect as the "fresh packet" claim. `slippageModeled` is therefore
- * typed as the literal `false` — the compiler refuses any attempt to make it
- * true without changing this file on purpose.
- *
- * These are module constants on purpose. Making the fee tier user-configurable
- * is a follow-up: it needs a `PREF_KEYS` entry, and the cost is a per-account
- * fact, not an app default.
- *
- * ## Units
- *
- * `stopDistancePct` is a **PERCENT** (a 1 % stop is `1`, not `0.01`) — the
- * convention `services/validation/planShape.ts` and
- * `utils/ticketSize.ts` already use for stop distances. Fees and slippage are
- * **basis points** (5 bps = 0.05 %).
- *
- * ## "Unknown" is a first-class answer
- *
- * A cost that cannot be computed is returned as `null` with `known: false` and
- * a reason — never as a misleading `0`. `0` is a real cost (a free trade), so
- * it cannot double as "I do not know". Every division is guarded.
+ * What trading fees take from a result, in R (multiples of the planned risk). A round trip of 0.10% against a 1% stop
+ * costs 0.10 R, which can use up the whole edge of a plan with a low ratio.
+ * Stop distances are in percent (1 means 1%) and fees in basis points (5 means 0.05%). A cost that can't be worked out
+ * is null, because 0 would mean a free trade. Slippage is not included, and every result says so.
  */
 
-/** The owner's approved fee tier (2026-10-20): 5 bps per side, taker. */
+/** For each side. The owner chose this and the maker fee. */
 export const FEE_TAKER_BPS = 5;
 
-/** The owner's approved maker tier (2026-10-20): 2 bps per side. */
-
-/**
- * Slippage is **not modelled**. Zero is a LABEL, not a claim that slippage
- * was zero — see `slippageModeled` on every result below.
- */
+/** Not modeled. */
 const SLIPPAGE_BPS = 0;
 
-/**
- * The label that must ride every cost-adjusted number. A trader reading a
- * net figure has to be told that the cost inside it covers fees only.
- */
+/** Shown with every figure after costs. */
 const SLIPPAGE_NOT_MODELED_LABEL = 'slippage not modeled';
 
-/** Why a cost could not be computed. */
 type CostUnknownReason =
-    /** The plan's stop distance is missing, zero, negative or not a number. */
+    /** Missing, zero, negative or not a number. */
     | 'stop-distance'
-    /** The fee is missing or not a finite number. */
+    /** Missing or not a number. */
     | 'fee'
-    /** The gross R is missing or not a finite number. */
+    /** Missing or not a number. */
     | 'gross-r';
 
 interface RoundTripCostInput {
-    /**
-     * Fee charged on EACH side, in basis points (1 bp = 0.01 %). Defaults to
-     * `FEE_TAKER_BPS`: taker is the conservative assumption — a limit order
-     * can still be filled as a taker — so a cost model that guesses low is
-     * the one that flatters the ledger.
-     */
+    /** For each side. Without it, the taker fee: a limit order can fill as a taker too. */
     feeBpsPerSide?: number;
-    /**
-     * Slippage for the whole round trip, in basis points. Defaults to
-     * `SLIPPAGE_BPS` (0 — NOT modelled). Passing a non-zero value does NOT
-     * make `slippageModeled` true: this module has no slippage MODEL, and
-     * saying otherwise would be the silent claim the label exists to prevent.
-     */
+    /** For the whole trade. A value here doesn't change `slippageModeled`. */
     slippageBps?: number;
-    /** The plan's stop distance as a PERCENT of price (a 1 % stop is `1`). */
+    /** In percent of the price. */
     stopDistancePct: number;
 }
 
 interface RoundTripCost {
-    /**
-     * The round-trip cost in R (multiples of the plan's risk), or `null` when
-     * it cannot be computed. Never a misleading `0`.
-     */
+    /** Null when it can't be worked out. */
     costR: number | null;
-    /** `true` when `costR` is a real number. */
     known: boolean;
-    /**
-     * ALWAYS `false`. Slippage is not modelled, so no cost derived from this
-     * module may be presented as if it had been.
-     */
     slippageModeled: false;
-    /** Why the cost is unknown. Absent when `known` is true. */
     unknown?: CostUnknownReason;
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Round to 4 dp — a 0.1 R cost needs the precision, and the ledger sums many. */
+/** The skill ledger adds up many of these, so four decimals are kept. */
 const round4 = (v: number): number => Math.round(v * 10000) / 10000;
 
-/**
- * The plan's stop distance as a PERCENT of price.
- *
- * The cost model needs this in one place, in one unit, and so does every
- * caller that wants to charge a fee: "one R" IS the risk distance, so a cost
- * in R is the cost as a fraction of price divided by this. `0` means the
- * distance is not measurable (a missing or unusable level) — never a guess.
- */
+/** The distance to the stop in percent of the price. 0 when a level is missing. */
 export const stopDistancePercent = (entry: number, stopLoss: number): number => {
     if (!finite(entry) || !finite(stopLoss) || entry <= 0 || stopLoss <= 0) return 0;
     return (Math.abs(entry - stopLoss) / entry) * 100;
 };
 
-/**
- * The round-trip cost of a trade, in R.
- *
- * `costR = (feeBpsPerSide × 2 + slippageBps) / 10000 ÷ (stopDistancePct / 100)`
- *
- * — the round-trip fee as a fraction of price, divided by the risk distance,
- * because "one R" IS the risk distance. A 10 bps round trip against a 1 % stop
- * is 0.10 R.
- */
+/** costR = (fee per side × 2 + slippage) / 10000 ÷ (stop distance / 100) */
 export const roundTripCostR = (input: RoundTripCostInput): RoundTripCost => {
     const feeBpsPerSide = input.feeBpsPerSide ?? FEE_TAKER_BPS;
     const slippageBps = input.slippageBps ?? SLIPPAGE_BPS;
@@ -148,42 +68,28 @@ export const roundTripCostR = (input: RoundTripCostInput): RoundTripCost => {
 };
 
 interface NetRiskRewardInput {
-    /** The GROSS R multiple of the trade — negative for a loss. */
+    /** Before costs. Negative for a loss. */
     grossR: number;
-    /** The plan's stop distance as a PERCENT of price (a 1 % stop is `1`). */
+    /** In percent of the price. */
     stopDistancePct: number;
-    /** Fee per side in bps. Defaults to `FEE_TAKER_BPS`. */
+    /** Without it, the taker fee. */
     feeBpsPerSide?: number;
-    /** Slippage for the round trip in bps. Defaults to `SLIPPAGE_BPS` (not modelled). */
     slippageBps?: number;
 }
 
 interface NetRiskReward {
-    /** The GROSS R multiple, echoed back so a caller can show both numbers. */
     grossR: number;
-    /** The NET R multiple (gross − cost), or `null` when it cannot be computed. */
+    /** After costs. Null when it can't be worked out. */
     netR: number | null;
-    /** The cost charged in R, or `null` when unknown. */
     costR: number | null;
-    /** `true` when `netR` and `costR` are real numbers. */
     known: boolean;
-    /** ALWAYS `false` — the slippage is not modelled. */
     slippageModeled: false;
-    /** Why the figures are unknown. Absent when `known` is true. */
     unknown?: CostUnknownReason;
-    /**
-     * One line for the trader: what the number includes and, explicitly, what
-     * it does not. Empty when the figures are unknown.
-     */
+    /** Says what the figure includes and that slippage is not in it. Empty when it is unknown. */
     label: string;
 }
 
-/**
- * The NET R multiple of a trade: gross R minus the round-trip cost.
- *
- * The cost is charged on a LOSS as well as a win — you paid the fees and got
- * stopped — so `netR` for a −1 R loss at a 0.1 R cost is −1.1, not −1.
- */
+/** A loss pays fees too, so a -1 R loss with 0.1 R of costs is -1.1. */
 export const netRiskReward = (input: NetRiskRewardInput): NetRiskReward => {
     if (!finite(input.grossR)) {
         return {
@@ -215,27 +121,15 @@ export const netRiskReward = (input: NetRiskRewardInput): NetRiskReward => {
 };
 
 /**
- * The win rate at which a plan with this payoff ratio breaks even AFTER the
- * round-trip cost.
- *
- * With a reward ratio `r` and a per-trade cost `c` (both in R), a win nets
- * `r − c` and a loss costs `1 + c`, so `w·(r − c) = (1 − w)·(1 + c)` gives
- * `w = (1 + c) / (1 + r)`. With no cost this is the familiar `1 / (1 + r)`.
- *
- * Returns a PERCENT (0–100), or `null` when it cannot be computed.
+ * The win rate at which a plan neither wins nor loses after costs, 0 to 100. With ratio r and cost c in R: (1 + c) / (1
+ * + r). Null when it can't be worked out.
  */
 export const breakEvenWinRate = (input: {
-    /** The plan's payoff ratio (reward per unit of risk) — the planned R:R. */
     rewardRatio: number;
-    /** The round-trip cost in R, or `null` when unknown. */
     costR: number | null;
 }): number | null => {
     if (!finite(input.rewardRatio) || input.rewardRatio <= -1) return null;
-    // An UNKNOWN cost is charged as no cost, which makes this the LOWER BOUND
-    // on the true breakeven rather than the bar itself: any real cost raises
-    // it. The app's own fee tier is a constant, so the unknown case only
-    // arises when the plan's stop distance is not measurable — and a plan
-    // whose risk distance is unknown has no breakeven worth quoting.
+    // An unknown cost counts as none, so the result is then the lowest possible win rate.
     const cost = input.costR === null || !finite(input.costR) ? 0 : input.costR;
     const win = (1 + cost) / (1 + input.rewardRatio);
     if (!finite(win)) return null;
@@ -243,41 +137,31 @@ export const breakEvenWinRate = (input: {
 };
 
 interface NetEdgeInput {
-    /** The probability the plan claims, as a fraction (0–1). */
+    /** 0 to 1. */
     winProbability: number;
-    /** The plan's payoff ratio (reward per unit of risk) — the planned R:R. */
     rewardRatio: number;
-    /** The plan's stop distance as a PERCENT of price. */
+    /** In percent of the price. */
     stopDistancePct: number;
     feeBpsPerSide?: number;
     slippageBps?: number;
 }
 
 interface NetEdge {
-    /** Net expectancy in R at the plan's own probability. */
     netEdgeR: number | null;
-    /** What a win pays after the round trip. */
     netWinR: number | null;
-    /** What a loss costs after the round trip (a negative number). */
+    /** Negative. */
     netLossR: number | null;
     costR: number | null;
     known: boolean;
-    /** ALWAYS `false` — this module has no slippage model. */
     slippageModeled: false;
     unknown?: CostUnknownReason;
-    /** One line for the card: the arithmetic, as refused on. */
+    /** The sum in one line, for the card. */
     label: string;
 }
 
 /**
- * The net expectancy of a plan at its OWN probability:
- *
- *   netEdge = p × (R − c) + (1 − p) × (−1 − c)
- *
- * That is the `minEdge` refusal (E-43): a plan at 45 % with a 1.1 R:R is
- * negative after the round trip, and the app used to present it anyway. The
- * loss is charged at −1R (the plan's own stop); the 1.5R extended zone is a
- * policy the caller can model separately, not a number this arithmetic invents.
+ * What a plan makes on average at its own win chance p, in R: p × (ratio − cost) + (1 − p) × (−1 − cost). A 45% plan
+ * with a ratio of 1.1 loses money after costs. A loss counts as exactly 1 R.
  */
 export const netEdgeR = (input: NetEdgeInput): NetEdge => {
     if (!finite(input.winProbability) || input.winProbability < 0 || input.winProbability > 1) {

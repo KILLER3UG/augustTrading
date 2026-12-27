@@ -1,41 +1,17 @@
 /**
- * htfPhase — what the higher timeframe is DOING right now.
- *
- * Every other level detector in this repo answers a spatial question: where is
- * price relative to a past bar's extremes (smcStructure, enhanced key levels,
- * DOL). None answers the temporal one a seat asks before it commits a setup —
- * is the 4h bar expanding, sweeping, or just sitting inside the previous bar?
- * This classifies the bar being built against the last CLOSED bar on the same
- * frame into nine states, then folds any number of frames into one weighted
- * bias so three answers can disagree without three paragraphs of prose.
- *
- * The state table and the weighting are the design of "HTF Fractal Bars
- * [Herman]" by helmans13, published open-source on TradingView under the
- * Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/). The arithmetic is
- * reimplemented against this repo's `Kline`; no Pine lines are copied. The
- * notice stays because the nine states are that author's design, not ours.
- *
- * Two deliberate departures from the script:
- * - Its acceptance buffer is `ticks × syminfo.mintick`, which has no meaning
- *   here (no symbol spec in a pure function). It is a percentage of price
- *   instead, defaulting to 0 — which reproduces its own default exactly.
- * - It reads the CHART frame's `close` as the reference price, because on
- *   TradingView the forming HTF candle's close and the chart's last tick are
- *   the same number. `price` is therefore an explicit input; callers holding a
- *   live mark should pass it rather than trust the forming candle's close.
- *
- * Pure: no chart, no React, no I/O. Total: a window too short to have a
- * previous bar, or one carrying a non-finite field, reads code 9 (`n/a`) and is
- * DROPPED from the weighting rather than being assigned a direction it did not
- * earn. A seat must never be told the 1d is bullish because its candles were
- * missing.
+ * What the newest bar of a higher timeframe is doing, compared to the bar before it: expanding, sweeping or staying
+ * inside. Several timeframes add up to one weighted bias.
+ * The nine states and the weights are the design of "HTF Fractal Bars [Herman]" by helmans13 (TradingView, Mozilla
+ * Public License 2.0, https://mozilla.org/MPL/2.0/). No code was copied. Two things differ: the buffer is a percentage
+ * of the price, and the price is an input.
+ * Missing or broken candles give state 9, which has no vote.
  */
 
 import { Kline } from '../types';
 
 type HtfPhaseCode = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
-/** The nine states. ▲/▼ is the direction the state votes for, not a forecast. */
+/** The arrow is the direction the state votes for. It is no forecast. */
 const HTF_PHASE_LABELS: Record<HtfPhaseCode, string> = {
     1: 'Expansion ▲',
     2: 'Low swept ▲',
@@ -51,11 +27,11 @@ const HTF_PHASE_LABELS: Record<HtfPhaseCode, string> = {
 interface HtfPhase {
     code: HtfPhaseCode;
     label: string;
-    /** +1 bullish vote, -1 bearish vote, 0 abstain (the three neutral states). */
+    /** 1 votes up, -1 down, 0 not at all. */
     dir: -1 | 0 | 1;
 }
 
-/** Codes 1-3 vote bullish, 4-6 bearish, 7/8/9 abstain. */
+/** 1 to 3 vote up, 4 to 6 down. */
 const phaseDirection = (code: HtfPhaseCode): -1 | 0 | 1 =>
     code >= 1 && code <= 3 ? 1 : code >= 4 && code <= 6 ? -1 : 0;
 
@@ -64,21 +40,13 @@ const na = (): HtfPhase => ({ code: 9, label: HTF_PHASE_LABELS[9], dir: 0 });
 const isPrice = (v: number): boolean => Number.isFinite(v) && v > 0;
 
 interface ClassifyOptions {
-    /** Acceptance buffer as a PERCENT of the reference price. 0 = a close must
-     *  simply clear the previous bar's extreme. Symmetric on both sides. */
+    /** How far a close must be past the previous high or low, in percent of the price. */
     bufferPct?: number;
-    /** The live price to test against the previous bar. Defaults to the last
-     *  bar's close — pass the mark price when you have one. */
+    /** The live price. Without it, the close of the last bar. */
     price?: number;
 }
 
-/**
- * Classify the LAST bar in `bars` against the one before it. The caller's
- * array must end with the bar being classified, so for a frame whose vendor
- * returns the forming candle last (every Binance path in this repo does) that
- * is the live bar; for a closed-only window it is the most recently closed bar,
- * which is the same reading one bar later and still worth asking.
- */
+/** Compares the last bar with the one before it. The last bar may still be open. */
 export const classifyBar = (bars: readonly Kline[], opts: ClassifyOptions = {}): HtfPhase => {
     if (!Array.isArray(bars) || bars.length < 2) return na();
     const prev = bars[bars.length - 2];
@@ -92,7 +60,7 @@ export const classifyBar = (bars: readonly Kline[], opts: ClassifyOptions = {}):
     const pct = Number.isFinite(opts.bufferPct) ? Math.max(0, opts.bufferPct ?? 0) : 0;
     const buf = (pct / 100) * px;
 
-    // Strict on both sides: an equal extreme did not TAKE anything, it tied it.
+    // An equal high or low doesn't count as taken.
     const tookHigh = live.high > prev.high;
     const tookLow = live.low < prev.low;
     const above = px > prev.high + buf;
@@ -108,10 +76,9 @@ export const classifyBar = (bars: readonly Kline[], opts: ClassifyOptions = {}):
 };
 
 interface HtfPhaseEntry {
-    /** Label for the row — the timeframe string the caller fetched it on. */
     timeframe: string;
     bars: readonly Kline[];
-    /** Overrides the position-based weight. A weight of 0 mutes the frame. */
+    /** Replaces the weight from its place in the list. 0 leaves the timeframe out. */
     weight?: number;
 }
 
@@ -127,32 +94,26 @@ type HtfBias = 'bullish' | 'bearish' | 'conflict' | 'neutral' | 'insufficient';
 
 export interface HtfPhaseRead {
     rows: HtfPhaseRow[];
-    /** Frames that produced a state at all (code != 9). */
+    /** Timeframes with a state other than 9. */
     active: number;
     bullish: number;
     bearish: number;
-    /** Σ weight×dir. Its sign is the bias; its size is only meaningful next to `weightSum`. */
+    /** Sum of weight × direction. Its size means something only next to `weightSum`. */
     score: number;
     weightSum: number;
-    /** 100·|score|/weightSum — how lopsided the frames are. Null when nothing weighted. */
+    /** How far the timeframes lean one way, 0 to 100. Null without any weight. */
     agreementPct: number | null;
     bias: HtfBias;
-    /** True when fewer than two frames answered: the bias is not usable yet. */
+    /** False with fewer than two timeframes. */
     usable: boolean;
 }
 
 interface AgreementOptions extends ClassifyOptions {
-    /** Weight of the FIRST frame; each later frame takes weight+1 unless it
-     *  supplies its own. Ascending-timeframe input order is the contract. */
+    /** Weight of the first timeframe. Each next one weighs one more. */
     baseWeight?: number;
 }
 
-/**
- * Fold N frames into one bias. Entries MUST be ordered ascending by timeframe
- * (15m, 1h, 4h, 1d) because the default weight is the position: the script this
- * mirrors weights 1/2/3 so the slowest frame carries the most, and a caller who
- * shuffles the array gets the opposite answer from the same data.
- */
+/** The entries must go from the shortest timeframe to the longest, because later ones weigh more. */
 export const htfPhaseAgreement = (
     entries: readonly HtfPhaseEntry[],
     opts: AgreementOptions = {},
@@ -196,7 +157,6 @@ export const htfPhaseAgreement = (
     };
 };
 
-/** Rows the weighted bias rests on, newest weight last. Empty read says so. */
 export const formatHtfPhaseBlock = (read: HtfPhaseRead): string => {
     if (read.rows.length === 0) return 'HTF bar state: no frames supplied.';
     const detail = read.rows.map(r => `${r.timeframe} ${r.label}(w${r.weight})`).join(' · ');

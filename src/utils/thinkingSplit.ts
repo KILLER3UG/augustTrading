@@ -1,8 +1,4 @@
-/**
- * Keep chain-of-thought out of the final answer (and vice versa).
- * Tags and scratchpads never stay in the user-visible reply, even when a
- * model dumps them into `content`.
- */
+/** Keeps a model's thinking out of its answer, also when the model writes the thinking into the answer. */
 
 import { noteThinkingLeak, stillLooksLikeLeakedThinking } from './thinkingLeakBin';
 
@@ -14,7 +10,7 @@ const THINK_TAG_RE = /<(?:think|thinking|thought|reasoning|REASONING_SCRATCHPAD)
 const LET_ME_THINK_RE = /(?:^|\n)\s*(?:okay[,.]?\s+)?(?:so[,.]?\s+)?(?:let me think|let's think|thinking out loud|internal monologue|chain of thought|wait,\s+i\b)\b/i;
 const ANSWER_MARK_RE = /(?:^|\n)\s*(?:\*\*)?(?:answer|final(?:\s*output)?|response|conclusion|verdict|solution)(?:\*\*)?\s*[:.-]\s*/i;
 const META_PARA_RE = /^(?:Analyze User Input|Deconstruct|My State|Role\s*:|Current Round\s*:|YOUR TASK|Moderator's question|Here's a thinking|Let me think|The user (?:is asking|wants)|I need to (?:analyze|weigh|consider|answer|give|correct|state))/i;
-/** Prompt-echo / agent-scratchpad tells. Models trained on traces restate these instead of answering. */
+/** Phrases that show a model repeating its instructions or planning aloud. */
 const PROMPT_ECHO_RE = /Analyze User Input\s*:|Deconstruct (?:the )?Context|YOUR TASK\b|Current Round\s*:|Moderator's question\s*:|thinking process\s*:|I(?:['’]m| am) in a debate|ensemble scenario|60-?100 words|plain prose(?: only)?|no JSON\s*\/?\s*XML|I need to (?:answer|give|correct|state)|I must (?:correct|answer)/i;
 
 const looksLikeTradeOutput = (text: string): boolean => {
@@ -34,7 +30,7 @@ const THINK_CLOSE_RE = new RegExp(`<\\/(?:${THINK_TAG_NAMES})\\s*>`, 'i');
 const THINK_OPEN_RE = new RegExp(`<(${THINK_TAG_NAMES})\\b[^>]*>`, 'i');
 
 const SPECIAL_THINK_RE = /<\|(?:begin_of_thought|think|thought)\|>([\s\S]*?)<\|(?:end_of_thought|\/think|\/thought)\|>/gi;
-/** Orphan pipe-tag tokens (prefilled templates) must never reach the answer. */
+/** Single marks from a prepared template. */
 const SPECIAL_THINK_ORPHAN_RE = /<\|(?:begin_of_thought|end_of_thought|\/?think|\/?thought)\|>/gi;
 const SPECIAL_SOLUTION_RE = /<\|begin_of_solution\|>([\s\S]*?)<\|end_of_solution\|>/gi;
 const BRACKET_THINK_RE = /\[(?:THINKING|THINK|REASONING)\]([\s\S]*?)\[\/(?:THINKING|THINK|REASONING)\]/gi;
@@ -50,7 +46,6 @@ const takeMatches = (raw: string, re: RegExp): { visible: string; leaked: string
     return { visible, leaked };
 };
 
-/** Tags never stay in the answer. */
 export const extractAndStripThinkBlocks = (text: string): { visible: string; leaked: string } => {
     let visible = text || '';
     const leaked: string[] = [];
@@ -131,7 +126,7 @@ const looksLikeScratchpad = (text: string): boolean => {
         || looksLikePromptEcho(raw);
 };
 
-/** A public debate/trade reply — not a restated prompt or planning paragraph. */
+/** Whether the text reads like an answer and not like a plan for one. */
 const looksLikePublicAnswer = (text: string): boolean => {
     const raw = (text || '').trim();
     if (!raw || looksLikePromptEcho(raw)) return false;
@@ -157,17 +152,9 @@ const stripNormalizedPrefix = (output: string, prefix: string): string => {
     return output.slice(j).trim();
 };
 
-
 /**
- * What the Final output bubble may show. Thinking already on screen must
- * never be copied into the reply — native CoT often repeats in the markdown
- * content stream after the thinking channel has already filled.
- */
-
-/**
- * Peel "Here's a thinking process / Analyze User Input" dumps out of the
- * visible floor. If there is no real answer yet, visible is empty.
- * Never promote a leftover planning paragraph just because it is long.
+ * Removes planning such as "Here's a thinking process" from an answer. When nothing else is left, the answer is empty.
+ * A long plan is still no answer.
  */
 export const stripLeakedScratchpad = (text: string): { visible: string; leaked: string } => {
     const raw = (text || '').trim();
@@ -233,9 +220,8 @@ const splitThinkingHeaders = (raw: string): { thinking: string; output: string }
 };
 
 /**
- * Split a model turn into thinking vs visible answer.
- * Native streamed CoT wins for thinking. The content stream wins for output.
- * Never copy one into the other as a fallback.
+ * Separates the thinking and the answer of a turn. Thinking that was streamed on its own counts as the thinking, and
+ * the text as the answer. Neither ever stands in for the other.
  */
 export const splitThinkingFromOutput = (
     streamedReasoning: string,
@@ -264,8 +250,7 @@ export const splitThinkingFromOutput = (
         output = '';
     }
 
-    // Content often repeats the native CoT then the answer. Strip the prefix
-    // so Thinking owns the CoT and the reply is only the leftover.
+    // Some models repeat their thinking before the answer.
     if (streamed && output && output.startsWith(streamed)) {
         thinking = streamed;
         output = output.slice(streamed.length).trim();
@@ -325,13 +310,7 @@ const THINK_OPEN_CLOSE: Array<{ open: RegExp; close: RegExp }> = [
     { open: /◁think▷/i, close: /◁\/think▷/i },
 ];
 
-/**
- * Literal tag tokens the live gate may be in the middle of receiving. A tail
- * is buffered ONLY while it is a strict prefix of one of these — the old
- * `/^<\/?[a-zA-Z|/_]*$/` held ANY `<letters` run, so `<t` followed by
- * `arget 60000>` stalled until the `>` arrived and then dumped as one late
- * chunk (prose inequalities like `R:R < 2.0` were delayed the same way).
- */
+/** The end of a chunk is held back only when it can be the start of one of these. "R:R < 2.0" goes through at once. */
 const TAG_PREFIXES: string[] = [
     '<think', '</think', '<thinking', '</thinking', '<thought', '</thought',
     '<reasoning', '</reasoning', '<REASONING_SCRATCHPAD', '</REASONING_SCRATCHPAD',
@@ -343,15 +322,9 @@ const TAG_PREFIXES: string[] = [
 ];
 const holdsTagPrefix = (tail: string): boolean => {
     const lower = tail.toLowerCase();
-    // Equality matters: a chunk may end exactly at `<thinking` / `</think`
-    // with the `>` in the NEXT push. A complete tag (with `>`) never reaches
-    // this helper because the open/close regex already consumed it.
+    // A chunk can end right before the `>`.
     if (TAG_PREFIXES.some(prefix => prefix.toLowerCase().startsWith(lower))) return true;
-    // A complete tag name plus whitespace/attributes is still an open tag
-    // until the `>` lands: `<Thinking class="x`, `<thinking `, `<think foo`.
-    // Opening tags may carry attributes; closing tags never do — letting a
-    // `</thinking` prefix fall into this branch swallowed the answer text that
-    // followed a prefilled-template close.
+    // An opening tag with attributes, before its `>`. A closing tag has none.
     return /^<(?:think|thinking|thought|reasoning|reasoning_scratchpad|redacted_thinking)\s+[^>]{0,64}$/i.test(tail);
 };
 
@@ -366,10 +339,8 @@ const holdIncompleteTag = (buf: string): string => {
 };
 
 /**
- * Live content gate: route think-tag bodies to the reasoning channel and
- * only yield the public answer. Incomplete tags stay buffered across chunks,
- * and an orphan closing tag (prefilled prompt template) promotes prior text
- * into reasoning.
+ * Sorts a running stream into thinking and answer. A tag that is cut by a chunk is held back until the rest arrives.
+ * After a closing tag without an opening one, everything before it counts as thinking.
  */
 export const createThinkingStreamGate = (): {
     push: (chunk: string) => { visible: string; thinking: string; orphanClose?: boolean };
@@ -443,7 +414,6 @@ export const createThinkingStreamGate = (): {
         },
     };
 };
-
 
 /**
  * Journal / card display: repair records that stored the answer as `reasoning`.

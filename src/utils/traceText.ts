@@ -1,24 +1,16 @@
 /**
- * Trace-text presentation helpers. Thinking rows and tool-activity rows
- * render model chain-of-thought and harness event lines as PLAIN
- * transcript chrome (no markdown pass), so the emphasis markers models
- * lean on in their scratchpads must be peeled, not escaped. The strip is
- * deliberately conservative: paired ** / __ / * emphasis, headers,
- * leading list bullets/numbers, code fences and backticks. Single
- * underscores survive — they light up tool names like `scan_setups`.
+ * Thinking and tool lines are shown as plain text, so markdown marks are removed here. Single underscores stay, because
+ * tool names have them.
  */
 
-/** Paired emphasis first, so a leading `**Note:` stops looking like a
- *  bullet before the list-marker strip runs. */
+/** Goes first, so that `**Note:` isn't taken for a list item. */
 const EMPHASIS_PAIRS: Array<[RegExp, string]> = [
     [/\*\*([^*]+)\*\*/g, '$1'],
     [/__([^_]+)__/g, '$1'],
     [/\*([^*\s][^*]*)\*/g, '$1'],
 ];
 
-/** Peel markdown markers from trace text (multiline-safe). Unpaired
- *  orphan `**`/`__` runs — common when a stream is cut mid-emphasis —
- *  are dropped after the paired pass. */
+/** A mark without its partner is removed too. It happens when a stream is cut. */
 export const stripTraceMarkers = (text: string): string => {
     let out = text
         .replace(/<\/?(?:think|thinking|thought|reasoning|REASONING_SCRATCHPAD|redacted_thinking)\b[^>]*>/gi, '')
@@ -37,15 +29,8 @@ export const stripTraceMarkers = (text: string): string => {
 };
 
 /**
- * Is this whitespace-free run an OPAQUE reasoning token rather than words?
- *
- * Some gateways return the model's reasoning ENCRYPTED (a signed blob such as
- * `rt1.0.r4+oFSKFd0ioDq…`) in the same field other providers fill with prose.
- * Shown as thinking it is a line of noise with a scrollbar under it. A token
- * is opaque when it is long, uses only the base64/url-safe alphabet, mixes
- * upper case, lower case and digits, and either carries a versioned prefix
- * (`rt1.0.`), a `+` or `/`, or runs past 64 characters. URLs (`:`), paths
- * with spaces, tickers, prices and lower-case hex ids are none of those.
+ * Some providers send the thinking encrypted, as one long run of letters and digits. This finds such a run by its
+ * start, a `+` or `/`, or its length. Addresses, prices and coin names don't match.
  */
 const OPAQUE_PREFIX = /^[a-z]{1,4}\d+\.\d+\.\S/;
 export const isOpaqueReasoningToken = (run: string): boolean => {
@@ -56,10 +41,7 @@ export const isOpaqueReasoningToken = (run: string): boolean => {
     return run.length >= 64 || /[+/]/.test(run);
 };
 
-/** The readable part of a reasoning trace: opaque encrypted runs removed, the
- *  blank lines they leave collapsed. Tool mirrors (`[Desk tools] …`) and every
- *  word of real prose pass through unchanged. Empty when the provider sent
- *  nothing but ciphertext — the row then says so instead of printing it. */
+/** The thinking without encrypted parts. Empty when nothing else was sent. */
 export const readableReasoning = (text: string): string => {
     if (!text || !/\S{16,}/.test(text)) return text;
     const out = text.replace(/\S{16,}/g, run => (isOpaqueReasoningToken(run) ? '' : run));
@@ -68,33 +50,13 @@ export const readableReasoning = (text: string): string => {
         : out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 
-/** Non-empty, marker-stripped lines of a trace — one bullet each. */
-
-/**
- * The desk-tool loop mirrors every tool event into the reasoning stream as
- * a `[Desk tools] …` line — those mirrors are the CUT POINTS of the
- * ZCode-style work timeline: thinking segments interleave with the tool
- * events that interrupted them. Returns the reasoning split into segments
- * where segment i is separated from segment i+1 by tool event i (so
- * segments.length - 1 === number of interleaved tool events, in order).
- */
+/** Splits the thinking at the `[Desk tools]` lines, so each part can be shown between the tools it belongs to. */
 export const splitReasoningAroundTools = (reasoning: string): string[] =>
     reasoning.split(/\s*\[Desk tools\][^\n]*\n?/g);
 
 /**
- * Every trace a message carries, as one string — the Thinking row's text.
- *
- * `thoughtProcesses` is the LIVE map. `reasoningProcesses` was the DELETED
- * debate engine's own lane, and the two used to be joined at every read
- * site, which is how a dead field stayed alive for years: three readers, no
- * writer. The key is off the `Message` type now, so nothing may write it —
- * but rows persisted before the engine was deleted still carry the
- * moderator's trace in it, and dropping it unread would blank the Thinking
- * row on those old transcripts. So it is read HERE, once, and folded in.
- *
- * The legacy lane is read through a cast, deliberately: a field nobody may
- * write is a field nobody may depend on, and the cast keeps that promise
- * local to this function instead of spreading a second vocabulary.
+ * All thinking of a message as one text. Older saved messages also have it in `reasoningProcesses`, which nothing
+ * writes any more.
  */
 export const messageTraceText = (m: {
     thoughtProcesses?: Record<string, string>;

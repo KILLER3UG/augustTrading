@@ -1,24 +1,20 @@
 /**
- * markdownBlocksCore — pure, O(N) markdown block splitter and fade-chunk
- * accumulator for smooth zero-jank streaming rendering.
- *
- * Pure TypeScript: ZERO React, DOM, `window`, storage, or network imports
- * (`check:boundaries` enforces this).
+ * Splits growing markdown into finished blocks and the part that still grows, so that only the last part is drawn
+ * again.
  */
 
 interface MarkdownBlocksSplit {
-    /** Completed top-level markdown blocks terminated cleanly outside any open fence/table. */
+    /** Finished blocks. */
     stableBlocks: string[];
-    /** Currently growing trailing block (may be empty if the input ends on a blank line). */
+    /** The block that still grows. Empty after a blank line. */
     activeTail: string;
 }
 
 export interface StreamFadeChunk {
-    /** Stable key for React reconciliation (`0` = merged settled prefix). */
+    /** 0 is the text that has finished fading in. */
     id: number;
-    /** Text slice for this chunk. */
     text: string;
-    /** Timestamp (ms) when this chunk window opened. */
+    /** In milliseconds. */
     createdAt: number;
 }
 
@@ -61,12 +57,8 @@ const isTableLine = (line: string): boolean => {
 };
 
 /**
- * Split a growing markdown stream into completed top-level `stableBlocks` and
- * the currently-streaming `activeTail` in a single O(N) pass:
- * - Unclosed fenced code blocks (` ``` ` / `~~~`) stay whole inside `activeTail`.
- * - Markdown tables, multi-item lists, and blockquotes stay intact until
- *   terminated by a blank line outside a fence (and loose lists/blockquotes
- *   only split when the next block is NOT a continuation of the same construct).
+ * An open code block stays in `activeTail`. Tables, lists and quotes stay whole until a blank line that isn't followed
+ * by more of the same.
  */
 export const splitStableMarkdownBlocks = (markdown: string): MarkdownBlocksSplit => {
     if (!markdown) return { stableBlocks: [], activeTail: '' };
@@ -92,8 +84,7 @@ export const splitStableMarkdownBlocks = (markdown: string): MarkdownBlocksSplit
         const fenceMatch = FENCE_OPEN_RE.exec(line);
         if (fenceMatch) {
             const marker = fenceMatch[1];
-            // If we were accumulating a plain paragraph/table and a code fence starts
-            // immediately without a blank line, flush the prior block first.
+            // A code block can start without a blank line.
             if (current.length > 0) {
                 stableBlocks.push(current.join('\n'));
                 current = [];
@@ -107,8 +98,7 @@ export const splitStableMarkdownBlocks = (markdown: string): MarkdownBlocksSplit
         if (trimmed === '') {
             if (current.length === 0) continue;
 
-            // Look ahead to the next non-blank line so loose lists or multi-paragraph
-            // blockquotes stay coherent instead of fracturing mid-construct.
+            // A list or quote may go on after a blank line.
             let nextIdx = idx + 1;
             while (nextIdx < lines.length && lines[nextIdx].trim() === '') nextIdx += 1;
             const nextLine = nextIdx < lines.length ? lines[nextIdx] : null;
@@ -123,7 +113,6 @@ export const splitStableMarkdownBlocks = (markdown: string): MarkdownBlocksSplit
                 }
             }
 
-            // A blank line terminates the current block (paragraph, table, list, quote, or closed fence).
             stableBlocks.push(current.join('\n'));
             current = [];
             inTable = false;
@@ -131,7 +120,7 @@ export const splitStableMarkdownBlocks = (markdown: string): MarkdownBlocksSplit
         }
 
         if (inTable && !isTableLine(line)) {
-            // Table ended cleanly on a non-table line without an intervening blank line.
+            // A table can end without a blank line.
             stableBlocks.push(current.join('\n'));
             current = [line];
             inTable = false;
@@ -150,19 +139,16 @@ export const splitStableMarkdownBlocks = (markdown: string): MarkdownBlocksSplit
     };
 };
 
-/**
- * True when the growing trailing block is plain narrative prose with no
- * markdown block or inline syntax that requires ReactMarkdown parsing yet.
- */
+/** Whether the block is plain text that needs no markdown yet. */
 export const canRenderPlainStreamingProse = (block: string): boolean => {
     if (!block) return false;
     return !BLOCK_SYNTAX_RE.test(block) && !INLINE_SYNTAX_RE.test(block);
 };
 
-/** Length of the longest shared prefix of two strings. The stream helpers use
- *  it so a mid-stream edit (a half-written `**` peeled, a trailing marker
- *  trimmed) keeps everything before the edit on screen instead of retyping or
- *  re-fading the whole text from its first letter. */
+/**
+ * How many characters two texts share from the start. When markdown marks are removed during a stream, only the text
+ * after the change is drawn again.
+ */
 export const commonPrefixLength = (a: string, b: string): number => {
     const n = Math.min(a.length, b.length);
     let i = 0;
@@ -171,13 +157,8 @@ export const commonPrefixLength = (a: string, b: string): number => {
 };
 
 /**
- * Incrementally append newly arrived trailing text slices into bounded fade
- * chunks coalesced by `windowMs` (default 60ms).
- *
- * - Never re-animates previously settled characters (stable chunk `id`s).
- * - Caps total chunks to `maxChunks` (default 8) by folding overflow into the
- *   settled prefix chunk (`id: 0`) so DOM node count stays tiny.
- * - Resets cleanly if `fullText` shrinks or diverges (new turn / block reset).
+ * Adds new text as pieces that fade in. Pieces within `windowMs` become one, and above `maxChunks` the oldest join the
+ * finished text. Text that is already on screen never fades in again. A different text starts over.
  */
 export const appendStreamChunk = (
     chunks: readonly StreamFadeChunk[],
@@ -197,9 +178,7 @@ export const appendStreamChunk = (
 
     if (chunks.length === 0 || !fullText.startsWith(prevJoined)) {
         const nextId = chunks.length > 0 ? Math.max(1, chunks[chunks.length - 1].id + 1) : 1;
-        // A divergence that keeps a shared prefix is an EDIT of the same text,
-        // not a new turn: the shared part stays settled (id 0, no fade) and
-        // only what changed after it fades in.
+        // A shared start means the same text was edited, so that part stays.
         const kept = chunks.length > 0 ? commonPrefixLength(prevJoined, fullText) : 0;
         if (kept > 0) {
             const rest = fullText.slice(kept);
@@ -216,8 +195,7 @@ export const appendStreamChunk = (
     const out = chunks.slice();
     const last = out[out.length - 1];
 
-    // Coalesce deltas arriving inside the same time window onto the newest fade
-    // chunk (never merge into the settled id=0 prefix bucket).
+    // Never into the finished text.
     if (last && last.id !== 0 && nowMs - last.createdAt < windowMs) {
         out[out.length - 1] = {
             id: last.id,
@@ -230,7 +208,7 @@ export const appendStreamChunk = (
     const nextId = Math.max(1, (last?.id ?? 0) + 1);
     out.push({ id: nextId, text: delta, createdAt: nowMs });
 
-    // Bound DOM nodes by folding oldest overflow chunks into settled prefix (id = 0).
+    // Keeps the number of elements on the page small.
     if (out.length > cap) {
         const overflowCount = out.length - cap;
         let folded = '';

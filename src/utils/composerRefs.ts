@@ -1,17 +1,7 @@
 /**
- * composerRefs — the composer's inline reference grammar and slash templates
- * (pi's `@` references + slash commands, adapted to the desk).
- *
- * `@` REFS: `@#D1` (a chart shape), `@4h` (a timeframe), `@skill:slug` (a
- * playbook), `@plan:planId` (an armed plan). Parsed OUT of the sent text and
- * delivered to the turn context as a FOCUS line — the Tier 0 manifest already
- * carries everything they point at, so the refs tell the model WHERE to look
- * first, not what to invent.
- *
- * SLASH TEMPLATES: `/brief`, `/audit`, `/scan`, `/handoff` — each expands to a
- * deterministic desk instruction. `/handoff` is special: it does NOT send; it
- * mints a fresh session whose first entry is a compact checkpoint (symbol/TF,
- * live thesis, #D levels, armed plans) so a new thread starts warm.
+ * References and commands in the message box. `@#D1` points at a drawing, `@4h` at a timeframe, `@skill:name` at a
+ * skill and `@plan:id` at a plan. They tell the model where to look first. A command such as `/brief` turns into a full
+ * instruction.
  */
 
 export interface ComposerRefs {
@@ -22,7 +12,7 @@ export interface ComposerRefs {
 }
 
 export interface ParsedComposerInput {
-    /** The text with `@` refs stripped — the prompt the model reads. */
+    /** The message without the references. */
     cleaned: string;
     refs: ComposerRefs;
 }
@@ -38,8 +28,7 @@ const matchesOf = (text: string, re: RegExp): string[] => {
     return [...new Set(out)];
 };
 
-/** Parse `@` refs out of the draft. Unknown `@word` tokens are LEFT ALONE
- *  (an email-like mention must not vanish). */
+/** Unknown words after an `@` stay in the message. */
 export const parseComposerRefs = (text: string): ParsedComposerInput => {
     const refs: ComposerRefs = {
         shapes: matchesOf(text, SHAPE_RE).map(s => s.slice(1)),
@@ -54,8 +43,7 @@ export const parseComposerRefs = (text: string): ParsedComposerInput => {
     return { cleaned: cleaned.replace(/\s{2,}/g, ' ').trim(), refs };
 };
 
-/** The FOCUS line the turn context carries for the parsed refs. Empty when
- *  the draft had none — zero bytes is the contract. */
+/** Empty without references. */
 export const focusLineForRefs = (refs: ComposerRefs): string => {
     const parts: string[] = [];
     if (refs.shapes.length > 0) parts.push(`shapes ${refs.shapes.join(' ')}`);
@@ -86,9 +74,7 @@ export const SLASH_COMMAND_SUGGESTIONS: readonly SlashCommandSuggestion[] = [
     { command: 'handoff', usage: '/handoff', description: 'Mint a fresh session with a compact checkpoint' },
 ];
 
-/** `/plan <request>` is a slash command, not a mode (owner, 2026-12-14):
- *  the request after it runs as ONE read-only turn. A bare `/plan` is a
- *  command still being typed, so it is never sent. */
+/** `/plan <request>` runs one turn that changes nothing. `/plan` alone is still being typed and isn't sent. */
 export type PlanSlashAction =
     | { action: 'run'; request: string }
     | { action: 'empty' };
@@ -98,19 +84,17 @@ export const parsePlanSlashArgs = (rest: string): PlanSlashAction => {
     return request ? { action: 'run', request } : { action: 'empty' };
 };
 
-/** True when the draft is a slash command that needs text after it and has
- *  none yet — Enter must not send it. */
+/** Enter must not send it yet. */
 export const isIncompleteSlashCommand = (draft: string): boolean =>
     /^\/plan\s*$/i.test(draft.trim());
 
-/** The draft's slash template, or null. Matches only at position 0. */
+/** Only at the start of the message. */
 export const slashTemplateOf = (text: string): SlashTemplate | null => {
     const m = /^\/(plan|context|compact|doctor|dream|brief|audit|scan|handoff)\b/i.exec(text.trim());
     return m ? (m[1].toLowerCase() as SlashTemplate) : null;
 };
 
-/** A command August answers itself. It takes no picture, so one attached beside
- *  it stays in the message box for the next message. */
+/** A command that August answers itself. It takes no picture, so an attached one waits for the next message. */
 export const isLocalSlash = (text: string): boolean =>
     ['context', 'compact', 'doctor', 'dream', 'handoff'].includes(slashTemplateOf(text) ?? '');
 
@@ -119,10 +103,7 @@ export interface SlashSkillInvocation {
     rest: string;
 }
 
-/**
- * Parse a leading `/<skill-slug> [rest]` command against installed skill slugs.
- * Built-in slash templates (`/plan`, `/context`, etc.) take precedence and return null here.
- */
+/** `/<skill> [text]` for an installed skill. Null for a built-in command, which goes first. */
 export const parseSlashSkillInvocation = (
     text: string,
     availableSlugs: readonly string[],
@@ -140,8 +121,7 @@ export const parseSlashSkillInvocation = (
     };
 };
 
-/** Expand a NON-special slash template into its desk instruction. `/plan`,
- *  `/context`, `/doctor`, `/handoff`, and `/dream` are handled locally. */
+/** `/plan`, `/context`, `/doctor`, `/handoff` and `/dream` are handled elsewhere. */
 export const expandSlashTemplate = (
     template: SlashTemplate,
     ctx: { symbol: string; interval: string },

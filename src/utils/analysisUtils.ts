@@ -1,13 +1,3 @@
-/**
- * Analysis utilities.
- *
- * sanitizeTradeAnalysis is a thin wrapper over the zod-based AI boundary
- * parser in schemas/tradeAnalysis.ts (lenient coercion + semantic fixups).
- * All shape validation and business rules (direction synonyms, probability/
- * confidence coupling, price cleaning, family fallback, legacy bridging)
- * live there and are covered by tests/tradeAnalysisSchema.test.ts.
- */
-
 import { TradeAnalysis } from '../types';
 import { parseTradeAnalysis } from '../schemas/tradeAnalysis';
 import { plannedRiskReward } from './riskReward';
@@ -15,46 +5,23 @@ import { clipNote } from './harnessMarks';
 import { probabilityToConfidence } from './confidenceLadder';
 import { parsePrice } from './parsePrice';
 import { isRecord } from './isRecord';
-// Re-exported: the call sites that read it from here stay as they are.
 export { parsePrice };
 
-// Shared cleaners, re-exported for consumers (autopilot, metrics).
 export { cleanPriceField } from './sanitizers';
 
+/** Rows without header names read as a list of names and values. */
 
-/** GFM table. Empty header labels render as a key/value sheet. */
-
-/**
- * Sanitize and normalize raw AI analysis output into a valid TradeAnalysis.
- * Never throws — total parse failure yields safe defaults.
- */
+/** Turns what the AI model wrote into a valid analysis. It never fails: unreadable input gives safe defaults. */
 export const sanitizeTradeAnalysis = (raw: unknown): TradeAnalysis => parseTradeAnalysis(raw);
 
-/**
- * Render an analysis object as an organized markdown trade plan — the
- * guaranteed fallback when the moderator's own markdown text (strategy)
- * is missing or came back as a parse error. Mirrors the FINAL TRADE PLAN
- * section layout (Setup / Levels / Odds / Strategy / Market Conditions /
- * Patterns / Key Levels / Dual Scenario / Invalidation / Evidence /
- * Devil's Advocate) so every parsed JSON field still reaches the chat
- * as organized markdown, never as a card.
- */
+/** The analysis as a trade plan in markdown, for when the model's own text is missing or unreadable. */
 
 /**
- * Build the harness-side markdown sections that render BELOW the plan:
- * everything the old card showed that the model's plan text can't carry
- * (setup quality, calibration, team verdict, validation gate, pattern
- * memory insight, data freshness). Each section renders only when its
- * data exists.
+ * The sections below the plan that August adds: setup quality, record, checks, similar trades and age of the data. A
+ * section without data is left out.
  */
 
-/**
- * Render a raw trade-plan JSON object as readable multi-line text.
- *
- * Used when a model ignores the requested output format and returns a
- * JSON trade plan instead — the card shows this readable summary rather than
- * the raw JSON blob.
- */
+/** Turns a raw plan in JSON into readable lines. */
 export const formatAnalysisForDisplay = (analysis: unknown): string => {
     if (!isRecord(analysis)) return '';
     const parts: string[] = [];
@@ -100,7 +67,7 @@ export const explainNoTrade = (analysis: { direction?: string; confidence?: stri
     return 'Skip this setup. Neutral means no directional edge; autopilot will not watch for a win or loss.';
 };
 
-/** Account % at `leverage` for the move from entry to a level. */
+/** Percent of the margin that a move from the entry to a level makes. */
 export const leveragedMovePercent = (
     entryPrice: string | undefined,
     levelPrice: string | undefined,
@@ -118,53 +85,34 @@ export const leveragedMovePercent = (
 export const recalculateAnalysisMetrics = (analysis: TradeAnalysis, leverage: number): TradeAnalysis => {
     if (!analysis) return sanitizeTradeAnalysis(null);
 
-    // This recomputes DISPLAY MATH on an analysis the pipeline has already
-    // parsed, gated and adjusted. Re-parsing it here rebuilt the object from
-    // the schema's field list, which silently deleted the app-owned fields
-    // attached after the boundary (riskVeto, positionSize, sessionGuard, the
-    // plan-amendment trail) and re-derived confidence from probability —
-    // undoing a gate cap or a soft-Avoid rescue one step before the render.
-    // Boundary parsing belongs at the model edge (see analysisResultProcessor
-    // :321); this stays a clone.
+    // A copy, not a new parse. Parsing would drop the fields that August added, such as the position size, and raise a
+    // confidence that was lowered on purpose.
     const newAnalysis = JSON.parse(JSON.stringify(analysis)) as TradeAnalysis;
-    // The boundary parser used to guarantee these shapes; a clone does not,
-    // and the math below maps over them. A stored row missing one must degrade
-    // to "nothing to recalculate", not throw inside a profile-load loop.
+    // An old saved row may miss a list. Then there is nothing to work out, but it must not fail.
     if (!Array.isArray(newAnalysis.entryPoints)) newAnalysis.entryPoints = [];
     if (!Array.isArray(newAnalysis.takeProfit)) newAnalysis.takeProfit = [];
 
-    // Get Base Entry Price
     const entryPriceStr = newAnalysis.entryPoints?.[0]?.price;
     const entryPrice = parsePrice(entryPriceStr);
     const isLong = newAnalysis.direction === 'Long';
     const isShort = newAnalysis.direction === 'Short';
 
-    // Only calculate if we have a valid entry price and direction
     if (!isNaN(entryPrice) && entryPrice > 0 && (isLong || isShort)) {
 
-        // 1. Recalculate Stop Loss Percentage
         const slPriceStr = newAnalysis.stopLoss;
         const slPrice = parsePrice(slPriceStr);
 
         if (!isNaN(slPrice)) {
-            // An inverted SL (wrong side of entry) must not fabricate a
-            // plausible-looking risk / R:R — it would sail through the
-            // probability gate instead of being flagged. Zero the R:R so the
-            // gate clamps down; keep the display percentage absolute.
+            // A stop on the wrong side of the entry gets a ratio of 0, so the check refuses the plan. The absolute
+            // distance would look like a normal risk.
             const slOnCorrectSide = isLong ? slPrice < entryPrice : slPrice > entryPrice;
             if (!slOnCorrectSide) {
                 newAnalysis.rrRatio = 0;
             }
             const slPct = leveragedMovePercent(entryPriceStr, slPriceStr, leverage, 'loss');
             if (slPct) newAnalysis.stopLossPercentage = slPct;
-            // Keep the UNLEVERAGED move alongside the leveraged display. The
-            // price-parsed branch used to overwrite `stopLossPercentage` with
-            // the leveraged number while `originalStopLossPercentage` kept
-            // whatever stale value the model had stated; if the SL later
-            // became unparseable (user edits a range/annotation), the
-            // fallback leg below multiplies `originalStopLossPercentage` by
-            // leverage again — double compounding. Re-stash the raw move
-            // every time it is computed from an actual price.
+            // Kept without leverage. When the price can't be read later, the percentage is worked out from this one,
+            // and leverage must not be applied twice.
             if (!isNaN(slPrice) && entryPrice > 0) {
                 newAnalysis.originalStopLossPercentage =
                     `${((Math.abs(entryPrice - slPrice) / entryPrice) * 100).toFixed(1)}`;
@@ -177,7 +125,6 @@ export const recalculateAnalysisMetrics = (analysis: TradeAnalysis, leverage: nu
             }
         }
 
-        // 2. Recalculate Take Profit Percentages
         const validTakeProfits: number[] = [];
 
         if (Array.isArray(newAnalysis.takeProfit)) {
@@ -189,12 +136,7 @@ export const recalculateAnalysisMetrics = (analysis: TradeAnalysis, leverage: nu
                     validTakeProfits.push(tpPrice);
                     const tpPct = leveragedMovePercent(entryPriceStr, newTp.price, leverage, 'gain');
                     if (tpPct) newTp.percentage = tpPct;
-                    // Same double-compounding guard as the SL leg: stash the
-                    // UNLEVERAGED move in `originalPercentage` whenever it is
-                    // recomputed from a parseable price, so a later pass that
-                    // can no longer parse the price scales from the raw move
-                    // instead of multiplying the already-leveraged
-                    // `percentage` by leverage again.
+                    // Kept without leverage, as above.
                     if (entryPrice > 0) {
                         newTp.originalPercentage =
                             `${((Math.abs(tpPrice - entryPrice) / entryPrice) * 100).toFixed(1)}`;
@@ -216,10 +158,7 @@ export const recalculateAnalysisMetrics = (analysis: TradeAnalysis, leverage: nu
             });
         }
 
-        // 3. Calculate Risk/Reward Ratio (R:R) — skipped when the SL was
-        // flagged inverted above (rrRatio stays 0 so the gate clamps down).
-        // Defined once in utils/riskReward so the card, the proposal tool and
-        // the journal can no longer disagree on the same trade.
+        // Stays 0 for a stop on the wrong side.
         if (!isNaN(slPrice) && validTakeProfits.length > 0 && newAnalysis.rrRatio !== 0) {
             const ratio = plannedRiskReward({
                 entry: entryPrice,
@@ -233,16 +172,8 @@ export const recalculateAnalysisMetrics = (analysis: TradeAnalysis, leverage: nu
     return newAnalysis;
 };
 
-/**
- * The one token→character ratio in this file.
- *
- * `truncateTextToTokens` is its only reader. Keep the ratio declared once so a
- * future truncation helper cannot quietly introduce a second, divergent
- * budget for the same text.
- */
 const CHARS_PER_TOKEN = 4;
 
-// Safe default: 4000 tokens (approx 16k chars) is generally safe for Groq/Llama inputs
 export const truncateTextToTokens = (text: string, maxTokens: number = 4000): string => {
     if (!text) return "";
     const maxChars = maxTokens * CHARS_PER_TOKEN;
@@ -250,35 +181,23 @@ export const truncateTextToTokens = (text: string, maxTokens: number = 4000): st
     if (text.length <= maxChars) return text;
 
     console.warn(`Text exceeded ${maxTokens} tokens. Truncating to ${maxChars} chars...`);
-    // Named facts, not a label: a note that says only "truncated" tells the
-    // seat nothing about how much is missing, and the legend this app shows is
-    // built by reading these back.
+    // The note says how much is missing. The app reads it back to show it.
     return text.slice(0, maxChars) + '\n' + clipNote({
         source: 'context memory', kept: maxChars, total: text.length,
     });
 };
 
-/**
- * Clamp a probability value to the Gate's confidence cap.
- *
- * The Gate produces a `confidenceCap` (0-1) based on data integrity, pattern memory,
- * HTF/LTF conflict, and volume context. The moderator can emit any probability,
- * but it should never exceed the gate cap — this enforces that in code.
- *
- * Also applies R:R grade thresholds as a secondary clamp.
- */
+/** Lowers the probability to what the checks allow, and to what the risk/reward ratio allows. It never raises it. */
 export const clampProbabilityToGate = (
     probability: number,
-    confidenceCap: number, // 0-1 (e.g., 0.65 = 65%)
+    confidenceCap: number, // 0 to 1.
     rrRatio?: number
 ): { probability: number; wasClamped: boolean; reason?: string } => {
     let clamped = probability;
     let wasClamped = false;
     let reason: string | undefined;
 
-    // 0. Probability is a percentage in [0, 100]. Both gates below only clamp
-    // DOWN, so a negative (or >100) input used to pass through untouched and
-    // reach the UI as e.g. "-12% confidence". Floor and cap first.
+    // A value outside 0 to 100 would otherwise reach the screen.
     if (!Number.isFinite(clamped) || clamped < 0) {
         clamped = 0;
         wasClamped = true;
@@ -289,7 +208,6 @@ export const clampProbabilityToGate = (
         reason = 'Clamped to 100%';
     }
 
-    // 1. Gate cap
     const gateCapPercent = confidenceCap * 100;
     if (clamped > gateCapPercent) {
         clamped = gateCapPercent;
@@ -297,7 +215,6 @@ export const clampProbabilityToGate = (
         reason = `Clamped to Gate cap (${gateCapPercent.toFixed(1)}%)`;
     }
 
-    // 2. R:R grade thresholds (only clamp down, never up)
     if (rrRatio !== undefined) {
         if (rrRatio < 1.2 && clamped > 54) {
             clamped = 54;
@@ -313,43 +230,18 @@ export const clampProbabilityToGate = (
     return { probability: Math.round(clamped * 10) / 10, wasClamped, reason };
 };
 
-/** The ONE confidence-string downgrade rule.
- *
- * A clamped probability and a confidence WORD that still says "High" is a
- * verdict that contradicts itself on the same card, so every path that clamps
- * must re-tier the label on the same thresholds. Both the pipeline's finalizer
- * and `present_trade`'s gate stamp call this — the two copies used to drift by
- * one threshold and the journal disagreed with the card.
- *
- * `'Avoid'` is a DECISION, not a confidence tier, so it is never rewritten: the
- * rule only ever walks High→Medium→Low. */
+/** "Avoid" is a decision and no level of confidence. */
 type ConfidenceLabel = 'High' | 'Medium' | 'Low' | 'Avoid';
 
-/** The word a probability earns. Same floors the one-step version used, so a
- *  label only ever moves when the number genuinely crosses a band. */
+/** The word that fits a probability. */
 const confidenceBand = (probability: number): ConfidenceLabel =>
     probabilityToConfidence(probability);
 
-/**
- * Stamp the word onto the number that survived the gate cap.
- *
- * This used to walk ONE step (High→Medium) however far the clamped probability
- * sat below the Medium floor, because the inline if/else in the finalizer did
- * exactly that and the extraction preserved it byte-for-byte. The result was a
- * verdict saying "Medium" over a 34% number — the label and the probability
- * disagreed in the same field, and a trader reading the word acted on a
- * confidence the gate had already refused.
- *
- * It is still NOT free to upgrade. A seat that answered "Low" and was right to
- * — the band is a ceiling on the word, never a reason to promote it.
- */
+/** Lowers the confidence word until it fits the probability. It never raises it: a model that said "Low" stays at "Low". */
 export const downgradeConfidenceForProbability = (
     probability: number,
     confidence: ConfidenceLabel,
 ): ConfidenceLabel => {
-    // 'Avoid' is a veto, not a rung: it means "do not take this trade", and a
-    // probability says nothing about that. The one-step version left it alone;
-    // so does this.
     if (confidence === 'Avoid') return 'Avoid';
     const RANK: Record<ConfidenceLabel, number> = { Low: 0, Medium: 1, High: 2, Avoid: -1 };
     const band = confidenceBand(probability);

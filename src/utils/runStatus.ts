@@ -1,28 +1,11 @@
 /**
- * One status vocabulary for the whole run.
- *
- * Before this, "running", "failed" and "cancelled" were painted
- * independently at each render site, so a red ✕ could mean a rate limit, a
- * parse failure or a dead data feed and the user had no way to tell — and a
- * user-initiated Stop was coloured the same as a provider failure.
- *
- * Two rules this enforces:
- *   · status is never carried by colour alone — every state has a word;
- *   · `stopped` is NEUTRAL and only `errored` is destructive. Cancelling your
- *     own run is not a loss.
+ * The words and colors for the state of a run. Every state has a word, so color never stands alone. A run that the
+ * trader stopped is neutral, and only a failure is red.
  */
 
-
-
-
-
 /**
- * The one semantic-tone scale for positive/negative UI: signed numbers,
- * pills, badges, deltas. Components name an intent here instead of spelling
- * the emerald/rose families, so a green readout means the same thing
- * everywhere. These are the ONLY emerald/rose utilities in the chrome:
- * `check:palette` fails a raw `rose-NNN` / `emerald-NNN` in a component, so a
- * new shade is a new role here (one place, both tones), never an inline step.
+ * The green and red shades for gains and losses. Components name a role from here. `check:palette` refuses a raw shade,
+ * so a new one is a new role.
  */
 export const TONE = {
     positive: {
@@ -31,20 +14,20 @@ export const TONE = {
         surface: 'bg-emerald-500/10',
         border: 'border-emerald-500/30',
         dot: 'bg-emerald-400',
-        /** Text sitting ON a tinted surface (a failure row, a danger banner). */
+        /** On a tinted background. */
         ink: 'text-emerald-200',
-        /** A quiet secondary line in the tone (a caption, a percentage). */
+        /** For a caption or a percentage. */
         mutedText: 'text-emerald-400/80',
-        /** The selected / pressed fill, one step above `surface`. */
+        /** Selected or pressed. */
         strongSurface: 'bg-emerald-500/20',
-        /** The deep wash behind a whole panel or row. */
+        /** Behind a whole panel or row. */
         faintSurface: 'bg-emerald-950/30',
         softBorder: 'border-emerald-500/20',
         strongBorder: 'border-emerald-500/40',
-        /** The one solid fill: a destructive confirm, the chart's last-price tag. */
+        /** For a confirm button that deletes, and the last price on the chart. */
         solid: 'bg-emerald-600',
         solidHover: 'enabled:hover:bg-emerald-700',
-        /** The one tinted glow, for an outcome badge that floats. */
+        /** For a floating badge. */
         glow: 'shadow-emerald-500/20',
         hoverText: 'hover:text-emerald-400',
         hoverSoftText: 'hover:text-emerald-300',
@@ -61,20 +44,20 @@ export const TONE = {
         surface: 'bg-rose-500/10',
         border: 'border-rose-500/30',
         dot: 'bg-rose-400',
-        /** Text sitting ON a tinted surface (a failure row, a danger banner). */
+        /** On a tinted background. */
         ink: 'text-rose-200',
-        /** A quiet secondary line in the tone (a caption, a percentage). */
+        /** For a caption or a percentage. */
         mutedText: 'text-rose-400/80',
-        /** The selected / pressed fill, one step above `surface`. */
+        /** Selected or pressed. */
         strongSurface: 'bg-rose-500/20',
-        /** The deep wash behind a whole panel or row. */
+        /** Behind a whole panel or row. */
         faintSurface: 'bg-rose-950/30',
         softBorder: 'border-rose-500/20',
         strongBorder: 'border-rose-500/40',
-        /** The one solid fill: a destructive confirm, the chart's last-price tag. */
+        /** For a confirm button that deletes, and the last price on the chart. */
         solid: 'bg-rose-600',
         solidHover: 'enabled:hover:bg-rose-700',
-        /** The one tinted glow, for an outcome badge that floats. */
+        /** For a floating badge. */
         glow: 'shadow-rose-500/20',
         hoverText: 'hover:text-rose-400',
         hoverSoftText: 'hover:text-rose-300',
@@ -86,11 +69,7 @@ export const TONE = {
         focusBorder: 'focus:border-rose-400/50',
     },
 } as const;
-/**
- * "It worked": copied, connected, saved, approved, selected. Ink, never green,
- * because green is the market's and a green tick beside a price reads as a
- * gain. The word or the icon beside it says what happened.
- */
+/** "Copied", "saved" and the like. Not green, because next to a price that would look like a gain. */
 export const DONE = {
     text: 'text-zinc-200',
     softText: 'text-zinc-200',
@@ -107,14 +86,7 @@ type Tone = keyof typeof TONE;
 type ToneRole = keyof typeof TONE.positive;
 export const toneClass = (tone: Tone, role: ToneRole = 'text'): string => TONE[tone][role];
 
-/**
- * The tone of a signed reading (P&L, alpha, a win-rate delta): a gain is
- * emerald, a loss rose, and a missing reading falls back to neutral.
- *
- * Call sites always print the number and its sign beside the colour, so the
- * tone never carries the meaning alone. `fallback` lets a caller keep its own
- * neutral shade for "no reading yet" (e.g. zinc-500) without a second ladder.
- */
+/** Green for a gain, red for a loss, else `fallback`. The number and its sign always stand beside it. */
 const READING_TONE = {
     gain: TONE.positive.text,
     loss: TONE.negative.text,
@@ -131,15 +103,12 @@ export const readingToneClass = (
             : READING_TONE.loss
         : fallback;
 
-/** Human word for a machine-readable failure cause. */
+/**
+ * One sentence that says what to do. The provider's own text isn't shown, because it can hold addresses and the
+ * request.
+ */
 
-/** One actionable sentence per cause. The raw provider body is never shown —
- *  it can carry URLs and request dumps. */
-
-
-/** Strip anything shaped like a credential and cap the length before an error
- *  string reaches the UI. Mirrors the pipeline's own fallback sanitizer so
- *  both paths behave identically. */
+/** Removes anything that looks like a key and shortens the text. */
 export const sanitizeErrorText = (raw: unknown, maxLen = 300): string => {
     const message = raw instanceof Error ? raw.message : typeof raw === 'string' ? raw : '';
     return message
@@ -152,7 +121,6 @@ export const sanitizeErrorText = (raw: unknown, maxLen = 300): string => {
 
 /** Full readable reason: the cause's own hint plus the sanitized provider
  *  message when there is one. Never empty — a failed step must always say why. */
-
 
 /**
  * Classify a thrown error into the closed StepErrorKind set.
