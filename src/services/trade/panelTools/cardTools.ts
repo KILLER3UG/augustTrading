@@ -3,7 +3,7 @@
 import type { DeskToolResult } from '../../analysis/DeskToolsService';
 import * as chatStore from '../chatStore';
 import { pendingSessionPlan } from '../sessionPlan';
-import { pendingRuleProposal } from '../../learning/candidateRuleLoop';
+import { pendingRuleProposal } from '../../learning/tradeRules/ruleProposals';
 import type { LiveEntry } from '../chatStore';
 import type { PanelTurnContext } from '../panelToolExecutor';
 import type { PanelToolRun } from './run';

@@ -336,8 +336,8 @@ export interface Message {
   /** A PROPOSED trading rule promoted from a candidate lesson. Set by
    *  propose_rule_change; rendered as a gated decision card. The rule is not
    *  active and has no TTL until the trader confirms — see
-   *  services/learning/candidateRuleLoop. */
-  ruleProposal?: import('../services/learning/candidateRuleLoop').RuleProposal;
+   *  services/learning/tradeRules. */
+  ruleProposal?: import('../services/learning/tradeRules/ruleProposals').RuleProposal;
   /** A PROPOSED toggle of Hybrid Intelligence or Desk Tools. Set by
    *  propose_ai_setting_change; rendered as a monochrome decision card.
    *  NOTHING is applied until the trader confirms — see

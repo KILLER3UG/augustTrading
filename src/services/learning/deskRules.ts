@@ -27,7 +27,7 @@
  * the trader's. Every adopt/retire is written to the autonomy ledger, so the
  * activity feed shows what the desk taught itself and when it unlearned it.
  *
- * NOT the same store as `candidateRuleLoop`'s ActiveTradingRule: those are
+ * NOT the same store as `tradeRules/`'s ActiveTradingRule: those are
  * trade-review lessons the trader confirms by tap, with a TTL. These are
  * situation rules graded on every case the desk sees (signals, skips,
  * scanner picks), adopted and retired by evidence alone.

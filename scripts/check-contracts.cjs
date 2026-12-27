@@ -215,6 +215,14 @@ const FACTS = Object.fromEntries(FACT_MODULES.map(name => [name, `src/services/l
 const factsOf = bundle => Object.assign({}, ...FACT_MODULES.map(name => bundle[name]));
 const loadFacts = () => factsOf(loadModule('src/services/learning/facts/fact.ts', FACTS));
 
+const TRADE_RULE_MODULES = ['hindsight', 'promotionChecks', 'candidateLessons', 'activeRules', 'ruleProposals', 'reviewTrade'];
+const loadTradeRules = () => {
+    const bundle = loadModule('src/services/learning/tradeRules/quadrant.ts',
+        Object.fromEntries(TRADE_RULE_MODULES.map(name => [name, `src/services/learning/tradeRules/${name}.ts`])));
+    const rules = Object.assign({}, ...TRADE_RULE_MODULES.map(name => bundle[name]));
+    return { ...rules, clearTradeRulesForTests: () => { rules.clearRuleProposalsForTests(); rules.clearCandidateLessonsForTests(); } };
+};
+
 const NOTEBOOK_MODULES = ['loadNotebook', 'notebookState', 'modelNotes', 'tradeDiary', 'tradeLessons'];
 const NOTEBOOK = Object.fromEntries(NOTEBOOK_MODULES.map(name => [name, `src/services/learning/notebook/${name}.ts`]));
 const notebookOf = bundle => Object.assign({}, ...NOTEBOOK_MODULES.map(name => bundle[name]));
@@ -7440,14 +7448,14 @@ const checkAgentHandExecutor = async () => {
 // the same module loader the rest of this gate uses.
 (() => {
     const sp = loadModule('src/services/trade/sessionPlan.ts');
-    const rl = loadModule('src/services/learning/candidateRuleLoop.ts');
+    const rl = loadTradeRules();
     const jt = loadModule('src/services/tracking/journalTracking.ts');
     const sc = loadModule('src/services/trade/statsCard.ts');
     const prior = global.localStorage;
     installStorage();
     try {
         sp.__clearSessionPlansForTests();
-        rl.__clearRuleLoopForTests();
+        rl.clearTradeRulesForTests();
 
         const badPlan = sp.checkSessionPlanProposal({ focusPairs: [], sessionBias: 'Long', invalidations: ['x'], maxTrades: 2, maxLossR: 1, reason: 'r' });
         ok('phase5: session plan refuses an empty focus list', badPlan.ok === false);
@@ -7520,7 +7528,7 @@ const checkAgentHandExecutor = async () => {
                 slHitThenReversedToTp: true, regimeAtEntry: 'trending', contextAtEntry: 'entry context',
             },
         };
-        const reviewed = rl.evaluatePostTradeReview(settled, [settled], { username: 'contract-user' });
+        const reviewed = rl.reviewTrade(settled, 1, 'contract-user');
         ok('phase5: a stored SL-then-reverse settlement flows into the review, record authoritative',
             reviewed.resolutionRecord.slHitThenReversedToTp === true
             && reviewed.resolutionRecord.maeR === -1 && reviewed.resolutionRecord.mfeR === 2
@@ -7569,7 +7577,7 @@ const checkAgentHandExecutor = async () => {
             && rl.readRuleDecision(dr.proposal.id, 'scoped-user') === 'dismissed'
             && rl.readRuleDecision(dr.proposal.id, 'other-user') === undefined
             && (() => {
-                rl.__clearRuleLoopForTests();
+                rl.clearTradeRulesForTests();
                 return rl.readRuleDecision(dr.proposal.id, 'scoped-user') === 'dismissed';
             })());
 
@@ -7580,7 +7588,7 @@ const checkAgentHandExecutor = async () => {
         if (prior === undefined) delete global.localStorage;
         else global.localStorage = prior;
         sp.__clearSessionPlansForTests();
-        rl.__clearRuleLoopForTests();
+        rl.clearTradeRulesForTests();
     }
 })();
 

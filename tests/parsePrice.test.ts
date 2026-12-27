@@ -4,7 +4,7 @@ import { globSync, readFileSync } from 'node:fs';
 
 import { applySemanticFixups, parseTradeAnalysis } from '../src/schemas/tradeAnalysis';
 import { extractStructuredPlanFromProse } from '../src/services/providers/GenericAnalysisService';
-import { evaluateProcessQuality } from '../src/services/learning/candidateRuleLoop';
+import { evaluateProcessQuality } from '../src/services/learning/tradeRules/quadrant';
 import { runPassMiningSweep } from '../src/services/learning/passMining';
 import { TradeOutcome } from '../src/types/enums';
 import { parsePrice } from '../src/utils/parsePrice';

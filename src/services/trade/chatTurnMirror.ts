@@ -81,7 +81,7 @@ export interface SoloTurnRow {
         aiSettingChange?: import('./aiSettingProposal').AiSettingProposal;
         strategyActivation?: import('./strategyActivation').StrategyActivationProposal;
         sessionPlan?: import('./sessionPlan').SessionPlanProposal;
-        ruleProposal?: import('../learning/candidateRuleLoop').RuleProposal;
+        ruleProposal?: import('../learning/tradeRules/ruleProposals').RuleProposal;
         statsCard?: import('./statsCard').StatsCardSnapshot;
     };
 }

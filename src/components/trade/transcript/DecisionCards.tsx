@@ -2,7 +2,7 @@
 
 import React from 'react';
 import type { LoggedTrade } from '../../../types';
-import { ruleProposalRevertOf, ruleProposalStateOf } from '../../../services/learning/candidateRuleLoop';
+import { ruleProposalRevertOf, ruleProposalStateOf } from '../../../services/learning/tradeRules/ruleProposals';
 import { aiSettingChangeStateOf, aiSettingRevertOf } from '../../../services/trade/aiSettingProposal';
 import type { LiveEntry } from '../../../services/trade/chatStore';
 import { getArmedPlans } from '../../../services/trade/levelWatchService';

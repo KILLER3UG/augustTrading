@@ -210,7 +210,6 @@ describe('Phase 1 — localStorage writers are covered or ephemeral', () => {
                 'src/services/infrastructure/StorageService.ts',
                 'src/services/infrastructure/ExportService.ts',
                 'src/services/infrastructure/localStorageKeyAuditCore.ts',
-                'src/services/learning/candidateRuleLoop.ts',
                 'src/hooks/useColumnResize.ts',
                 'src/services/agents/agentRoster.ts',
             ],

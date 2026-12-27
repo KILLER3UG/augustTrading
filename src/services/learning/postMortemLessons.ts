@@ -5,8 +5,10 @@
 import { getActiveUsername } from '../../utils/activeUser';
 import { appendAutonomyRecord, type AutonomyUndo } from '../trade/autonomyLedger';
 import {
-    checkProfileBiasPromotionEligibility, MIN_PROFILE_BIAS_EVIDENCE, MIN_PROFILE_BIAS_SESSIONS,
-} from './candidateRuleLoop';
+    checkProfileBiasPromotionEligibility,
+    MIN_PROFILE_BIAS_EVIDENCE,
+    MIN_PROFILE_BIAS_SESSIONS,
+} from './tradeRules/promotionChecks';
 import { isMemoryWriteAllowed } from './memorySwitch';
 
 export interface PostMortemLesson {

@@ -6,7 +6,7 @@ import type { Message } from '../../../types/message';
 import type { ProviderConfig, RefreshModelsFn } from '../../../types/provider';
 import type { AgentBot } from '../../../services/agents/agentRoster';
 import type { SymbolMeta } from '../../../services/analysis/MarketDataService';
-import type { RuleProposal } from '../../../services/learning/candidateRuleLoop';
+import type { RuleProposal } from '../../../services/learning/tradeRules/ruleProposals';
 import type { ReasoningEffort } from '../../../services/providers/reasoningControls';
 import type { AiSettingProposal } from '../../../services/trade/aiSettingProposal';
 import type { ChartDrawing } from '../../../services/trade/chartDrawings';

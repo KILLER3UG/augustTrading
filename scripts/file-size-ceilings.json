@@ -38,7 +38,6 @@
   "src/services/infrastructure/dbService.ts": 627,
   "src/services/infrastructure/messageImageStore.ts": 481,
   "src/services/learning/MemoryRetrievalService.ts": 634,
-  "src/services/learning/candidateRuleLoop.ts": 938,
   "src/services/learning/caseBook.ts": 460,
   "src/services/learning/curatedMemory.ts": 725,
   "src/services/learning/memoryDream.ts": 706,

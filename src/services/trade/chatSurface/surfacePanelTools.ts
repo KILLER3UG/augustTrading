@@ -8,7 +8,7 @@ import type { DeskToolResult } from '../../analysis/DeskToolsService';
 import { runPresentTrade } from '../presentTradeTool';
 import { liveMarkForSymbol, sameSymbol } from '../symbolMark';
 import { pendingSessionPlan } from '../sessionPlan';
-import { pendingRuleProposal } from '../../learning/candidateRuleLoop';
+import { pendingRuleProposal } from '../../learning/tradeRules/ruleProposals';
 import type { PlanCapture } from '../panelToolExecutor';
 import type { ChatSurfaceTurnRequest } from '../chatSurfaceTurn';
 import { CHAT_SURFACE_TOOLS } from './surfaceTools';
