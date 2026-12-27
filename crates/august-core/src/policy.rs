@@ -1,4 +1,5 @@
-//! Port of `shared/providerRequestPolicy.cjs` — the single source of truth for
+//! Port of `shared/providerRequestPolicy.cjs` and
+//! `shared/claudeRequestPolicy.cjs` — the single source of truth for
 //! provider wire-request policy: URL host/SSRF classification, base-URL
 //! normalisation, reasoning/thinking field derivation and reasoning-channel
 //! merging.
@@ -50,6 +51,14 @@ static EXTENDED_THINKING_MODEL_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?i)claude-(?:3-7|3\.7|sonnet-4|opus-4|haiku-4-5|sonnet-5|opus-5|4-5)").unwrap()
 });
 
+/// Family and version out of a Claude id or name.
+static CLAUDE_VERSION_RE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(?i)claude[-_ ]?(opus|sonnet|haiku|fable|mythos)(?:[-_ ]?([0-9]+)(?:[-._ ]([0-9]+))?)?",
+    )
+    .unwrap()
+});
+
 static GEMINI_MODEL_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:gemini|thinking)").unwrap());
 
 static OPENROUTER_HOST_RE: Lazy<Regex> =
@@ -63,6 +72,93 @@ static REASONING_HOST_RE: Lazy<Regex> = Lazy::new(|| {
 });
 
 // ─── Extended thinking (Anthropic messages format) ─────────────────────────
+
+/// How a Claude model takes its thinking settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaudeThinking {
+    /// The model decides how much to think; `output_config.effort` steers it.
+    Adaptive,
+    /// The older `{type:"enabled", budget_tokens}` block.
+    Budget,
+}
+
+/// Mirror of `shared/claudeRequestPolicy.cjs` › `claudeModelTraits`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ClaudeModelTraits {
+    pub thinking: Option<ClaudeThinking>,
+    /// A `temperature` below 1 and a forced tool call are a 400 (4.7+).
+    pub rejects_sampling: bool,
+}
+
+pub fn claude_model_traits(
+    model_id: Option<&str>,
+    display_name: Option<&str>,
+) -> ClaudeModelTraits {
+    for name in [model_id, display_name].into_iter().flatten() {
+        let captures = CLAUDE_VERSION_RE.captures(name);
+        if let Some(captures) = &captures {
+            let family = captures[1].to_ascii_lowercase();
+            let number = |index: usize| {
+                captures
+                    .get(index)
+                    .and_then(|digits| digits.as_str().parse::<u64>().ok())
+                    .unwrap_or(0)
+            };
+            let major = number(2);
+            // A long run of digits is a snapshot date (claude-sonnet-4-20250514).
+            let minor = match captures.get(3) {
+                Some(digits) if digits.as_str().len() <= 2 => number(3),
+                _ => 0,
+            };
+            if family == "fable" || family == "mythos" || (5..100).contains(&major) {
+                return ClaudeModelTraits {
+                    thinking: Some(ClaudeThinking::Adaptive),
+                    rejects_sampling: true,
+                };
+            }
+            if family != "haiku" && major == 4 && minor >= 6 {
+                return ClaudeModelTraits {
+                    thinking: Some(ClaudeThinking::Adaptive),
+                    rejects_sampling: minor >= 7,
+                };
+            }
+        }
+        if EXTENDED_THINKING_MODEL_RE.is_match(name) {
+            return ClaudeModelTraits {
+                thinking: Some(ClaudeThinking::Budget),
+                rejects_sampling: false,
+            };
+        }
+        // A versioned id is the answer; the display name only fills a silent one.
+        if captures.is_some_and(|captures| captures.get(2).is_some()) {
+            break;
+        }
+    }
+    ClaudeModelTraits::default()
+}
+
+/// Whether a forced tool call is accepted: never by a model that thinks.
+pub fn can_force_tool_call(
+    model_id: Option<&str>,
+    display_name: Option<&str>,
+    capability_override: Option<bool>,
+) -> bool {
+    capability_override != Some(true)
+        && claude_model_traits(model_id, display_name).thinking.is_none()
+}
+
+/// Settings a current Claude model refuses on an OpenAI-shaped body too:
+/// a temperature below 1 and a forced tool call.
+pub fn drop_unsupported_claude_params(body: &mut Map<String, Value>) {
+    let model = body.get("model").and_then(Value::as_str);
+    if !claude_model_traits(model, None).rejects_sampling {
+        return;
+    }
+    body.remove("temperature");
+    if body.get("tool_choice").and_then(Value::as_str) == Some("required") {
+        body.insert("tool_choice".to_string(), json!("auto"));
+    }
+}
 
 /// Whether a model id (or, secondarily, a provider/display name) is
 /// Claude-extended-thinking-capable. `capability_override` is the provider's
@@ -79,17 +175,7 @@ pub fn is_extended_thinking_model(
     if capability_override == Some(false) {
         return false;
     }
-    if let Some(id) = model_id {
-        if !id.is_empty() && EXTENDED_THINKING_MODEL_RE.is_match(id) {
-            return true;
-        }
-    }
-    if let Some(name) = display_name {
-        if !name.is_empty() && EXTENDED_THINKING_MODEL_RE.is_match(name) {
-            return true;
-        }
-    }
-    false
+    claude_model_traits(model_id, display_name).thinking.is_some()
 }
 
 /// Anthropic `budget_tokens` for a call: effort-scaled, clamped so that
@@ -116,6 +202,8 @@ pub struct AnthropicThinkingInput<'a> {
     pub temperature: Option<f64>,
     pub json_mode: bool,
     pub reasoning_effort: Option<&'a str>,
+    /// The request answers a tool call (see [`anthropic_thinking_fields`]).
+    pub tool_continuation: bool,
 }
 
 /// Whether to request extended thinking on an Anthropic messages call.
@@ -137,29 +225,52 @@ pub fn anthropic_should_send_thinking(input: &AnthropicThinkingInput<'_>) -> boo
     )
 }
 
-/// The two coupled messages-format body fields: temperature and thinking.
-/// When thinking is active, temperature is omitted (Anthropic rejects both).
-#[derive(Debug, Clone, PartialEq)]
+/// The coupled messages-format body fields: temperature, thinking and effort.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct AnthropicThinkingFields {
     pub temperature: Option<f64>,
     pub thinking: Option<Value>,
+    pub output_config: Option<Value>,
 }
 
+/// An adaptive model gets `{type:"adaptive"}` plus `output_config.effort`; a
+/// budget model gets `{type:"enabled", budget_tokens}`. Neither gets a
+/// temperature while it thinks. A budget model requires the signed thinking
+/// block of a tool call back with the result, and this app does not keep
+/// signatures, so its `tool_continuation` rounds run without thinking.
 pub fn anthropic_thinking_fields(input: &AnthropicThinkingInput<'_>) -> AnthropicThinkingFields {
     let max_tokens = input.max_tokens.unwrap_or(4096);
-    let temperature = input.temperature.unwrap_or(ANTHROPIC_DEFAULT_TEMPERATURE);
-    if !anthropic_should_send_thinking(input) {
+    let traits = claude_model_traits(input.model_id, input.display_name);
+    let temperature = (!traits.rejects_sampling)
+        .then(|| input.temperature.unwrap_or(ANTHROPIC_DEFAULT_TEMPERATURE));
+    let think = anthropic_should_send_thinking(input);
+    if traits.thinking == Some(ClaudeThinking::Adaptive) {
+        // 'off' is the lowest tier: the current models cannot turn thinking off.
+        let effort = match input.reasoning_effort {
+            _ if input.capability_override == Some(false) => None,
+            Some("off" | "low") => Some("low"),
+            Some(tier @ ("medium" | "high" | "max")) => Some(tier),
+            _ => None,
+        };
         return AnthropicThinkingFields {
-            temperature: Some(temperature),
-            thinking: None,
+            temperature: if think { None } else { temperature },
+            // The default display is an empty block; the Thinking row needs text.
+            thinking: think.then(|| json!({ "type": "adaptive", "display": "summarized" })),
+            output_config: effort.map(|effort| json!({ "effort": effort })),
+        };
+    }
+    if !think || input.tool_continuation {
+        return AnthropicThinkingFields {
+            temperature,
+            ..Default::default()
         };
     }
     AnthropicThinkingFields {
-        temperature: None,
         thinking: Some(json!({
             "type": "enabled",
             "budget_tokens": claude_thinking_budget_tokens(max_tokens, input.reasoning_effort),
         })),
+        ..Default::default()
     }
 }
 
@@ -177,7 +288,7 @@ pub fn anthropic_cached_system(text: &str) -> Option<Value> {
     }]))
 }
 
-/// Mirror of `shared/providerRequestPolicy.cjs` › `applyAnthropicCachePolicy`:
+/// Mirror of `shared/claudeRequestPolicy.cjs` › `applyAnthropicCachePolicy`:
 /// place up to 4 ephemeral cache breakpoints on an Anthropic `/v1/messages`
 /// body across (1) the last tool definition, (2) first and last system blocks,
 /// and (3) the trailing conversation message. Preserves existing manual hints.
@@ -318,10 +429,12 @@ pub fn effective_temperature(input: &TemperatureInput<'_>) -> EffectiveTemperatu
         .temperature
         .unwrap_or(ANTHROPIC_DEFAULT_TEMPERATURE);
     if input.api_format != Some("messages") {
+        let refused = input.api_format == Some("chat_completions")
+            && claude_model_traits(input.thinking.model_id, None).rejects_sampling;
         return EffectiveTemperature {
-            temperature: Some(requested),
+            temperature: (!refused).then_some(requested),
             requested,
-            omitted_because: None,
+            omitted_because: refused.then_some("model"),
         };
     }
     let fields = anthropic_thinking_fields(&input.thinking);
@@ -329,7 +442,11 @@ pub fn effective_temperature(input: &TemperatureInput<'_>) -> EffectiveTemperatu
         None => EffectiveTemperature {
             temperature: None,
             requested,
-            omitted_because: Some("thinking"),
+            omitted_because: Some(if fields.thinking.is_some() {
+                "thinking"
+            } else {
+                "model"
+            }),
         },
         Some(temperature) => EffectiveTemperature {
             temperature: Some(temperature),
@@ -1401,6 +1518,115 @@ mod tests {
 
         let defaulted = anthropic_thinking_fields(&AnthropicThinkingInput::default());
         assert_eq!(defaulted.temperature, Some(0.7));
+    }
+
+    #[test]
+    fn claude_traits_follow_family_and_version() {
+        let adaptive = [
+            ("claude-opus-5-6", true),
+            ("claude-sonnet-5-6", true),
+            ("anthropic/claude-sonnet-5", true),
+            ("us.anthropic.claude-opus-4-7-v1:0", true),
+            ("claude-haiku-5-5", true),
+            ("claude-fable-5-2", true),
+            ("Claude Opus 6", true),
+            ("anthropic/claude-opus-4.6", false),
+            ("claude-sonnet-4-6", false),
+        ];
+        for (id, rejects_sampling) in adaptive {
+            assert_eq!(
+                claude_model_traits(Some(id), None),
+                ClaudeModelTraits {
+                    thinking: Some(ClaudeThinking::Adaptive),
+                    rejects_sampling,
+                },
+                "{id}"
+            );
+        }
+        for id in [
+            "claude-sonnet-4-20250514",
+            "claude-opus-4-5",
+            "claude-haiku-4-5-20251001",
+            "claude-3-7-sonnet-latest",
+        ] {
+            assert_eq!(
+                claude_model_traits(Some(id), None).thinking,
+                Some(ClaudeThinking::Budget),
+                "{id}"
+            );
+        }
+        for id in ["claude-3-5-haiku-latest", "gpt-5", "gemini-3-pro", ""] {
+            assert_eq!(claude_model_traits(Some(id), None).thinking, None, "{id}");
+        }
+        // The provider's name must not override a versioned id.
+        assert_eq!(
+            claude_model_traits(Some("claude-haiku-3"), Some("Claude Opus 5.6")).thinking,
+            None
+        );
+    }
+
+    #[test]
+    fn adaptive_models_get_effort_and_never_a_budget_or_temperature() {
+        let fields = |effort: Option<&str>, json_mode: bool, capability: Option<bool>| {
+            anthropic_thinking_fields(&AnthropicThinkingInput {
+                model_id: Some("claude-opus-5-6"),
+                capability_override: capability,
+                max_tokens: Some(8192),
+                temperature: Some(0.2),
+                json_mode,
+                reasoning_effort: effort,
+                tool_continuation: true,
+                ..Default::default()
+            })
+        };
+        let adaptive = Some(json!({ "type": "adaptive", "display": "summarized" }));
+        let effort = |tier: &str| Some(json!({ "effort": tier }));
+        assert_eq!(fields(Some("max"), false, None).thinking, adaptive);
+        assert_eq!(fields(Some("max"), false, None).output_config, effort("max"));
+        assert_eq!(fields(Some("auto"), false, None).thinking, adaptive);
+        assert_eq!(fields(Some("auto"), false, None).output_config, None);
+        assert_eq!(fields(Some("off"), false, None).thinking, None);
+        assert_eq!(fields(Some("off"), false, None).output_config, effort("low"));
+        assert_eq!(fields(Some("high"), true, None).thinking, None);
+        assert_eq!(fields(Some("high"), true, None).output_config, effort("high"));
+        assert_eq!(
+            fields(Some("high"), false, Some(false)),
+            AnthropicThinkingFields::default()
+        );
+        for tier in ["auto", "off", "low", "medium", "high", "max"] {
+            assert_eq!(fields(Some(tier), false, None).temperature, None);
+        }
+    }
+
+    #[test]
+    fn budget_models_do_not_think_while_answering_a_tool_call() {
+        let fields = anthropic_thinking_fields(&AnthropicThinkingInput {
+            model_id: Some("claude-opus-4-5"),
+            max_tokens: Some(8192),
+            temperature: Some(0.3),
+            tool_continuation: true,
+            ..Default::default()
+        });
+        assert_eq!(fields.thinking, None);
+        assert_eq!(fields.temperature, Some(0.3));
+    }
+
+    #[test]
+    fn openai_shaped_bodies_lose_what_current_claude_refuses() {
+        let body = |model: &str| {
+            let mut body = json!({ "model": model, "temperature": 0.7, "tool_choice": "required" })
+                .as_object()
+                .unwrap()
+                .clone();
+            drop_unsupported_claude_params(&mut body);
+            Value::Object(body)
+        };
+        assert_eq!(
+            body("anthropic/claude-opus-5.6"),
+            json!({ "model": "anthropic/claude-opus-5.6", "tool_choice": "auto" })
+        );
+        assert_eq!(body("gpt-5")["temperature"], json!(0.7));
+        assert_eq!(body("claude-sonnet-4-6")["tool_choice"], json!("required"));
     }
 
     #[test]

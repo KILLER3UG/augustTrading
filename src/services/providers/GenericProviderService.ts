@@ -22,28 +22,25 @@ import type { RetryAttemptInfo } from '../../utils/retryPolicyCore';
 import { assertValidProviderUrl } from '../../utils/providerUrlValidation';
 import { parseTolerantJsonObject } from '../analysis/toolArgCoercionCore';
 import {
-    anthropicCachedSystem,
-    anthropicShouldSendThinking,
-    anthropicThinkingFields,
-    claudeThinkingBudgetTokens,
     extractReasoningPayload,
     extractReasoningFields,
     mergeReasoningParts,
     geminiThinkingParams,
-    MIN_EFFECTIVE_THINKING_TOKENS,
     requestReasoningSideChannel,
     ANTHROPIC_API_VERSION,
     DEV_PROVIDER_PROXY_PATH,
     PROVIDER_REQUEST_TIMEOUT_MS,
     PROVIDER_STREAM_TIMEOUT_MS,
 } from '../../../shared/providerRequestPolicy.cjs';
+import { claudeOutputCeiling, dropUnsupportedClaudeParams } from '../../../shared/claudeRequestPolicy.cjs';
 
 import { recordProviderSuccess, recordProviderError } from '../infrastructure/ProviderHealthService';
 import { applyReasoningToChatParams, buildReasoningPatch, detectWireCapabilities } from './reasoningControls';
 import { resolveModelOverride, retryAttemptsForPolicy } from './modelCatalogCore';
-import { joinSystemMessages, toAnthropicContent, toResponsesInput } from './providerRequestMappers';
+import { anthropicWireAudit, buildAnthropicRequest, readAnthropicToolCalls } from './anthropicRequest';
+import { joinSystemMessages, toResponsesInput } from './providerRequestMappers';
 import type { WireBody, WireChatChoice, WireChatMessage, WireStreamChunk } from './providerWireShapes';
-import { applyAnthropicCacheBreakpoints, applyGatewayChatCompletionsCache, resolveCacheTargets } from './cachePolicyCore';
+import { applyGatewayChatCompletionsCache, resolveCacheTargets } from './cachePolicyCore';
 // Side-effect import: harnessLessons registers the wire-route pin checker
 // into reasoningControls at module init (harness-lesson read path). Importing here (the
 // transport) guarantees the registration happens before any reasoning patch
@@ -62,7 +59,7 @@ import { REASONING_CHANNEL_PROMPT } from '../../constants/prompts/chatPrompts';
 
 // The per-provider request mappers live in providerRequestMappers; re-exported
 // here so this service's public surface is unchanged.
-export { joinSystemMessages, toAnthropicContent, toResponsesInput } from './providerRequestMappers';
+export { joinSystemMessages, toResponsesInput } from './providerRequestMappers';
 
 /** What a thrown provider failure carries: the HTTP status, a provider code
  *  and the provider's own message, each optional. */
@@ -565,43 +562,6 @@ export function usesDevProviderProxy(): boolean {
         && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 }
 
-// ─── Extended Thinking (request side) ───────────────────────────────────────
-
-/**
- * ALL extended-thinking / budget / temperature rules live in
- * shared/providerRequestPolicy.cjs — the single source consumed identically
- * by this renderer transport and the vite dev proxy, and mirrored by the
- * desktop's Rust port (crates/august-core/src/policy.rs).
- * (Before that module these rules were hand-copied three times and had
- * verifiably drifted: stale model-id regex, fixed 0.35 budget, missing
- * temperature on the proxies. The wrappers below stay exported because the
- * wire tests import them.
- */
-
-/** Anthropic budget_tokens for a call: effort-scaled, clamped to
- *  1024 <= budget < max_tokens. Exported for wire tests. */
-export function thinkingBudgetTokens(maxTokens: number, effort?: string): number {
-    return claudeThinkingBudgetTokens(maxTokens, effort);
-}
-
-/**
- * Whether to request extended thinking on an Anthropic messages call
- * (delegates the whole gate — JSON-mode exclusion, the composer's 'off'
- * tier, the 1024-token floor, and the model-id list/`thinkingCapable`
- * override — to the shared policy module).
- */
-export function shouldRequestExtendedThinking(config: ProviderConfig, options?: ChatRequestOptions): boolean {
-    if (config.apiFormat !== 'messages') return false;
-    return anthropicShouldSendThinking({
-        modelId: config.selectedModel || '',
-        displayName: config.name,
-        capabilityOverride: config.thinkingCapable,
-        maxTokens: options?.maxTokens,
-        jsonMode: options?.jsonMode,
-        reasoningEffort: options?.reasoningEffort,
-    });
-}
-
 // ─── URL Normalization Helper ───────────────────────────────────────────────
 
 /**
@@ -799,6 +759,15 @@ export function resolveEffectiveMaxTokens(config: ProviderConfig, requested?: nu
     return requested ?? 4096;
 }
 
+/** Current Claude models think inside max_tokens, so every call site's
+ *  answer-sized ceiling is raised here, once, for all three transports. The
+ *  trader's own `maxOutputTokens` still wins. */
+const withOutputRoom = (config: ProviderConfig, options?: ChatRequestOptions): ChatRequestOptions | undefined => {
+    if (config.apiFormat !== 'messages') return options;
+    const ceiling = claudeOutputCeiling(config.selectedModel, config.name, options?.maxTokens, options?.reasoningEffort);
+    return ceiling === options?.maxTokens ? options : { ...options, maxTokens: resolveEffectiveMaxTokens(config, ceiling) };
+};
+
 async function chatCompletionsTurn(
     config: ProviderConfig,
     messages: ChatMessage[],
@@ -828,6 +797,7 @@ async function chatCompletionsTurn(
     }
     requestReasoningSideChannel(config, params, options?.reasoningEffort);
     applyReasoningToChatParams(config, params as unknown as Record<string, unknown>, options);
+    dropUnsupportedClaudeParams(params as unknown as Record<string, unknown>);
     // A gateway may refuse the constrained response_format, the tools, or both.
     // Walk the ladder of progressively less ambitious bodies instead of nesting
     // one fallback inside another's branch — see buildDegradeLadder for why
@@ -926,6 +896,7 @@ async function* chatCompletionsStream(
     }
     requestReasoningSideChannel(config, params, options?.reasoningEffort);
     applyReasoningToChatParams(config, params as unknown as Record<string, unknown>, options);
+    dropUnsupportedClaudeParams(params as unknown as Record<string, unknown>);
     let stream: AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
     try {
         stream = await client.chat.completions.create(params, { signal: withStreamTimeoutSignal(options?.signal) });
@@ -1013,66 +984,13 @@ async function* chatCompletionsStream(
 
 // ─── Messages Format (Anthropic-style) ──────────────────────────────────────
 
-async function messagesCall(
+async function messagesTurn(
     config: ProviderConfig,
     messages: ChatMessage[],
     options?: ChatRequestOptions
-): Promise<string> {
-    const systemText = joinSystemMessages(messages);
-    const nonSystemMsgs = messages.filter(m => m.role !== 'system');
-
-    const body: Record<string, unknown> = {
-        model: config.selectedModel,
-        max_tokens: resolveEffectiveMaxTokens(config, options?.maxTokens),
-        messages: nonSystemMsgs.map(m => ({ role: m.role, content: toAnthropicContent(m.content) })),
-    };
-    const maxTokensForBody = body.max_tokens as number;
-    if (systemText) {
-        // Multi-breakpoint Anthropic cache policy: system + last tool + trailing message.
-        body.system = anthropicCachedSystem(systemText);
-    }
-    const cachedBody = applyAnthropicCacheBreakpoints(
-        body,
-        resolveCacheTargets({ apiFormat: 'messages', modelId: config.selectedModel, baseUrl: config.baseUrl }),
-    );
-    Object.assign(body, cachedBody);
-    // Temperature + extended thinking come from the shared policy module (all
-    // three transports): explicit value or 0.7 default — Anthropic's own API
-    // default is 1.0, so omitting temperature sampled the same task at a
-    // different value per provider format and polluted calibration data —
-    // and when thinking is active the block replaces temperature (Anthropic
-    // requires it unset alongside `thinking`).
-    const thinkingFields = anthropicThinkingFields({
-        modelId: config.selectedModel || '',
-        displayName: config.name,
-        capabilityOverride: config.thinkingCapable,
-        maxTokens: maxTokensForBody,
-        temperature: options?.temperature,
-        jsonMode: options?.jsonMode,
-        reasoningEffort: options?.reasoningEffort,
-    });
-    if (typeof thinkingFields.temperature === 'number') body.temperature = thinkingFields.temperature;
-    if (thinkingFields.thinking) body.thinking = thinkingFields.thinking;
-    // Wire audit: the messages transport previously emitted
-    // NO audit line, so Claude seats — the format whose thinking gate P3
-    // fixed — were invisible in the run log. Report the shim's actual
-    // decision: applied (thinking block sent), or why it wasn't.
-    {
-        const effort = options?.reasoningEffort ?? 'auto';
-        const thinkingSent = !!body.thinking;
-        options?.onWireAudit?.({
-            route: thinkingSent ? 'anthropic-thinking' : 'none',
-            effort,
-            applied: thinkingSent,
-            reason: thinkingSent
-                ? `thinking budget_tokens=${(body.thinking as { budget_tokens: number }).budget_tokens} (effort ${effort})`
-                : `no thinking block: ${options?.jsonMode ? 'jsonMode excludes thinking'
-                    : (options?.maxTokens ?? 4096) <= MIN_EFFECTIVE_THINKING_TOKENS ? 'maxTokens below the 1024 thinking floor'
-                        : config.thinkingCapable === false ? 'thinkingCapable override = off'
-                            : 'model id not recognized as thinking-capable (set the override in Settings)'}`,
-        });
-    }
-
+): Promise<ChatTurnResult> {
+    const { body, audit } = buildAnthropicRequest(config, messages, options, resolveEffectiveMaxTokens(config, options?.maxTokens));
+    options?.onWireAudit?.(audit);
     const url = `${normalizeBaseUrl(config.baseUrl, 'messages')}/messages`;
     const response = await fetch(url, {
         method: 'POST',
@@ -1107,14 +1025,21 @@ async function messagesCall(
     reportUsage(config, data, options, messages);
     // Anthropic reports the ceiling as stop_reason:'max_tokens' on a 200 with
     // a well-formed body, so nothing downstream could tell it from an answer.
-    observeFinishReason(config, data, options);
-    if (data.content && Array.isArray(data.content)) {
-        return data.content
+    const finish = observeFinishReason(config, data, options);
+    const text: string = Array.isArray(data.content)
+        ? data.content
             .filter((block: { type?: unknown }) => block.type === 'text')
             .map((block: { text?: unknown }) => block.text)
-            .join('\n');
-    }
-    return data.text || JSON.stringify(data);
+            .join('\n')
+        : data.text || JSON.stringify(data);
+    const { toolCalls, assistantFields } = readAnthropicToolCalls(data);
+    return {
+        text,
+        reasoning: thinking,
+        toolCalls,
+        assistantMessage: { role: 'assistant', content: text, ...assistantFields },
+        ...finish,
+    };
 }
 
 // ─── Responses Format (OpenAI Responses API) ────────────────────────────────
@@ -1471,7 +1396,7 @@ const STRING_TRANSPORTS: Record<ProviderConfig['apiFormat'], StringTransport> = 
     // chatCompletionsCall applies its own per-attempt timeout internally
     // (needed for its jsonMode retry), so it is NOT wrapped.
     chat_completions: chatCompletionsCall,
-    messages: withRequestTimeout(messagesCall),
+    messages: withRequestTimeout(async (config, messages, options) => (await messagesTurn(config, messages, options)).text),
     responses: withRequestTimeout(responsesCall),
     google: withRequestTimeout(googleCall),
 };
@@ -1564,9 +1489,10 @@ export function contextRecoveryMessages(
 async function sendChatRequestOnce(
     config: ProviderConfig,
     messages: ChatMessage[],
-    options?: ChatRequestOptions
+    callerOptions?: ChatRequestOptions
 ): Promise<string> {
     assertHasKey(config);
+    const options = withOutputRoom(config, callerOptions);
     const effectiveConfig = {
         ...config,
         apiKey: config.apiKey?.trim() || 'not-needed'
@@ -1609,7 +1535,7 @@ async function sendChatRequestOnce(
                         jsonSchema: resolveWireJsonSchema(effectiveConfig, options),
                         tools: options?.tools,
                         toolChoice: options?.toolChoice,
-                        reasoningPatch: reasoningPatchFor(effectiveConfig, options),
+                        reasoningPatch: reasoningPatchFor(effectiveConfig, messages, options),
                     }).then(result => {
                         if (!result.ok) {
                             const error = new Error(result.message || 'Provider request failed.');
@@ -1633,7 +1559,7 @@ async function sendChatRequestOnce(
                     });
                 }
                 if (usesDevProviderProxy()) {
-                    const patch = reasoningPatchFor(effectiveConfig, options);
+                    const patch = reasoningPatchFor(effectiveConfig, messages, options);
                     return fetch(DEV_PROVIDER_PROXY_PATH, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -1703,8 +1629,8 @@ async function sendChatRequestOnce(
 }
 
 /**
- * One chat turn that can return native tool calls (chat_completions).
- * Other formats return text only — callers may fall back to the text tool protocol.
+ * One chat turn that can return native tool calls (chat_completions, messages).
+ * The other formats return text only — callers may fall back to the text tool protocol.
  */
 export async function sendChatTurn(
     config: ProviderConfig,
@@ -1723,9 +1649,10 @@ export async function sendChatTurn(
 async function sendChatTurnOnce(
     config: ProviderConfig,
     messages: ChatMessage[],
-    options?: ChatRequestOptions
+    callerOptions?: ChatRequestOptions
 ): Promise<ChatTurnResult> {
     assertHasKey(config);
+    const options = withOutputRoom(config, callerOptions);
     const effectiveConfig = {
         ...config,
         apiKey: config.apiKey?.trim() || 'not-needed'
@@ -1756,7 +1683,7 @@ async function sendChatTurnOnce(
                             jsonSchema: resolveWireJsonSchema(effectiveConfig, options),
                             tools: options?.tools,
                             toolChoice: options?.toolChoice,
-                            reasoningPatch: reasoningPatchFor(effectiveConfig, options),
+                            reasoningPatch: reasoningPatchFor(effectiveConfig, messages, options),
                         });
                         if (!bridge.ok) {
                             const error = new Error(bridge.message || 'Provider request failed.');
@@ -1792,7 +1719,7 @@ async function sendChatTurnOnce(
                     }
                 }
                 if (usesDevProviderProxy()) {
-                    const patch = reasoningPatchFor(effectiveConfig, options);
+                    const patch = reasoningPatchFor(effectiveConfig, messages, options);
                     const response = await fetch(DEV_PROVIDER_PROXY_PATH, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -1876,22 +1803,28 @@ async function sendChatTurnOnce(
                             },
                         } satisfies ChatTurnResult;
                     }
-                    // Non-chat_completions via proxy: text only. Same reader as
-                    // the request path — the two had already drifted on an
-                    // array `message.content`.
+                    // The other formats via proxy: only `messages` carries tool
+                    // calls. Same text reader as the request path — the two had
+                    // already drifted on an array `message.content`.
                     const { text, reasoning } = readWireBody(effectiveConfig.apiFormat, data, result.reasoning);
                     if (reasoning.trim()) options?.onReasoning?.(reasoning.trim());
                     reportUsage(effectiveConfig, data, options, messages);
+                    const { toolCalls, assistantFields } = effectiveConfig.apiFormat === 'messages'
+                        ? readAnthropicToolCalls(data)
+                        : { toolCalls: [], assistantFields: {} };
                     return {
                         text: text || '',
                         reasoning: reasoning.trim(),
-                        toolCalls: [],
+                        toolCalls,
                         ...observeFinishReason(effectiveConfig, data, options),
-                        assistantMessage: { role: 'assistant', content: text || '' },
+                        assistantMessage: { role: 'assistant', content: text || '', ...assistantFields },
                     } satisfies ChatTurnResult;
                 }
                 if (effectiveConfig.apiFormat === 'chat_completions') {
                     return chatCompletionsTurn(effectiveConfig, messages, options);
+                }
+                if (effectiveConfig.apiFormat === 'messages') {
+                    return messagesTurn(effectiveConfig, wireMessages, { ...options, signal: withTimeoutSignal(options?.signal) });
                 }
                 // Other formats: reuse string path; text-protocol tools still work.
                 // The string transports report the stop signal themselves, so
@@ -2018,7 +1951,7 @@ async function* streamViaElectronBridge(
         reasoningEffort: options?.reasoningEffort,
         tools: options?.tools,
         toolChoice: options?.toolChoice,
-        reasoningPatch: reasoningPatchFor(config, options),
+        reasoningPatch: reasoningPatchFor(config, messages, options),
     }).catch((err: unknown): Awaited<ReturnType<NonNullable<typeof electronAPI.providerChat>>> => ({
         ok: false,
         message: err instanceof Error ? err.message : 'Provider bridge call failed.',
@@ -2131,12 +2064,21 @@ function streamWithOpenRetry(
     );
 }
 
+/** A stream this transport cannot open: the whole answer at once, with its
+ *  tool calls delivered the way a live stream delivers them. */
+async function bufferedStreamTurn(config: ProviderConfig, messages: ChatMessage[], options?: ChatRequestOptions): Promise<string> {
+    const turn = await sendChatTurnOnce(config, messages, options);
+    if (turn.toolCalls.length > 0) options?.onStreamToolCalls?.(turn.toolCalls);
+    return turn.text;
+}
+
 async function* streamChatRequestOnce(
     config: ProviderConfig,
     messages: ChatMessage[],
-    options?: ChatRequestOptions
+    callerOptions?: ChatRequestOptions
 ): AsyncGenerator<string, void, unknown> {
     assertHasKey(config);
+    const options = withOutputRoom(config, callerOptions);
     const effectiveConfig = {
         ...config,
         apiKey: config.apiKey?.trim() || 'not-needed'
@@ -2194,8 +2136,7 @@ async function* streamChatRequestOnce(
                 return;
             }
             // JSON-mode fallback for non-chat_completions formats through the proxy.
-            const full = await sendChatRequestOnce(effectiveConfig, messages, options);
-            yield full;
+            yield await bufferedStreamTurn(effectiveConfig, messages, options);
             return;
         }
         if (effectiveConfig.apiFormat === 'chat_completions') {
@@ -2221,8 +2162,7 @@ async function* streamChatRequestOnce(
         // Fallback for non-OpenAI-compat formats: fetch then yield once.
         // Inside the try so its errors flow through toFriendlyProviderError
         // (previously this sat after the catch and bypassed friendly mapping).
-        const full = await sendChatRequestOnce(effectiveConfig, messages, options);
-        yield full;
+        yield await bufferedStreamTurn(effectiveConfig, messages, options);
     } catch (error) {
         throw toFriendlyProviderError(error, effectiveConfig.name);
     }
@@ -2321,29 +2261,12 @@ const parseStreamedToolArguments = (raw: string): Record<string, unknown> => {
  *  'auto'/absent effort ⇒ undefined (no key, no body change). */
 const reasoningPatchFor = (
     config: ProviderConfig,
+    messages: ChatMessage[],
     options?: ChatRequestOptions,
 ): Record<string, unknown> | undefined => {
     const effort = options?.reasoningEffort ?? 'auto';
     if (config.apiFormat === 'messages') {
-        const fields = anthropicThinkingFields({
-            modelId: config.selectedModel || '',
-            displayName: config.name,
-            capabilityOverride: config.thinkingCapable,
-            maxTokens: options?.maxTokens ?? 4096,
-            temperature: options?.temperature,
-            jsonMode: options?.jsonMode,
-            reasoningEffort: effort,
-        });
-        const thinkingSent = !!fields.thinking;
-        const audit: ReturnType<typeof buildReasoningPatch>['audit'] = {
-            route: thinkingSent ? 'anthropic-thinking' : 'none',
-            effort,
-            applied: thinkingSent,
-            reason: thinkingSent
-                ? `thinking budget_tokens=${fields.thinking!.budget_tokens} (effort ${effort})`
-                : `no thinking block (effort ${effort})`,
-        };
-        options?.onWireAudit?.(audit);
+        options?.onWireAudit?.(anthropicWireAudit(config, messages, options));
         return undefined;
     }
     if (config.apiFormat === 'google') {
@@ -2662,7 +2585,7 @@ async function* streamViaProxy(
     // wrapper re-opens. Only the open is ever retried: once SSE bytes start
     // flowing, a mid-stream failure surfaces as an error instead of
     // replaying the answer on top of painted output.
-    const patch = reasoningPatchFor(config, options);
+    const patch = reasoningPatchFor(config, messages, options);
     const response = await (async () => {
         const attempt = await fetch(DEV_PROVIDER_PROXY_PATH, {
             method: 'POST',
@@ -2728,7 +2651,9 @@ async function* streamViaProxy(
         if (reasoning.trim()) options?.onReasoning?.(reasoning.trim());
         reportUsage(config, data, options, messages);
         observeFinishReason(config, data, options);
-        const toolCalls = data?.choices?.[0]?.message?.tool_calls;
+        const toolCalls = config.apiFormat === 'messages'
+            ? readAnthropicToolCalls(data).assistantFields.tool_calls
+            : data?.choices?.[0]?.message?.tool_calls;
         if (Array.isArray(toolCalls) && toolCalls.length > 0) {
             const calls = toolCalls.map((tc: { id?: string; function?: { name?: unknown; arguments?: unknown } } | null, i: number) => ({
                 id: tc?.id || `call_${i}`,

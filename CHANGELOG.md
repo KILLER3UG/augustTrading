@@ -12,6 +12,13 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 ### Fixes
 
 - August can now propose a change to a session-guard limit you never set yourself. It used to refuse, because it did not count the preset's number as the current value.
+- **Current Claude models work on the Messages connection:** Opus and Sonnet 4.6 and later, Haiku 5 and Fable now get
+  adaptive thinking and an effort level instead of the thinking budget and temperature they refuse. The composer's
+  `off` sends the lowest effort, because these models cannot turn thinking off. Older Claude models keep the budget.
+- **Native tools for Claude:** desk tools on the Messages connection are now real tool calls, on desktop and in the
+  browser, instead of tags parsed out of the answer.
+- **Room to think:** Claude's thinking counts against the output limit, so short limits are raised for these models. A
+  model's own output limit in Settings still wins. The connection test no longer cuts them off before they answer.
 
 ## v1.13.1 — 2026-12-26
 

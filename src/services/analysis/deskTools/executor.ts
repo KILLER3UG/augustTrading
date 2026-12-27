@@ -2128,7 +2128,7 @@ export async function executeDeskTools(
 
 /**
  * Bounded tool loop before the final streamed analysis reply.
- * chat_completions: native tools. Other formats: text-protocol tags.
+ * Native tools where the format has them (`hasNativeTools`), text-protocol tags elsewhere.
  */
 
 /** The shapes are this file's own: `skill_index` answers with JSON carrying

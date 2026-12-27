@@ -14,9 +14,6 @@ import {
 } from './src/utils/googleGeminiFormat';
 import { modelListUrls } from './src/utils/modelListRequest';
 import {
-  anthropicCachedSystem,
-  applyAnthropicCachePolicy,
-  anthropicThinkingFields,
   geminiThinkingParams,
   isLocalBaseUrl,
   normalizeProviderUrl,
@@ -33,9 +30,17 @@ import {
   PROVIDER_STREAM_TIMEOUT_MS,
   PROVIDER_DISCOVERY_TIMEOUT_MS,
 } from './shared/providerRequestPolicy.cjs';
+import {
+  anthropicCachedSystem,
+  applyAnthropicCachePolicy,
+  anthropicThinkingFields,
+  canForceToolCall,
+  dropUnsupportedClaudeParams,
+} from './shared/claudeRequestPolicy.cjs';
+import { anthropicConversation } from './shared/anthropicMessages.cjs';
 
-// shared/providerRequestPolicy.cjs is the single wire-policy source for the
-// Electron main process (require) AND the bundled renderer (ES import). Node
+// shared/*.cjs is the single wire-policy source for this dev proxy (Node) AND
+// the bundled renderer (ES import). Node
 // handles the CJS natively (this config's own import above); the browser
 // pipeline cannot execute `module.exports`, so this transform appends the ESM
 // named-export list — the guarded `module.exports = …` assignment in the file
@@ -43,13 +48,7 @@ import {
 // Vitest consumes the same file as plain CJS through vite-node's interop, so
 // the module needs no second copy and the three transports ship ONE policy
 // implementation.
-const SHARED_POLICY_EXPORTS = [
-  'isExtendedThinkingModel',
-  'claudeThinkingBudgetTokens',
-  'anthropicShouldSendThinking',
-  'anthropicThinkingFields',
-  'anthropicCachedSystem',
-  'applyAnthropicCachePolicy',
+const PROVIDER_POLICY_EXPORTS = [
   'geminiThinkingParams',
   'isPrivateOrLoopbackHost',
   'isLinkLocalHost',
@@ -62,10 +61,6 @@ const SHARED_POLICY_EXPORTS = [
   'MAX_REDIRECT_HOPS',
   'isLocalBaseUrl',
   'normalizeProviderUrl',
-  'EXTENDED_THINKING_MODEL_RE',
-  'MIN_EFFECTIVE_THINKING_TOKENS',
-  'ANTHROPIC_DEFAULT_TEMPERATURE',
-  'THINKING_BUDGET_FRACTIONS',
   'GEMINI_THINKING_BUDGETS',
   'classifyReasoningGateway',
   'extractReasoningPayload',
@@ -83,6 +78,33 @@ const SHARED_POLICY_EXPORTS = [
   'PROVIDER_STREAM_TIMEOUT_MS',
   'PROVIDER_DISCOVERY_TIMEOUT_MS',
 ];
+
+const SHARED_POLICY_EXPORTS: Record<string, string[]> = {
+  '/shared/providerRequestPolicy.cjs': PROVIDER_POLICY_EXPORTS,
+  '/shared/claudeRequestPolicy.cjs': [
+    'isExtendedThinkingModel',
+    'claudeModelTraits',
+    'canForceToolCall',
+    'claudeThinkingBudgetTokens',
+    'anthropicShouldSendThinking',
+    'anthropicThinkingFields',
+    'claudeOutputCeiling',
+    'dropUnsupportedClaudeParams',
+    'anthropicCachedSystem',
+    'applyAnthropicCachePolicy',
+    'effectiveTemperature',
+    'EXTENDED_THINKING_MODEL_RE',
+    'MIN_EFFECTIVE_THINKING_TOKENS',
+    'ANTHROPIC_DEFAULT_TEMPERATURE',
+    'THINKING_BUDGET_FRACTIONS',
+  ],
+  '/shared/anthropicMessages.cjs': [
+    'anthropicContentBlocks',
+    'anthropicMessagesFromChat',
+    'anthropicConversation',
+    'anthropicToolCalls',
+  ],
+};
 
 /**
  * The provider/MCP fetcher this dev proxy hands the shared redirect walker.
@@ -110,8 +132,9 @@ function sharedProviderPolicyEsmInterop(): Plugin {
     enforce: 'pre' as const,
     transform(code: string, id: string): { code: string; map: null } | null {
       const file = id.split('?')[0].replace(/\\/g, '/');
-      if (!file.endsWith('/shared/providerRequestPolicy.cjs')) return null;
-      return { code: `${code}\nexport { ${SHARED_POLICY_EXPORTS.join(', ')} };\n`, map: null };
+      const match = Object.entries(SHARED_POLICY_EXPORTS).find(([path]) => file.endsWith(path));
+      if (!match) return null;
+      return { code: `${code}\nexport { ${match[1].join(', ')} };\n`, map: null };
     },
   };
 }
@@ -211,6 +234,7 @@ function devProviderProxy() {
               body.tool_choice = request.toolChoice || 'auto';
             }
             requestReasoningSideChannel(config, body, request.reasoningEffort);
+            dropUnsupportedClaudeParams(body);
           } else if (config.apiFormat === 'messages') {
             url = `${baseUrl}/messages`;
             if (apiKey) headers['x-api-key'] = apiKey;
@@ -220,30 +244,35 @@ function devProviderProxy() {
               .map((message: WireMessage) => contentToText(message.content))
               .filter((text: string) => text.length > 0)
               .join('\n\n');
-            body = { model: config.selectedModel, max_tokens: request.maxTokens ?? 4096, messages: messages.filter((message: WireMessage) => message?.role !== 'system').map((message: WireMessage) => ({ role: message.role, content: toAnthropicContent(message.content) })) };
+            const modelId = String(config.selectedModel || '');
+            const displayName = String(config.name || '');
+            const conversation = anthropicConversation({
+              messages,
+              tools: request.tools,
+              toolChoice: request.toolChoice,
+              canForceTool: canForceToolCall(modelId, displayName, config.thinkingCapable),
+            });
+            body = { model: config.selectedModel, max_tokens: request.maxTokens ?? 4096, ...conversation.fields };
             // Cache breakpoint on the stable system block (shared policy, O-58).
             // EVERY system row is joined, the same rule as the renderer and main:
             // keeping the first dropped the compaction digest / quick prefix.
             if (systemText) body.system = anthropicCachedSystem(systemText);
             body = applyAnthropicCachePolicy(body);
-            // Extended thinking + temperature come from the SHARED policy
-            // module — model-id list, effort-scaled budget, 1024 floor,
-            // 0.7-default temperature omitted while thinking is active —
-            // identical to the renderer/desktop by construction. (The old
-            // local copy here had a stale model-id regex that missed
-            // sonnet-5/opus-5, a fixed 0.35 budget ignoring the effort tier,
-            // and never sent temperature at all.)
+            // Thinking, effort and temperature come from the SHARED policy
+            // module, identical to the renderer and desktop by construction.
             const thinkingFields = anthropicThinkingFields({
-              modelId: String(config.selectedModel || ''),
-              displayName: String(config.name || ''),
+              modelId,
+              displayName,
               capabilityOverride: config.thinkingCapable,
               maxTokens: request.maxTokens,
               temperature: request.temperature,
               jsonMode: request.jsonMode,
               reasoningEffort: request.reasoningEffort,
+              toolContinuation: conversation.toolContinuation,
             });
             if (typeof thinkingFields.temperature === 'number') body.temperature = thinkingFields.temperature;
             if (thinkingFields.thinking) body.thinking = thinkingFields.thinking;
+            if (thinkingFields.output_config) body.output_config = thinkingFields.output_config;
           } else if (config.apiFormat === 'responses') {
             url = `${baseUrl}/responses`;
             if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
@@ -510,23 +539,6 @@ function contentToText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
   return content.filter((part: WirePart | null) => part?.type === 'text').map((part: WirePart) => part.text).join('');
-}
-
-function toAnthropicContent(content: unknown): Array<Record<string, unknown>> {
-  if (typeof content === 'string') return [{ type: 'text', text: content }];
-  if (!Array.isArray(content)) return [];
-  return content.map((part: WirePart | null) => {
-    if (part?.type === 'text') return { type: 'text', text: part.text };
-    const url = part?.image_url?.url || '';
-    const commaIndex = url.indexOf(',');
-    if (url.startsWith('data:') && commaIndex !== -1) {
-      const header = url.slice(5, commaIndex);
-      const mimeMatch = header.match(/^image\/(png|jpeg|webp|gif)\b/i);
-      const mediaType = mimeMatch ? `image/${mimeMatch[1].toLowerCase()}` : 'image/png';
-      return { type: 'image', source: { type: 'base64', media_type: mediaType, data: url.slice(commaIndex + 1) } };
-    }
-    return { type: 'image', source: { type: 'url', url } };
-  });
 }
 
 function extractMessagesThinking(content: unknown): string {

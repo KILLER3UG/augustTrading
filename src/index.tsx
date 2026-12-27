@@ -95,7 +95,13 @@ installNavModalityTracking();
 // audit found) left bytes in older profiles — one delete at boot, best-effort.
 try { localStorage.removeItem('trade_sidebar_open_v1'); } catch { /* private mode */ }
 workspaceOpening();
-void installTauriBridge().then(() => primeChatSessions()).finally(() => {
+// The public web demo opens on a labelled sample workspace. The flag is a build
+// constant, so every other build drops the import (services/demo/demoWorkspace).
+const seedDemo = async (): Promise<void> => {
+  if (import.meta.env.VITE_DEMO_WORKSPACE !== '1') return;
+  await (await import('./services/demo/demoWorkspace')).seedDemoWorkspace();
+};
+void installTauriBridge().then(seedDemo).then(() => primeChatSessions()).finally(() => {
   const root = ReactDOM.createRoot(rootElement);
   root.render(
     <React.StrictMode>
