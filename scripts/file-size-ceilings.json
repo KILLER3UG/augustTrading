@@ -16,7 +16,6 @@
   "src/hooks/useUserProfileLoader.ts": 672,
   "src/schemas/tradeAnalysis.ts": 914,
   "src/services/analysis/HybridIntelligenceService.ts": 1389,
-  "src/services/analysis/deskTools/handlers/marketHandlers.ts": 706,
   "src/services/analysis/marketTools.ts": 2169,
   "src/services/backtesting/LiveBacktestService.ts": 484,
   "src/services/backtesting/ModelPerformanceService.ts": 1397,

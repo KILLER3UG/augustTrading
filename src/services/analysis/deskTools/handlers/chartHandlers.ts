@@ -4,7 +4,7 @@ import { dataUnavailable } from '../../../../utils/harnessMarks';
 import { fullKlineRow } from '../../../../utils/klineRows';
 import { computeAtr14, evaluateChartDrawings } from '../../../trade/chartGeometry';
 import { fetchMarkIndex, fetchOrderBookDepth } from '../../MarketDataService';
-import { formatSpreadPct } from './marketHandlers';
+import { formatSpreadPct } from './allTimeframes';
 import { fetchKlinesTagged, spotMirrorSourceNote } from '../../KlineService';
 
 export const runGetChartView = async (
