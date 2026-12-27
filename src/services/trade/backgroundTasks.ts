@@ -281,17 +281,17 @@ export const buildTaskSnapshot = async (symbol: string): Promise<string> => {
 };
 
 const defaultDeps = (user: string): TaskDeps => ({
-    refusal: async () => (await import('./autonomyEngine')).backgroundCallRefusal(user),
+    refusal: async () => (await import('./autonomySettings')).backgroundCallRefusal(user),
     complete: async (prompt, system) => {
-        const engine = await import('./autonomyEngine');
-        const seat = await engine.resolveBackgroundSeat(user, 'maintenance');
+        const settings = await import('./autonomySettings');
+        const seat = await settings.resolveBackgroundSeat(user, 'maintenance');
         if (!seat) throw new Error('no background seat');
         try {
             const out = await seat.complete(prompt, system, { maxTokens: 300, temperature: 0.1 });
-            await engine.recordCall(user);
+            await settings.recordCall(user);
             return out;
         } catch (e) {
-            engine.noteProviderError();
+            settings.noteProviderError();
             throw e;
         }
     },

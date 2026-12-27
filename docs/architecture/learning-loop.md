@@ -153,8 +153,8 @@ are still written by exactly one pen — `src/services/learning/SkillFileService
 › `writeSkillFile` — and the Wave-2 autonomy loops add gated writers beside the
 heartbeat: the idle maintenance pass revises ONE **losing** skill per run through that same
 pen (duplicate scan + index/version gates still apply) — only when its calibration bucket has
-`SKILL_REVISE_MIN_FILLS`+ fills under `SKILL_REVISE_MAX_HIT`, from its graded failures, and the
-model may answer `NO_CHANGE` (`src/services/trade/autonomyEngine.ts` › `refineOneSkill`); a skill
+`SKILL_REVISE_MIN_FILLS`+ fills and a negative average result, from its graded failures, and the
+model may answer `NO_CHANGE` (`src/services/learning/skillRefinement.ts` › `refineOneSkill`); a skill
 with no losing record is never rewritten. The Skills bench flags
 losing calibration buckets as tighten/retire evidence (never an autonomous
 delete), and the post-mortem bridge writes memory candidates, never skill

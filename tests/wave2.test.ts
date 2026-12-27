@@ -28,7 +28,7 @@ const USER = 'Probe User';
 
 describe('Wave 2 invariants', () => {
     before(async () => {
-        const { initAutonomy } = await import('../src/services/trade/autonomyEngine');
+        const { initAutonomy } = await import('../src/services/trade/autonomySettings');
         await initAutonomy(USER);
         // The notebook store hydrates HERE — before any memory write — the
         // same boot read the app runs (see the Wave-1 gotcha).
@@ -244,7 +244,7 @@ describe('Wave 2 invariants', () => {
     });
 
     it('resolveBackgroundSeat routes per role: role override → default seat → first ready provider', async () => {
-        const { setAutonomySeat, setAutonomyRoleSeat } = await import('../src/services/trade/autonomyEngine');
+        const { setAutonomySeat, setAutonomyRoleSeat } = await import('../src/services/trade/autonomySettings');
         // Seed TWO ready providers so the routing has a choice.
         const { setPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
         await setPreferenceObject('provider_configs_v1', [
@@ -254,7 +254,7 @@ describe('Wave 2 invariants', () => {
         // No seats: first ready provider wins.
         await setAutonomySeat(undefined, USER);
         await setAutonomyRoleSeat('adversary', undefined, USER);
-        const { resolveBackgroundSeat } = await import('../src/services/trade/autonomyEngine');
+        const { resolveBackgroundSeat } = await import('../src/services/trade/autonomySettings');
         const none = await resolveBackgroundSeat(USER, 'adversary');
         assert.equal(none?.config.id, 'prov-fast', 'no seat: first ready provider');
         // Default background seat: every role routes to it.

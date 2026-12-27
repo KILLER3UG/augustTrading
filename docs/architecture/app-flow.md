@@ -22,10 +22,10 @@ and [learning-loop.md](learning-loop.md) (the memory loop in depth).
                                                                         adversaryReview (present_trade only)
                                                                                  │ pending_review → armed
                                                                                  ▼
- trackerService (60s heartbeat) ──▶ runDiagnosisPass ──▶ hindsight audit ──▶ autonomyEngine.notePostMortemLesson
+ trackerService (60s heartbeat) ──▶ runDiagnosisPass ──▶ hindsight audit ──▶ postMortemLessons.notePostMortemLesson
         ▲
         │
- autonomyEngine.ensureBackgroundLoops (2min tick) ──▶ sentinel / maintenance / bench flags
+ autonomyEngine.ensureBackgroundLoops (2min tick) ──▶ memory tidy-up / skill revision / bench flags
         │
  Tier 0 manifest ──▶ latest USER turn (never the frozen prefix)
 ```

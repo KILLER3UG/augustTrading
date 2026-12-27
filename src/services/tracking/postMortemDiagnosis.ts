@@ -240,18 +240,16 @@ const declinedToTeach = (raw: unknown): boolean => {
 
 /** Offer the lesson to the learning engine, which collects evidence before it uses one. Never fails the pass. */
 const offerLesson = (diagnosis: TrackedDiagnosis): void => {
-    void import('../trade/autonomyEngine')
-        .then(e => e.notePostMortemLesson({
-            id: diagnosis.id,
+    void import('../learning/postMortemLessons')
+        .then(m => m.notePostMortemLesson({
             tradeId: diagnosis.tradeId,
             lesson: diagnosis.lesson,
             when: diagnosis.when,
             action: diagnosis.action,
             source: diagnosis.source,
-            outcome: diagnosis.outcome,
             createdAt: diagnosis.createdAt,
         }))
-        .catch(() => { /* the engine keeps its own record */ });
+        .catch(() => { /* the lesson is lost, the diagnosis is not */ });
 };
 
 /** Ask the model about one trade, check the answer, and store the diagnosis or the reason there is none. */

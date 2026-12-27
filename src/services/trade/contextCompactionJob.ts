@@ -216,27 +216,15 @@ export const summarizeOnce = (
     return run;
 };
 
-/** Test hook. */
-
-/**
- * The provider-backed `complete` for callers that do not already own one.
- *
- * Deliberately lazy and deliberately NOT exported from a provider module: the
- * summarizer must stay importable (and contract-testable) without pulling the
- * provider stack, and the caller must be able to skip the whole feature when no
- * provider is ready. Reuses the SAME plumbing as the memory consolidation pass —
- * first ready provider, one non-streaming call, no model hardcoded.
- */
+/** The model call that shortens a chat, or null when no provider is ready. The provider code is imported here so that the
+ *  rest of this file stays light. */
 export const resolveCompactionComplete = async (): Promise<((prompt: string) => Promise<string>) | null> => {
     try {
-        const [{ getQuickResponse }, engine] = await Promise.all([
+        const [{ getQuickResponse }, { resolveBackgroundSeat }] = await Promise.all([
             import('../providers/GenericProviderService'),
-            import('./../trade/autonomyEngine'),
+            import('./autonomySettings'),
         ]);
-        // Per-role routing: the compaction summarizer runs on the role seat
-        // when one is configured (a fast/local seat keeps this cheap), else
-        // the first ready provider as before.
-        const seat = await engine.resolveBackgroundSeat(getActiveUsername?.() ?? undefined, 'compaction');
+        const seat = await resolveBackgroundSeat(getActiveUsername?.() ?? undefined, 'compaction');
         const config = seat?.config ?? getReadyProviders(await loadProviderConfigs())[0];
         if (!config) return null;
         return (prompt: string) => getQuickResponse(

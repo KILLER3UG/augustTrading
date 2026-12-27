@@ -129,7 +129,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         });
         const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
         await initMemoryFiles(USER);
-        const { initAutonomy, setAutonomyMode } = await import('../src/services/trade/autonomyEngine');
+        const { initAutonomy, setAutonomyMode } = await import('../src/services/trade/autonomySettings');
         await initAutonomy(USER);
         await setAutonomyMode('autonomous', USER);
         const { __resetSentinelForTests } = await import('../src/services/trade/sentinelLoop');
@@ -138,7 +138,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
     after(() => { server?.close(); });
 
     it('model SILENT_MAINTAIN expires the named AI drawing, never a user shape, no chat spam, undo works', async () => {
-        const engine = await import('../src/services/trade/autonomyEngine');
+        const { evaluateSentinelTrigger } = await import('../src/services/trade/sentinelRun');
         const { drawingsControl } = await import('../src/services/trade/drawingsControl');
         const { __resetAutonomyLedgerForTests, listAutonomyRecords, undoAutonomyRecord } = await import('../src/services/trade/autonomyLedger');
         const { __resetSentinelForTests, getPendingSentinelNotices } = await import('../src/services/trade/sentinelLoop');
@@ -166,7 +166,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
             reason: 'invalidation_break',
         });
         const callsBefore = requests.length;
-        const result = await engine.evaluateSentinelTrigger(
+        const result = await evaluateSentinelTrigger(
             {
                 source: 'drawing_watch', symbol, sid,
                 event: {
@@ -199,7 +199,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
     });
 
     it('the model naming a USER drawing is refused silently (isolation contract)', async () => {
-        const engine = await import('../src/services/trade/autonomyEngine');
+        const { evaluateSentinelTrigger } = await import('../src/services/trade/sentinelRun');
         const { drawingsControl } = await import('../src/services/trade/drawingsControl');
         const { __resetAutonomyLedgerForTests, listAutonomyRecords } = await import('../src/services/trade/autonomyLedger');
         await __resetAutonomyLedgerForTests(USER);
@@ -215,7 +215,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
             drawingShortId: '#D1',
             reason: 'overreach',
         });
-        const result = await engine.evaluateSentinelTrigger(
+        const result = await evaluateSentinelTrigger(
             {
                 source: 'drawing_watch', symbol: 'SOLUSDT', sid,
                 event: {
@@ -235,7 +235,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
     });
 
     it('ALERT_TRADER reaches the harness queue and drains ONLY when the session is idle', async () => {
-        const engine = await import('../src/services/trade/autonomyEngine');
+        const { evaluateSentinelTrigger } = await import('../src/services/trade/sentinelRun');
         const { drainSentinelNoticesWhenIdle, getPendingSentinelNotices, __resetSentinelForTests } = await import('../src/services/trade/sentinelLoop');
         __resetSentinelForTests();
 
@@ -244,7 +244,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
             summary: 'BTCUSDT crossed the trendline cleanly.',
             drawingShortId: '#T1',
         });
-        const result = await engine.evaluateSentinelTrigger(
+        const result = await evaluateSentinelTrigger(
             {
                 source: 'drawing_watch', symbol: 'BTCUSDT', sid: 'sess-auto-1',
                 event: {
@@ -269,8 +269,8 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
     });
 
     it('paused halts model calls and maintain — but an armed watch alert still flows', async () => {
-        const engine = await import('../src/services/trade/autonomyEngine');
-        const { setAutonomyMode } = engine;
+        const { evaluateSentinelTrigger } = await import('../src/services/trade/sentinelRun');
+        const { setAutonomyMode } = await import('../src/services/trade/autonomySettings');
         const { drawingsControl } = await import('../src/services/trade/drawingsControl');
         const { getPendingSentinelNotices, drainSentinelNoticesWhenIdle, __resetSentinelForTests } = await import('../src/services/trade/sentinelLoop');
         __resetSentinelForTests();
@@ -286,7 +286,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         // The model would say SILENT_MAINTAIN — paused must neither call it
         // nor execute the mutation.
         nextSentinelDecision = JSON.stringify({ action: 'SILENT_MAINTAIN', drawingShortId: '#D1', reason: 'stale' });
-        const r1 = await engine.evaluateSentinelTrigger(
+        const r1 = await evaluateSentinelTrigger(
             {
                 source: 'drawing_watch', symbol: 'BTCUSDT', sid,
                 event: {
@@ -305,7 +305,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
 
         // An armed watch's deterministic alert still wakes the trader.
         nextSentinelDecision = JSON.stringify({ action: 'SILENT_DISMISS' }); // model would say nothing anyway
-        const r2 = await engine.evaluateSentinelTrigger(
+        const r2 = await evaluateSentinelTrigger(
             {
                 source: 'plan_level', symbol: 'BTCUSDT', sid,
                 plan: {
@@ -323,14 +323,14 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
     });
 
     it('an exhausted background budget degrades to the deterministic path', async () => {
-        const engine = await import('../src/services/trade/autonomyEngine');
-        const { __forceBudgetForTests } = engine;
+        const { evaluateSentinelTrigger } = await import('../src/services/trade/sentinelRun');
+        const { __forceBudgetForTests } = await import('../src/services/trade/autonomySettings');
         const { drainSentinelNoticesWhenIdle, __resetSentinelForTests } = await import('../src/services/trade/sentinelLoop');
         __resetSentinelForTests();
         __forceBudgetForTests(USER);
         const callsBefore = requests.length;
         nextSentinelDecision = JSON.stringify({ action: 'ALERT_TRADER', summary: 'should not be reached via model' });
-        const result = await engine.evaluateSentinelTrigger(
+        const result = await evaluateSentinelTrigger(
             {
                 source: 'drawing_watch', symbol: 'ETHUSDT', sid: 'sess-auto-1',
                 event: {
@@ -350,18 +350,20 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
     });
 
     it('post-mortem lessons promote only past the floors; risk-shaped lessons never auto-promote', async () => {
-        const engine = await import('../src/services/trade/autonomyEngine');
+        const settings = await import('../src/services/trade/autonomySettings');
+        const { notePostMortemLesson, __resetPostMortemLessonsForTests } = await import('../src/services/learning/postMortemLessons');
         const { __resetAutonomyLedgerForTests, listAutonomyRecords } = await import('../src/services/trade/autonomyLedger');
         const { listProfileMemories } = await import('../src/services/learning/profileMemory');
         await __resetAutonomyLedgerForTests(USER);
-        engine.__resetAutonomyEngineForTests();
-        await engine.initAutonomy(USER);
-        await engine.setAutonomyMode('autonomous', USER);
+        settings.__resetAutonomySettingsForTests();
+        __resetPostMortemLessonsForTests();
+        await settings.initAutonomy(USER);
+        await settings.setAutonomyMode('autonomous', USER);
 
-        const base = { source: 'signal', outcome: 'lost' };
+        const base = { source: 'signal' };
         // One lesson: held as a candidate, nothing promoted.
-        await engine.notePostMortemLesson({
-            ...base, id: 'd1', tradeId: 't1',
+        await notePostMortemLesson({
+            ...base, tradeId: 't1',
             lesson: 'Skip entries when the 15m RSI disagrees with the 1D trend.',
             when: '15m RSI against the 1D trend', action: 'skip the entry',
             createdAt: '2026-11-18T10:00:00.000Z',
@@ -372,14 +374,14 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         assert.ok(records.some(r => r.summary.includes('held as a candidate')), 'the candidate is auditable');
 
         // Two more DISTINCT trades on DIFFERENT days, same pattern → promotion.
-        await engine.notePostMortemLesson({
-            ...base, id: 'd2', tradeId: 't2',
+        await notePostMortemLesson({
+            ...base, tradeId: 't2',
             lesson: 'Skip entries when the 15m RSI disagrees with the 1D trend.',
             when: '15m RSI against the 1D trend', action: 'skip the entry',
             createdAt: '2026-11-19T10:00:00.000Z',
         });
-        await engine.notePostMortemLesson({
-            ...base, id: 'd3', tradeId: 't3',
+        await notePostMortemLesson({
+            ...base, tradeId: 't3',
             lesson: 'Skip entries when the 15m RSI disagrees with the 1D trend.',
             when: '15m RSI against the 1D trend', action: 'skip the entry',
             createdAt: '2026-11-20T10:00:00.000Z',
@@ -394,8 +396,8 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
 
         // Risk-shaped: even past the floors, the engine only recommends.
         for (const [i, day] of ['2026-11-18', '2026-11-19', '2026-11-20'].entries()) {
-            await engine.notePostMortemLesson({
-                ...base, id: `d4${i}`, tradeId: `t4${i}`,
+            await notePostMortemLesson({
+                ...base, tradeId: `t4${i}`,
                 lesson: 'Cut risk per trade when the session guard pauses twice.',
                 when: 'two guard pauses in one session', action: 'reduce size',
                 createdAt: `${day}T10:00:00.000Z`,
@@ -408,7 +410,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
     });
 
     it('the idle maintenance pass prunes memory (undoable) and never rewrites a skill without a losing record', async () => {
-        const engine = await import('../src/services/trade/autonomyEngine');
+        const { runMaintenancePass } = await import('../src/services/trade/autonomyEngine');
         const { __resetAutonomyLedgerForTests, listAutonomyRecords, undoAutonomyRecord } = await import('../src/services/trade/autonomyLedger');
         const { rememberProfileMemory, getProfileMemory, listProfileMemories } = await import('../src/services/learning/profileMemory');
         const { getSkill } = await import('../src/services/learning/SkillFileService');
@@ -432,7 +434,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         // restore exactly what was there, whatever composition the pen uses.
         const { getSkill: skillBeforeRefine } = await import('../src/services/learning/SkillFileService');
         const skillContentBefore = skillBeforeRefine('trend-discipline')?.file.content ?? '';
-        const notes = await engine.runMaintenancePass(USER);
+        const notes = await runMaintenancePass(USER);
         assert.ok(notes.some(n => n.includes('Pruned')), `memory prune applied: ${notes.join(' | ')}`);
         assert.equal(getProfileMemory('auto-tf-pref-dupe', USER), undefined, 'the redundant row is gone');
         assert.ok(getProfileMemory('auto-tf-pref', USER), 'the keeper survives');

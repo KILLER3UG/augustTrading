@@ -1,21 +1,8 @@
 /**
- * autonomyLedger — the reversible audit trail for autonomous mutations.
+ * The activity feed: what August changed in the background, and how to undo each change.
  *
- * The autonomy engine's ruling is OPTIMISTIC: a valid autonomous mutation
- * executes immediately instead of waiting on a human modal, and THIS module is
- * what makes that safe. Every mutation appends a compact record that carries
- * enough snapshot to UNDO the write, and the activity feed offers one-click
- * revert. Nothing here re-derives subsystem logic: each undo payload is
- * interpreted by the same seam that made the write (profileMemory for memory,
- * SkillFileService.writeSkillFile for skills, the drawings control for chart).
- *
- * Shape rules:
- *  - The record is DATA, never a closure — it persists to
- *    `autonomy_ledger_v1_<user>` (capped), so undo survives a reload.
- *  - `undoneAt` marks a reverted record; undoing is itself append-only
- *    history, never a deletion.
- *  - A record WITHOUT an undo payload is still legal (an observation, or an
- *    action whose revert is the older record it superseded).
+ * August makes these changes without asking, so each record holds what is needed to put the old state back. It is plain
+ * data, so undo still works after a restart.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -23,10 +10,10 @@ import { createEmitter } from '../../utils/emitter';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 import { writeSkillFile, skillLibraryVersion, listSkillFiles, contentVersion, getSkill } from '../learning/SkillFileService';
 
-/** `agent`: an external agent's write through the agent bridge (services/infrastructure/agentBridgeService). */
+/** `agent` is an outside agent that writes through Agent access. */
 export type AutonomySubsystem = 'memory' | 'skill' | 'chart' | 'watch' | 'sentinel' | 'learning' | 'agent';
 
-/** The persisted revert instruction. One variant per subsystem seam. */
+/** How to undo a change, by the kind of thing that changed. */
 export type AutonomyUndo =
     | { kind: 'memory-forget'; slug: string }
     | { kind: 'memory-restore'; entry: { slug: string; name?: string; title?: string; description: string; kind: string; body: string } }
@@ -39,7 +26,7 @@ export interface AutonomyRecord {
     id: string;
     at: number;
     subsystem: AutonomySubsystem;
-    /** One human-readable line — the feed renders exactly this. */
+    /** The line the feed shows. */
     summary: string;
     undo?: AutonomyUndo;
     undoneAt?: number;
@@ -48,7 +35,6 @@ export interface AutonomyRecord {
 const KEY_PREFIX = 'autonomy_ledger_v1_';
 const LEDGER_CAP = 100;
 
-/** The ledger changed. Snapshot iteration; a listener's throw escapes to the writer. */
 const ledgerChanges = createEmitter({ isolateErrors: false });
 let cache: { user: string; records: AutonomyRecord[] } | null = null;
 
@@ -56,8 +42,7 @@ const keyFor = (username: string): string => `${KEY_PREFIX}${(username || 'defau
 
 export const subscribeAutonomyLedger = ledgerChanges.subscribe;
 
-/** The in-flight persist, awaited by readers so an append is visible to the
- *  very next list call (the feed opens right after a loop acts). */
+/** The save in progress. Readers wait for it, so they see a record that was just added. */
 let pendingWrite: Promise<void> = Promise.resolve();
 
 const readRecords = async (username: string): Promise<AutonomyRecord[]> => {
@@ -81,10 +66,7 @@ const writeRecords = async (username: string, records: AutonomyRecord[]): Promis
     ledgerChanges.emit();
 };
 
-/** Append one record (newest first, capped). The CACHE updates synchronously
- *  when this user's records are already loaded, so a reader that runs right
- *  after a loop acted sees the record immediately; the persist chains behind
- *  any in-flight write. */
+/** Adds a record at the top and drops the oldest over the limit. Saving happens in the background. */
 export const appendAutonomyRecord = (
     record: Omit<AutonomyRecord, 'id' | 'at' | 'undoneAt'> & { at?: number },
     username: string = getActiveUsername(),
@@ -110,7 +92,6 @@ export const appendAutonomyRecord = (
     return full;
 };
 
-/** The feed's source of truth (async — the store lives in Preferences). */
 export const listAutonomyRecords = async (username: string = getActiveUsername()): Promise<AutonomyRecord[]> => {
     await pendingWrite.catch(() => { /* a failed persist still serves the cache */ });
     return readRecords(username);
@@ -119,16 +100,13 @@ export const listAutonomyRecords = async (username: string = getActiveUsername()
 export const isAutonomyRecordUndone = (record: AutonomyRecord): boolean =>
     typeof record.undoneAt === 'number';
 
-/** True when a record still carries a live revert (used to gate the Undo button). */
+/** Whether to show the Undo button. */
 export const canUndoAutonomyRecord = (record: AutonomyRecord): boolean =>
     !!record.undo && record.undo.kind !== 'none' && !isAutonomyRecordUndone(record);
 
 /**
- * Revert one record through the seam that made the write. The undo payloads
- * dynamic-import their subsystem so the ledger stays import-light and cycle
- * free. The record is marked `undoneAt` whether or not the revert throws —
- * a failed undo surfaces through the thrown error, and a second click must
- * never double-apply.
+ * Undoes one change, through the same code that made it. The record stays in the feed, marked as undone. When undoing
+ * throws, it is not marked, so the trader can try again.
  */
 export const undoAutonomyRecord = async (
     id: string,
@@ -167,10 +145,7 @@ export const undoAutonomyRecord = async (
             break;
         }
         case 'skill-restore': {
-            // The ONE pen (writeSkillFile), same gates as a model write: the
-            // restore must read the CURRENT bytes and pass their version, or
-            // the stale-index refusal fires — undoing an edit the engine no
-            // longer owns would otherwise clobber a later human edit.
+            // The save refuses a version that is not the current one, so pass the version as it is now.
             const current = getSkill(undo.slug);
             const all = listSkillFiles();
             await writeSkillFile({
@@ -201,7 +176,6 @@ export const undoAutonomyRecord = async (
     await pendingWrite;
 };
 
-/** Test hook: wipe the cache + backing key for one user. */
 export const __resetAutonomyLedgerForTests = async (username: string = getActiveUsername()): Promise<void> => {
     await pendingWrite.catch(() => { /* whatever was in flight is obsolete */ });
     cache = null;

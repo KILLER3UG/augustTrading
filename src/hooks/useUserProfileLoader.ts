@@ -380,15 +380,9 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             const { initTracker } = await import('../services/tracking/trackerService');
             await initTracker(username);
             if (isStale()) return;
-            // The autonomy engine: hydrate this profile's mode/seat cache and
-            // start the background heartbeat (self-throttling; every loop
-            // re-checks mode, budget, backoff and the memory switch at fire
-            // time, so a paused or memory-OFF desk stays inert). Lazy import:
-            // the engine must not sit in the eager startup graph.
-            await import('../services/trade/autonomyEngine')
-                .then(m => m.initAutonomy(username))
-                .then(() => import('../services/trade/autonomyEngine'))
-                .then(m => m.ensureBackgroundLoops());
+            // The background work. Imported here so the app starts without loading it.
+            await import('../services/trade/autonomySettings').then(m => m.initAutonomy(username));
+            await import('../services/trade/autonomyEngine').then(m => m.ensureBackgroundLoops());
             if (isStale()) return;
             await initConfluenceService();
             if (isStale()) return;
