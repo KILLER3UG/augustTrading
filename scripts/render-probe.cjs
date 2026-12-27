@@ -4935,6 +4935,35 @@ async function main() {
         check('no surface scrolls the page sideways at phone width',
             wideAtPhone.length === 0, wideAtPhone.join(' | '));
 
+        // The desk's top bar held one 44px line whatever the width, so on a
+        // phone its labels printed over each other. The page never scrolled
+        // sideways, so the check above could not see it.
+        await navTo('Analyze');
+        await sleep(600);
+        const barClashes = [];
+        for (const width of [430, 390]) {
+            await page.setViewportSize({ width, height: 860 });
+            await sleep(400);
+            barClashes.push(...await page.evaluate((w) => {
+                const bar = document.querySelector('[data-testid="ticker-bar"]');
+                if (!bar) return [`${w}: no ticker bar`];
+                const items = [...bar.querySelectorAll('button, [data-testid="hero-price"], [data-testid="stale-feed-chip"]')]
+                    .map(el => ({ name: (el.dataset.testid || el.textContent || '').slice(0, 30), r: el.getBoundingClientRect() }))
+                    .filter(x => x.r.width > 0 && x.r.height > 0);
+                const out = items.filter(x => x.r.right > w + 1).map(x => `${w}: ${x.name} is off screen`);
+                items.forEach((a, i) => items.slice(i + 1).forEach((b) => {
+                    const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+                    const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+                    if (x > 2 && y > 2) out.push(`${w}: ${a.name} over ${b.name}`);
+                }));
+                return out;
+            }, width));
+        }
+        check('no two controls of the desk top bar overlap at phone width',
+            barClashes.length === 0, barClashes.slice(0, 6).join(' | '));
+        await page.setViewportSize({ width: 430, height: 860 });
+        await navTo(surfaces[surfaces.length - 1].label);
+
         // The old four-tab fallback used to reappear exactly here. With the
         // rail away there must be no destination switch on screen at all.
         const phoneTabsBefore = await page.evaluate(() => {

@@ -63,7 +63,7 @@ const NarrowTabsTrigger: React.FC<NarrowTabsTriggerProps> = ({
                     <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setOpen(false)} />
                     <div
                         data-testid="narrow-tabs-sheet"
-                        className="motion-popover-down absolute left-0 top-full z-shield mt-1.5 w-64 rounded-card border border-hairline bg-surface-panel p-1.5 shadow-elevated"
+                        className="motion-popover-down fixed inset-x-3 top-14 z-shield rounded-card border border-hairline bg-surface-panel p-1.5 shadow-elevated"
                     >
                         <div className="max-h-56 space-y-0.5 overflow-y-auto custom-scrollbar">
                             {tabs.map(tab => (
