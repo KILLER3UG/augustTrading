@@ -20,7 +20,7 @@
   "src/components/trade/panels/ChatTranscriptList.tsx": 1164,
   "src/components/trade/panels/ChatWorkTimeline.tsx": 841,
   "src/components/trade/panels/TradeProposalCard.tsx": 709,
-  "src/hooks/useAnalysisPipeline.ts": 1765,
+  "src/hooks/useAnalysisPipeline.ts": 1031,
   "src/hooks/useDecisionCardHandlers.ts": 596,
   "src/hooks/useTradeJournalActions.ts": 512,
   "src/hooks/useTradeLogging.ts": 1202,

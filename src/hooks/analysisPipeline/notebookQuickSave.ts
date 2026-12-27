@@ -1,13 +1,7 @@
 /**
- * Pipeline stage module — Trader Notebook quick-save short-circuit.
- *
- * Extracted verbatim from useAnalysisPipeline's send path: "save this to the
- * notebook" short-circuits the ensemble — no chart analysis, just the
- * notebook write + a confirmation message. The model reads the current
- * notebook index and decides skip / append / create (see
- * writeNotebookNoteFromRequest). Self-contained: it reads the conversation
- * through `messagesRef` and writes through `updateMessages`, both passed in,
- * so it is unit-testable without mounting the hook.
+ * "Save this to the notebook": writes a note and confirms it in the chat, with no
+ * analysis run. The model reads the notebook index and decides whether to add a
+ * note, extend one, or skip.
  */
 
 import { Message, MessageRole } from '../../types';
@@ -17,17 +11,14 @@ import { writeModelNote } from '../../services/learning/MemoryFilesService';
 import { writeNotebookNoteFromRequest } from '../../services/learning/NotebookWriterService';
 import { toolActionStamp } from '../../utils/toolActions';
 
-// ─── Trader Notebook quick-save intent ────────────────────────────────────
-// "Save this to the notebook / write it down in my memory / add this to my
-// notes" — anchored on a memory noun so plain phrases ("note that…",
-// "remember to…") never hijack a normal analysis.
+// Needs a notebook word next to a save word, so "note that…" or "remember to…" in
+// a normal question does not match.
 const NOTEBOOK_SAVE_PATTERN = /\b(save|store|write|add|log|remember|record|put)\b[^\n]{0,60}\b(notebook|memory|journal|diary|notes?)\b|\b(notebook|memory|journal|diary|notes?)\b[^\n]{0,60}\b(save|store|write|add|log|remember|record|put)\b/i;
 
-/** Whether the prompt asks for a notebook quick-save (see NOTEBOOK_SAVE_PATTERN). */
 export const isNotebookQuickSaveRequest = (input: string): boolean => NOTEBOOK_SAVE_PATTERN.test(input);
 
 interface NotebookQuickSaveDeps {
-    /** Settings → Memory model, else the first enabled provider's config. */
+    /** The Settings → Memory model, or the first ready provider. */
     provider: ProviderConfig | null | undefined;
     setLoadingMessage: (message: string | null) => void;
     messagesRef: { current: Message[] };
@@ -35,19 +26,13 @@ interface NotebookQuickSaveDeps {
     activeConversationId: string | null;
 }
 
-/**
- * Run the notebook quick-save and report the outcome in-chat (success,
- * nothing-written, or failure). Resolves once the confirmation message is
- * on the thread — the caller then consumes the send (this was never an
- * analysis run).
- */
+/** Resolves once the result, good or bad, is in the chat. */
 export const runNotebookQuickSave = async (effectiveInput: string, deps: NotebookQuickSaveDeps): Promise<void> => {
     const { provider, setLoadingMessage, messagesRef, updateMessages, activeConversationId } = deps;
     try {
         setLoadingMessage('Writing to your notebook…');
         const username = getActiveUsername();
-        // Give the model something concrete to write about: the most
-        // recent analysis card in this conversation, if any.
+        // The latest analysis in this conversation gives the note something concrete.
         let notebookContext = '';
         for (let i = messagesRef.current.length - 1; i >= 0; i--) {
             const a = messagesRef.current[i].analysis;
@@ -65,7 +50,7 @@ export const runNotebookQuickSave = async (effectiveInput: string, deps: Noteboo
                 role: MessageRole.AI,
                 text: `📓 **Saved to your Trader Notebook** — \`${note.folder}/${file.name}\` (${note.decision === 'append' ? 'appended a new section to the existing file' : 'new file'}).\n\nThe model will read this on every future analysis. Manage everything in **Settings → Memory**.`,
                 createdAt: new Date().toISOString(),
-                // status row for the model-authored write.
+                // The status row under the message.
                 toolActions: [{
                     at: toolActionStamp(), speaker: 'Coach', tool: 'notebook_note', ok: true,
                     verb: note.decision === 'append' ? 'appended' : 'created',
