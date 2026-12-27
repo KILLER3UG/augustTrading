@@ -67,11 +67,12 @@ const describeTimeframe = (tf: Timeframe, klines: Kline[], includeCandles: boole
     const first = candles[0];
     const spanPct = first.open ? ((last.close - first.open) / first.open * 100).toFixed(2) : '0';
     const formations = reads.detectCandleFormations(candles);
-    const dp = last.close >= 1000 ? 0 : 2;
-    const atr = Number.isFinite(ind.atr) && ind.atr > 0 ? ` · ATR14 ${Number(ind.atr.toFixed(dp + 1))}` : '';
+    // Whole numbers are enough for an expensive coin. Below that keep every decimal, or a cheap coin's average reads as 0.
+    const price = (value: number, decimals = 0): number => last.close >= 1000 ? Number(value.toFixed(decimals)) : value;
+    const atr = Number.isFinite(ind.atr) && ind.atr > 0 ? ` · ATR14 ${price(ind.atr, 1)}` : '';
     return [
         `## ${tf} — ${reads.describeMarketStructure(candles)}`,
-        `close ${last.close} (${spanPct}% over ${candles.length} bars) · EMA20 ${Number(ind.ema.ema20.toFixed(dp))} / EMA50 ${Number(ind.ema.ema50.toFixed(dp))} · RSI14 ${ind.rsi.rsi14.toFixed(1)} (${ind.rsiTrend}) · MACD ${ind.macd.trend}${atr}`,
+        `close ${last.close} (${spanPct}% over ${candles.length} bars) · EMA20 ${price(ind.ema.ema20)} / EMA50 ${price(ind.ema.ema50)} · RSI14 ${ind.rsi.rsi14.toFixed(1)} (${ind.rsiTrend}) · MACD ${ind.macd.trend}${atr}`,
         formations.length > 0 ? `formations: ${formations.join('; ')}` : 'formations: none named in the last 12 bars',
         ...(includeCandles ? ['candles (last 8, oldest→newest):', ...candles.slice(-8).map(compactKlineRow)] : []),
     ].join('\n');
