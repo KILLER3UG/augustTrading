@@ -71,6 +71,8 @@ export interface ExchangeClosedFill {
     leverage?: number | null;
     openedAt?: number | null;
     closedAt: number;
+    /** Part of the position is still open, so this is its result so far. */
+    stillOpen?: boolean;
 }
 
 export interface ExchangeAccountSnapshot {

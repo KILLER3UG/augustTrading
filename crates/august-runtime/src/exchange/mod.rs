@@ -5,6 +5,7 @@
 //! vault (`<appData>/exchange-vault.json`) and every order requires a single-use
 //! 60-second confirmation token minted by `preview_order`.
 
+mod binance_history;
 mod binance_leftovers;
 mod binance_orders;
 pub mod clients;
@@ -135,6 +136,9 @@ pub struct ExchangeClosedFill {
     pub leverage: Option<u32>,
     pub opened_at: Option<u64>,
     pub closed_at: u64,
+    /// Part of the position is still open, so this is its result so far.
+    #[serde(default)]
+    pub still_open: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -41,6 +41,9 @@ Range: `v1.13.0..main`. Trade Log entry/exit indicator snapshots with win/loss p
   once in the win rate, the strategy scores, the win and loss counts and the exports, with the profit it banked after
   costs. It reads "Win so far" or carries a **Partial** tag. When the rest closes, the net of all parts decides, so a
   banked profit that the rest gives back ends as a loss. A part closed at a loss counts the same way.
+- **Real trades on Binance and OKX are logged once:** a Binance position is now one trade with its net result after fees
+  and funding, not one trade per exit. An OKX position synced after a partial close and again after the full close is
+  updated instead of added twice. Rows that were already added twice are joined on the next **Test & sync**.
 - **Learning reads one paper trade as one trade:** the trade autopsy counted every exit as its own trade, so a winner
   whose last part was stopped out was read as a win and a loss. Lessons still wait until the whole trade is closed.
 

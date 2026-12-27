@@ -15,6 +15,7 @@ import { tickPriceMoveOf } from '../paper/paperPriceMove';
 import { EXIT_LABEL, paperTradeResults, type PaperOutcome } from '../paper/paperReadout';
 import { isSimulatedTrade } from '../tracking/paperExecution';
 import { fmtChartPrice } from '../../utils/axisPriceFormat';
+import { countedOutcome, isPartlyClosed } from '../../utils/countedResult';
 import { parsePrice } from '../../utils/parsePrice';
 
 export interface TradeExit {
@@ -256,17 +257,19 @@ const loggedRecord = (t: LoggedTrade): Omit<TradeRecord, 'number'> => {
         const value = text === undefined || text === null ? NaN : parsePrice(String(text));
         return Number.isFinite(value) ? value : null;
     };
-    const closedAt = time(t.outcomeResolvedAt) ?? time(t.timestamp);
-    const result: PaperOutcome = t.outcome === TradeOutcome.WIN
+    const stillOpen = isPartlyClosed(t);
+    const closedAt = stillOpen ? null : time(t.outcomeResolvedAt) ?? time(t.timestamp);
+    const counted = countedOutcome(t);
+    const result: PaperOutcome = counted === TradeOutcome.WIN
         ? 'win'
-        : t.outcome === TradeOutcome.BREAKEVEN
+        : counted === TradeOutcome.BREAKEVEN
             ? 'even'
             : 'loss';
     const indicatorsAtEntry = t.indicatorsAtEntry ?? null;
     const indicatorsAtExit = t.indicatorsAtExit ?? null;
     const attribution = analyzeTradeOutcomePatterns({
         side: a?.direction === 'Short' ? 'short' : 'long',
-        outcome: result,
+        outcome: stillOpen ? 'open' : result,
         netPnlUsd: t.pnlAmount ?? null,
         mfeR: t.resolutionRecord?.mfeR ?? null,
         maeR: t.resolutionRecord?.maeR !== undefined ? Math.abs(t.resolutionRecord.maeR) : null,
@@ -278,7 +281,7 @@ const loggedRecord = (t: LoggedTrade): Omit<TradeRecord, 'number'> => {
         coin: a?.coinName || NOT_RECORDED,
         side: a?.direction === 'Short' ? 'short' : 'long',
         result,
-        stillOpen: false,
+        stillOpen,
         strategy: a?.activeStrategies?.[0] || a?.strategy || null,
         timeframe: a?.chartInterval ?? null,
         openedBy: null, closedBy: null, closeReason: null, orderType: null,
@@ -345,7 +348,7 @@ export const buildTradeRecords = (
     const real = logged.filter(t =>
         !t.paper
         && !isSimulatedTrade(t)
-        && (t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS || t.outcome === TradeOutcome.BREAKEVEN),
+        && [TradeOutcome.WIN, TradeOutcome.LOSS, TradeOutcome.BREAKEVEN].includes(countedOutcome(t)),
     );
     return [
         ...[...ids].map(id => {
