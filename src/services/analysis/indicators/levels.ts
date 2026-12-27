@@ -69,39 +69,35 @@ export const pivotPoints = (bars: readonly Kline[]): PivotResult => {
     };
 };
 
-/** The last turn of at least `deviation` percent. `confirmed` is false when the price never turned that far. */
+/** The last high or low that the closes turned away from by at least `deviation` percent. `confirmed` is false when
+ *  there is none. The first candle never counts, since what came before it is unknown. */
 export const zigzag = (bars: readonly Kline[], deviation = 5): { point: { index: number; price: number }; label: 'high' | 'low'; confirmed: boolean } => {
     if (bars.length < 3) return { point: { index: bars.length - 1, price: 0 }, label: 'high', confirmed: false };
     const closes = bars.map(b => b.close);
-    let lastIndex = 0;
-    let lastPrice = closes[0];
+    let index = 0;
     let label: 'high' | 'low' = 'high';
+    let trend: 'up' | 'down' | null = null;
+    let top = 0;
+    let bottom = 0;
     for (let i = 1; i < closes.length; i++) {
-        const move = ((closes[i] - lastPrice) / lastPrice) * 100;
-        if (label === 'high' && move <= -deviation) {
-            lastIndex = i - 1;
-            lastPrice = closes[lastIndex];
-            label = 'low';
-        } else if (label === 'low' && move >= deviation) {
-            lastIndex = i - 1;
-            lastPrice = closes[lastIndex];
-            label = 'high';
+        if (closes[i] >= closes[top]) top = i;
+        if (closes[i] <= closes[bottom]) bottom = i;
+        if (trend !== 'down' && (1 - closes[i] / closes[top]) * 100 >= deviation) {
+            [index, label, trend, bottom] = [top, 'high', 'down', i];
+        } else if (trend !== 'up' && (closes[i] / closes[bottom] - 1) * 100 >= deviation) {
+            [index, label, trend, top] = [bottom, 'low', 'up', i];
         }
     }
-    return { point: { index: lastIndex, price: rounded(lastPrice) }, label, confirmed: lastIndex > 0 || label === 'low' };
+    return { point: { index, price: rounded(closes[index]) }, label, confirmed: index > 0 };
 };
 
-/** The nearest bar whose high or low beats the bars on both sides. A high is 'bearish', a low 'bullish'. */
+/** The nearest bar whose high or low beats the two bars on each side. A high is 'bearish', a low 'bullish'. */
 export const williamsFractal = (bars: readonly Kline[], lookback = 60): { type: 'bullish' | 'bearish' | 'none'; index: number } => {
-    const n = Math.min(5, Math.floor(bars.length / 2));
-    for (let i = bars.length - 2; i >= Math.max(n, bars.length - lookback); i--) {
-        if (i + n >= bars.length) continue;
-        let isHigh = true;
-        let isLow = true;
-        for (let j = i - n; j <= i + n; j++) {
-            if (bars[j].high >= bars[i].high && j !== i) isHigh = false;
-            if (bars[j].low <= bars[i].low && j !== i) isLow = false;
-        }
+    const side = 2;
+    for (let i = bars.length - 1 - side; i >= Math.max(side, bars.length - lookback); i--) {
+        const around = [...bars.slice(i - side, i), ...bars.slice(i + 1, i + 1 + side)];
+        const isHigh = around.every(b => b.high < bars[i].high);
+        const isLow = around.every(b => b.low > bars[i].low);
         if (isHigh && !isLow) return { type: 'bearish', index: i };
         if (isLow && !isHigh) return { type: 'bullish', index: i };
     }

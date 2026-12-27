@@ -1,6 +1,6 @@
 /** Trend strength and how much the price moves. */
 import type { Kline } from '../MarketDataService';
-import { emaOf, isNum, last, rounded, smaOf, trueRange } from './series';
+import { emaOf, isNum, last, rounded, trueRange } from './series';
 
 /** How recent the highest high and lowest low are. 100 means the newest bar, 0 means a full period ago. */
 export const aroon = (bars: readonly Kline[], period = 25): { up: number; down: number; trend: 'up' | 'down' | 'flat' } => {
@@ -59,29 +59,25 @@ export const chaikinVolatility = (bars: readonly Kline[], period = 10, rocPeriod
     return rounded(((now - then) / then) * 100, 3);
 };
 
-/** Average bar height against the bar before, averaged over `sumPeriod`. */
+/** Widening and narrowing of the bars, summed over `sumPeriod`. It sits near 25 and rises when they widen. */
 export const massIndex = (bars: readonly Kline[], period = 9, sumPeriod = 25): number => {
-    if (bars.length < period + sumPeriod) return 0;
-    const rangeEma = emaOf(bars.map(b => b.high - b.low), period);
-    const ratio = rangeEma.map((x, i) => (i === 0 || rangeEma[i - 1] === 0 ? 1 : x / rangeEma[i - 1]));
-    return rounded(last(smaOf(ratio, sumPeriod), 0), 4);
+    if (bars.length < 2 * (period - 1) + sumPeriod) return 0;
+    const once = emaOf(bars.map(b => b.high - b.low), period);
+    const twice = emaOf(once, period);
+    const ratios = once.map((x, i) => (twice[i] === 0 ? 1 : x / twice[i]));
+    return rounded(ratios.slice(-sumPeriod).reduce((a, b) => a + b, 0), 4);
 };
 
-/** How deep and how long the price stayed below its high. */
+/** How deep and how long the closes stayed below the highest close of the last `period` bars. */
 export const ulcerIndex = (bars: readonly Kline[], period = 14): number => {
     if (bars.length < period + 1) return 0;
     const closes = bars.map(b => b.close);
-    let maxClose = closes[0];
     let sum = 0;
-    let n = 0;
     for (let i = closes.length - period; i < closes.length; i++) {
-        maxClose = Math.max(maxClose, closes[i]);
-        if (maxClose === 0) continue;
-        const pct = ((closes[i] - maxClose) / maxClose) * 100;
-        sum += pct * pct;
-        n += 1;
+        const high = Math.max(...closes.slice(Math.max(0, i - period + 1), i + 1));
+        if (high > 0) sum += (((closes[i] - high) / high) * 100) ** 2;
     }
-    return rounded(n === 0 ? 0 : Math.sqrt(sum / n), 4);
+    return rounded(Math.sqrt(sum / period), 4);
 };
 
 /** Above 61.8 the market goes sideways, below 38.2 it trends. */

@@ -39,6 +39,19 @@ export const smaOf = (values: number[], period: number): number[] =>
 export const emaOf = (values: number[], period: number): number[] =>
     emaFromSeries(values.map(v => (Number.isFinite(v) ? v : null)), period).map(v => (v === null ? NaN : v));
 
+/** Wilder's slow average: each value counts for one part in `period`. NaN until there are enough values. */
+export const smoothedOf = (values: number[], period: number): number[] => {
+    const out: number[] = values.map(() => NaN);
+    if (values.length < period) return out;
+    let avg = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+    out[period - 1] = avg;
+    for (let i = period; i < values.length; i++) {
+        avg += (values[i] - avg) / period;
+        out[i] = avg;
+    }
+    return out;
+};
+
 /** Average of the last `period` values, the newest counting most. 0 when it can't be worked out. */
 export const wmaOf = (values: number[], period: number): number => {
     if (values.length < period || period < 1) return 0;

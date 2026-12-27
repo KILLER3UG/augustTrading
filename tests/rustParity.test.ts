@@ -312,6 +312,9 @@ test('rust parity: indicators.json', () => {
                 case 'zigzag-flat':
                     compare(ta.zigzag(flatBars(asNum(i.bars)) as never, 5), c.expected, c.name);
                     break;
+                case 'zigzag-turns':
+                    compare(ta.zigzag(asArr(i.closes).map((c, idx) => kline(idx, asNum(c), asNum(c), asNum(c), asNum(c))) as never, 5), c.expected, c.name);
+                    break;
                 case 'supertrend-falling':
                     compare(ta.superTrend(fallingBars(asNum(i.bars)) as never, 10, 3), c.expected, c.name);
                     break;

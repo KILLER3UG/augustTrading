@@ -2,16 +2,11 @@
 import type { Kline } from '../MarketDataService';
 import { type TaSource, emaOf, isNum, lastFinite, resolveSource, rounded } from './series';
 
-/** EMA with its delay taken out: twice the price minus the EMA from half a period ago. It runs ahead of a steady
- *  trend by design. */
+/** EMA of prices moved ahead by its own delay, so a steady trend is followed without lag. */
 export const zlema = (bars: readonly Kline[], period = 20, source: TaSource = 'close'): number => {
     const v = resolveSource(bars, source);
-    if (v.length < period) return 0;
-    const ema = emaOf(v, period);
-    const lag = Math.max(1, Math.round((period - 1) / 2));
-    const i = v.length - 1;
-    const lagged = Number.isFinite(ema[i - lag]) ? ema[i - lag] : lastFinite(ema, NaN);
-    return Number.isFinite(lagged) ? rounded(2 * v[i] - lagged) : 0;
+    const lag = Math.floor((period - 1) / 2);
+    return rounded(lastFinite(emaOf(v.slice(lag).map((x, i) => 2 * x - v[i]), period), 0));
 };
 
 /** Follows the price faster when it moves mostly one way. */
@@ -21,7 +16,7 @@ export const vidya = (bars: readonly Kline[], period = 20, scalerLength = 9, sou
     const cmo = (i: number): number => {
         let up = 0;
         let down = 0;
-        for (let j = i - scalerLength; j <= i; j++) {
+        for (let j = i - scalerLength + 1; j <= i; j++) {
             const d = v[j] - v[j - 1];
             if (d > 0) up += d; else down -= d;
         }
@@ -29,7 +24,7 @@ export const vidya = (bars: readonly Kline[], period = 20, scalerLength = 9, sou
     };
     let prev = v[period];
     for (let i = period + 1; i < v.length; i++) {
-        const alpha = cmo(i);
+        const alpha = (2 / (period + 1)) * cmo(i);
         prev = v[i] * alpha + prev * (1 - alpha);
     }
     return rounded(prev);

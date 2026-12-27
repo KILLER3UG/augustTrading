@@ -263,55 +263,34 @@ pub fn super_trend(bars: &[Kline], period: usize, multiplier: f64) -> SuperTrend
 
 // ── oscillators ──────────────────────────────────────────────────────────
 
-/// Schaff Trend Cycle (length default 10, fast 23, slow 50), rounded to 3
-/// decimals. The stochastic pass maps each smoothed value into `0..=100`
-/// against the TRUE rolling window extremes.
+/// Schaff Trend Cycle (length default 10, fast 23, slow 50): where the MACD
+/// line sits in its own range, smoothed, and the same again. 0 to 100.
 pub fn schaff_trend_cycle(bars: &[Kline], length: usize, fast: usize, slow: usize) -> f64 {
+    if length == 0 {
+        return 0.0;
+    }
     let v = resolve_source(bars, TaSource::Close);
-    // The chart's MACD line (`indicators` › [`macd_series`], NaN while
-    // warming up) — it was an EMA re-run over every prefix, O(n²), with the
-    // same values on finite closes.
     let macd_line: Vec<f64> = nan_series(&macd_series(&v, fast, slow, 9).macd);
-    let smooth = |arr: &[f64], p: usize| -> Vec<f64> {
-        if p == 0 {
-            return vec![0.0; arr.len()];
-        }
-        let high: Vec<f64> = (0..arr.len())
+    let place_in_range = |arr: &[f64]| -> Vec<f64> {
+        let mut place = 0.0;
+        let raw: Vec<f64> = (0..arr.len())
             .map(|i| {
-                if i + 1 < p {
-                    f64::NAN
-                } else {
-                    js_max_slice(&arr[i + 1 - p..=i])
+                if i + 1 < length || arr[i + 1 - length..=i].iter().any(|x| !is_num(*x)) {
+                    return f64::NAN;
                 }
+                let window = &arr[i + 1 - length..=i];
+                let low = js_min_slice(window);
+                let range = js_max_slice(window) - low;
+                // A flat stretch keeps the last reading.
+                if range > 0.0 {
+                    place = clamp((100.0 * (arr[i] - low)) / range, 0.0, 100.0);
+                }
+                place
             })
             .collect();
-        let low: Vec<f64> = (0..arr.len())
-            .map(|i| {
-                if i + 1 < p {
-                    f64::NAN
-                } else {
-                    js_min_slice(&arr[i + 1 - p..=i])
-                }
-            })
-            .collect();
-        arr.iter()
-            .enumerate()
-            .map(|(i, x)| {
-                if !is_num(high[i]) || !is_num(low[i]) {
-                    return 0.0;
-                }
-                let range = high[i] - low[i];
-                if range == 0.0 {
-                    0.0
-                } else {
-                    clamp(100.0 * (x - low[i]) / range, 0.0, 100.0)
-                }
-            })
-            .collect()
+        ema_of(&raw, 3)
     };
-    let first = smooth(&smooth(&macd_line, length), length);
-    let second = smooth(&first, length);
-    rounded(last(&second, 0.0), 3)
+    rounded(last(&place_in_range(&place_in_range(&macd_line)), 0.0), 3)
 }
 
 /// `Math.max(...xs)`; NaN contagious, empty slice `-Infinity`.
@@ -513,9 +492,9 @@ pub struct ZigzagResult {
     pub confirmed: bool,
 }
 
-/// ZigZag — the last swing point at least `deviation` percent away
-/// (deviation default 5). On a series that never reverses, `confirmed` is
-/// false rather than inventing a pivot.
+/// ZigZag: the last high or low that the closes turned away from by at least
+/// `deviation` percent (default 5). `confirmed` is false when there is none.
+/// The first candle never counts, since what came before it is unknown.
 pub fn zigzag(bars: &[Kline], deviation: f64) -> ZigzagResult {
     if bars.len() < 3 {
         return ZigzagResult {
@@ -528,28 +507,41 @@ pub fn zigzag(bars: &[Kline], deviation: f64) -> ZigzagResult {
         };
     }
     let closes: Vec<f64> = bars.iter().map(|b| b.close).collect();
-    let mut last_index = 0usize;
-    let mut last_price = closes[0];
+    let mut index = 0usize;
     let mut label = SwingLabel::High;
+    let mut trend: Option<TrendDirection> = None;
+    let mut top = 0usize;
+    let mut bottom = 0usize;
     for i in 1..closes.len() {
-        let move_pct = ((closes[i] - last_price) / last_price) * 100.0;
-        if label == SwingLabel::High && move_pct <= -deviation {
-            last_index = i - 1;
-            last_price = closes[last_index];
-            label = SwingLabel::Low;
-        } else if label == SwingLabel::Low && move_pct >= deviation {
-            last_index = i - 1;
-            last_price = closes[last_index];
+        if closes[i] >= closes[top] {
+            top = i;
+        }
+        if closes[i] <= closes[bottom] {
+            bottom = i;
+        }
+        if trend != Some(TrendDirection::Down)
+            && (1.0 - closes[i] / closes[top]) * 100.0 >= deviation
+        {
+            index = top;
             label = SwingLabel::High;
+            trend = Some(TrendDirection::Down);
+            bottom = i;
+        } else if trend != Some(TrendDirection::Up)
+            && (closes[i] / closes[bottom] - 1.0) * 100.0 >= deviation
+        {
+            index = bottom;
+            label = SwingLabel::Low;
+            trend = Some(TrendDirection::Up);
+            top = i;
         }
     }
     ZigzagResult {
         point: ZigzagPoint {
-            index: last_index as i64,
-            price: rounded(last_price, 4),
+            index: index as i64,
+            price: rounded(closes[index], 4),
         },
         label,
-        confirmed: last_index > 0 || label == SwingLabel::Low,
+        confirmed: index > 0,
     }
 }
 
@@ -621,8 +613,18 @@ mod tests {
                     let bars = wave_bars(input["bars"].as_u64().unwrap() as usize);
                     assert_eq!(tema(&bars, 20, TaSource::Close), expected.as_f64().unwrap(), "{name}");
                 }
-                "zigzag-flat" => {
-                    let bars = flat_bars(input["bars"].as_u64().unwrap() as usize);
+                "zigzag-flat" | "zigzag-turns" => {
+                    let bars = match input["closes"].as_array() {
+                        Some(closes) => closes
+                            .iter()
+                            .enumerate()
+                            .map(|(i, c)| {
+                                let c = c.as_f64().unwrap();
+                                kline(i as f64, c, c, c, c, 1.0)
+                            })
+                            .collect(),
+                        None => flat_bars(input["bars"].as_u64().unwrap() as usize),
+                    };
                     let actual = zigzag(&bars, 5.0);
                     assert_eq!(actual.point.index, expected["point"]["index"].as_i64().unwrap(), "{name} index");
                     assert_eq!(actual.point.price, expected["point"]["price"].as_f64().unwrap(), "{name} price");
@@ -778,7 +780,7 @@ mod tests {
             kline(2.0, 90.0, 90.0, 90.0, 90.0, 1.0),
         ];
         let zz = zigzag(&bars, 5.0);
-        assert_eq!(zz.label, SwingLabel::Low);
+        assert_eq!(zz.label, SwingLabel::High);
         assert_eq!(zz.point.index, 1);
         assert_eq!(zz.point.price, 110.0);
         assert!(zz.confirmed);
