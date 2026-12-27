@@ -311,6 +311,21 @@ describe('Phase 3: Tool Audit Fixes (runAllTimeframes, present_trade sync gate, 
         assert.match(raw, /## 1d/);
     });
 
+    it('keeps the decimals of the averages and the ATR for a cheap coin', async () => {
+        const scale = 0.0123 / makeKlines(60)[59].close;
+        const candles = makeKlines(60).map(k => ({
+            ...k, open: k.open * scale, high: k.high * scale, low: k.low * scale, close: k.close * scale,
+        }));
+        const raw = await runAllTimeframes('CHEAPUSDT', null, {
+            skipMicrostructure: true,
+            fetchTf: async () => ({ candles, source: 'okx' }),
+        });
+        const [, ema20, ema50, atr] = /EMA20 (\S+) \/ EMA50 (\S+) .*ATR14 (\S+)/.exec(raw) ?? [];
+        assert.ok(Math.abs(Number(ema20) - 0.0123) < 0.002, `EMA20 was ${ema20}`);
+        assert.ok(Math.abs(Number(ema50) - 0.0123) < 0.002, `EMA50 was ${ema50}`);
+        assert.ok(Number(atr) > 0 && Number(atr) < 0.01, `ATR14 was ${atr}`);
+    });
+
     it('refuses inverted plans in runPresentTrade before drawing or arming', async () => {
         let drew = false;
         let armed = false;
