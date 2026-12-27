@@ -4,7 +4,7 @@ import { explicitlyRequestedDelete, filterMemoryWrite } from '../../../utils/mem
 import { contentWords, jaccard } from '../../../utils/textOverlap';
 import { slugify, type ProfileMemoryEntry, type ProfileMemoryKind } from '../facts/fact';
 import { MEMORY_DUPLICATE_SCORE_MIN } from '../facts/searchFacts';
-import { GLOBAL_MEMORY_KEY, profileExtKey, readMemoryList, withMemoryListLock, writeMemoryList } from './memoryLists';
+import { GLOBAL_MEMORY_KEY, changeMemoryList, profileExtKey, withMemoryListLock } from './memoryLists';
 import { readGlobalMemories, readProfileMemoriesAny } from './readMemories';
 
 interface Target {
@@ -57,11 +57,10 @@ const versionOf = (entry: ProfileMemoryEntry): number => entry.version ?? 1;
 const openStore = async ({ scope, profile }: Target) => {
     const key = scope === 'global' ? GLOBAL_MEMORY_KEY : profileExtKey(profile);
     const visible = scope === 'global' ? await readGlobalMemories() : await readProfileMemoriesAny(profile);
-    const save = async (entry: ProfileMemoryEntry, isNew = false): Promise<Saved | Refusal> => {
-        const list = await readMemoryList(key);
-        const at = isNew ? -1 : list.findIndex(e => e.slug === entry.slug);
-        const changed = at < 0 ? [...list, entry] : list.map((e, i) => i === at ? entry : e);
-        return await writeMemoryList(key, changed) ? { ok: true, entry } : refuse('storage write failed');
+    /** Replaces the entry with the same slug, also a deleted one. */
+    const save = async (entry: ProfileMemoryEntry): Promise<Saved | Refusal> => {
+        const saved = await changeMemoryList(key, entries => [...entries.filter(e => e.slug !== entry.slug), entry]);
+        return saved.ok ? { ok: true, entry } : saved;
     };
     return { visible, save };
 };
@@ -146,7 +145,7 @@ export const addScopedMemory = async (
             ...(sourceSession ? { sourceSession } : {}),
             ...(sourceTurnId ? { sourceTurnId } : {}),
         };
-        const saved = await save(entry, true);
+        const saved = await save(entry);
         return saved.ok ? { ...saved, created: true } : saved;
     });
 };
