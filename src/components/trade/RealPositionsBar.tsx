@@ -15,7 +15,8 @@ import type {
     ExchangeVenue,
     RealOrderPreview,
 } from '../../types/exchange';
-import { buildRealPartialCloseDraft, EXCHANGE_VENUES } from '../../services/exchange/exchangeCore';
+import { EXCHANGE_VENUES } from '../../services/exchange/exchangeVenues';
+import { buildRealPartialCloseDraft } from '../../services/exchange/realOrderDraft';
 import {
     cancelRealOrder,
     executeApprovedRealOrder,

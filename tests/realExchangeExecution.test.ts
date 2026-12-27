@@ -4,12 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-    buildRealOrderDraftFromProposal,
-    EXCHANGE_VENUES,
-    realOrderReceiptToLoggedTrade,
-    validateRealOrderDraft,
-} from '../src/services/exchange/exchangeCore';
+import { EXCHANGE_VENUES } from '../src/services/exchange/exchangeVenues';
+import { buildRealOrderDraftFromProposal, validateRealOrderDraft } from '../src/services/exchange/realOrderDraft';
+import { realOrderReceiptToLoggedTrade } from '../src/services/exchange/realTradeLog';
 import type { ExchangeConnectionMeta, RealOrderReceipt, StopLossStatus } from '../src/types/exchange';
 import { LiveExecutionDrawer, type useLiveExchangeExecution } from '../src/components/trade/panels/TradeProposalLiveExecution';
 import type { TradeProposal } from '../src/services/trade/proposedTrade';
