@@ -235,15 +235,12 @@ const App: React.FC = () => {
 
     const { handleJournalAutoRefresh, regenerateFinalSummaryRef } = useJournalAutoRefresh();
 
-    // Trade logging state and handlers (hooks/useTradeLogging.ts). Bound names
-    // here are a contract: every one is used, and a test enforces it.
     const {
         loggedTrades, setLoggedTrades, loggedTradesRef: liveLoggedTradesRef,
         tradeSummaries, setTradeSummaries,
         finalTradeSummary, setFinalTradeSummary,
         dataCaptureCandidate, setDataCaptureCandidate,
         entryNotHitCandidate, setEntryNotHitCandidate,
-        setNewlyAddedInsightIds,
         confirmAutopilotOutcome,
         confirmAutopilotEntryNotHit,
         handleDataCaptureAuto,
@@ -253,7 +250,6 @@ const App: React.FC = () => {
         handleEntryNotHitAutoCapture,
         handleEntryNotHitSkip,
     } = useTradeLogging({
-        messages,
         messagesRef,
         updateMessages,
         activeConversationLeverage: activeConversation?.leverage,
@@ -265,17 +261,12 @@ const App: React.FC = () => {
         setIsAutoCaptureBusy,
         setIsHybridLoading,
         setIsEntryNotHitCaptureBusy,
-        isEntryNotHitCapturing,
         setIsInsightGenerating,
         setCurrentHybridData,
-        handleSendMessage: stableHandleSendMessage,
         toast,
         onJournalAutoRefresh: handleJournalAutoRefresh,
     });
 
-    // (i/n) progress for the manual insight-generation loops (App only shows
-    // a boolean spinner otherwise; a 50-trade rewrite runs for minutes).
-    const [, setInsightProgress] = useState<{ done: number; total: number } | null>(null);
     const { scrollToMessageRef, pendingLocateRef, registerScrollToMessage } = useScrollToMessageBridge();
     const { isNavRailOpen, isNavOverlay, toggleNavRail, closeNavOverlay, railResize } = useNavRail();
 
@@ -433,7 +424,7 @@ const App: React.FC = () => {
 
     useAppEventRoutes({ toast, handleJournalAutoRefresh, setIsSettingsMenuVisible, setSurface });
 
-    // Update ref for useTradeLogging (breaks circular dependency)
+    // For the hooks above that need it.
     handleSendMessageRef.current = handleSendMessage;
 
     // Journal CRUD handlers (hooks/useTradeJournalActions.ts)
@@ -450,11 +441,10 @@ const App: React.FC = () => {
         loggedTrades, setLoggedTrades,
         tradeSummaries, setTradeSummaries,
         finalTradeSummary, setFinalTradeSummary,
-        loggedTradesRef, activeUsernameRef,
+        activeUsernameRef,
         confirmDialog, toast,
         handleJournalAutoRefresh, regenerateFinalSummaryRef,
         isSummaryInProgress, setIsSummaryInProgress,
-        setInsightProgress, setNewlyAddedInsightIds,
         memoryConfig: effectiveMemoryConfig, moderatorConfig, readyProviders,
         useAlgorithmicInsights, summaryCharLimit,
     });

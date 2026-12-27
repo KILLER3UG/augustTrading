@@ -1275,7 +1275,7 @@ export const syncConfidenceCalibrationFromTradeLog = (trades: LoggedTrade[]): vo
         // (`levelsCorrected` hides the model's own call), so the rebuild must
         // skip the same rows or a corrected trade would start counting. Same
         // for a settled trade with no analysis: the incremental writer returns
-        // on `!analysis` (useTradeLogging autoLearnFromOutcome), so counting
+        // on `!analysis` (settlementLearning `creditModels`), so counting
         // it here as a default-Medium sample would inflate that bucket with
         // rows the other writer never sees. (Both review branches added this
         // skip independently; the merge kept one.)

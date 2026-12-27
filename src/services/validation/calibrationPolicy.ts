@@ -699,7 +699,7 @@ interface ProviderAccuracyContext {
  * Get provider accuracy rankings for ensemble moderator context.
  *
  * `byProvider` is keyed by ProviderConfig id (`types/calibration.ts:31`, and
- * `hooks/useTradeLogging.ts:458` writes exactly that — the first key of
+ * `tracking/settlementLearning.ts` writes exactly that — the first key of
  * `modelsUsed`). Ids are the right thing to STORE and the wrong thing to hand
  * a model: the moderator reads answers labelled by provider name, so a line
  * telling it to "weight custom-1720000000 more heavily" names something that

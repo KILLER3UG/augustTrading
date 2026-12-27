@@ -1,6 +1,6 @@
 {
   "shared/providerRequestPolicy.cjs": 748,
-  "src/App.tsx": 886,
+  "src/App.tsx": 876,
   "src/components/chat/GroupChatView.tsx": 479,
   "src/components/journal/SignalFeed.tsx": 546,
   "src/components/journal/TrackedPostMortem.tsx": 534,
@@ -13,9 +13,6 @@
   "src/components/trade/TradeChatPanel.tsx": 572,
   "src/components/trade/TradingChart.tsx": 2207,
   "src/hooks/useAnalysisPipeline.ts": 1031,
-  "src/hooks/useDecisionCardHandlers.ts": 596,
-  "src/hooks/useTradeJournalActions.ts": 512,
-  "src/hooks/useTradeLogging.ts": 1202,
   "src/hooks/useUserProfileLoader.ts": 672,
   "src/schemas/tradeAnalysis.ts": 914,
   "src/services/analysis/CandlePatternDetector.ts": 1213,

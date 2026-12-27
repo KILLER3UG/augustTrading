@@ -5,7 +5,7 @@
  * model call and WITHOUT a second prose store:
  *
  *  1. TRADE RESOLUTION — `offloadOnTradeResolution` rides the settlement
- *     notebook sync (`useTradeLogging › syncClosedTradeToNotebook`): the
+ *     notebook sync (`settlementLearning › syncClosedTradeToNotebook`): the
  *     coin's MARKET_SCHEMA refreshes its measurable facts and re-derives its
  *     learned traps from the REAL journal rows. The diary entry and the
  *     REGISTRY are written by the same sync, one lock ahead of this.
