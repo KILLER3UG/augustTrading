@@ -139,6 +139,9 @@ pub struct ExchangeClosedFill {
     /// Part of the position is still open, so this is its result so far.
     #[serde(default)]
     pub still_open: bool,
+    /// The orders that opened the position or added to it. Empty when the exchange does not say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entry_order_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

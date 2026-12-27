@@ -106,7 +106,12 @@ export const mergeTrainingArchive = (
         const prev = byKey.get(key);
         byKey.set(key, prev ? mergeOneRecord(prev, r) : r);
     }
-    const sorted = [...byKey.values()].sort(
+    // An order placed from August and the position it opened arrive as two records. The order's record also has the plan.
+    const heldByOrder = new Set([...byKey.values()].flatMap(r => {
+        const tradeId = r.provenance.exchangeTradeId;
+        return typeof tradeId === 'string' && tradeId !== r.id ? [tradeId] : [];
+    }));
+    const sorted = [...byKey.values()].filter(r => !heldByOrder.has(r.id)).sort(
         (a, b) => a.atMs - b.atMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
     return sorted.length > maxRecords ? sorted.slice(sorted.length - maxRecords) : sorted;

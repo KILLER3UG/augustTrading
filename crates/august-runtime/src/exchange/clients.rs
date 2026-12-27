@@ -479,6 +479,7 @@ pub fn parse_bitget_closed_fills(data: &Value) -> Vec<ExchangeClosedFill> {
                 opened_at: if opened_at > 0 { Some(opened_at) } else { None },
                 closed_at,
                 still_open: false,
+                entry_order_ids: Vec::new(),
             })
         })
         .collect()
@@ -1149,6 +1150,7 @@ pub fn parse_okx_closed_fills_with_ct_vals(
                 closed_at,
                 // How the last close went: 1 in part, 4 liquidated in part, 5 reduced by the exchange.
                 still_open: matches!(item.get("type").and_then(Value::as_str), Some("1" | "4" | "5")),
+                entry_order_ids: Vec::new(),
             })
         })
         .collect()

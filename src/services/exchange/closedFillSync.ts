@@ -11,10 +11,12 @@ import { publishRealOrderTrade } from './ExchangeService';
 /** How many trades get their indicator history per sync. */
 const MAX_BACKFILL_PER_SYNC = 10;
 
-/** Safe to run twice: the Trade Log skips a trade it already has. */
+/** Safe to run twice: the Trade Log updates a trade it already has. */
 export const syncClosedFills = async (snapshot: ExchangeAccountSnapshot): Promise<void> => {
     const user = getActiveUsername();
-    const trades = (snapshot.recentClosedFills ?? []).map(fill => closedFillToLoggedTrade(fill, snapshot));
+    // Oldest first, so an order is matched to the first position it fits.
+    const fills = [...(snapshot.recentClosedFills ?? [])].sort((a, b) => (a.openedAt ?? a.closedAt) - (b.openedAt ?? b.closedAt));
+    const trades = fills.map(fill => closedFillToLoggedTrade(fill, snapshot));
     if (trades.length === 0) return;
     trades.forEach(publishRealOrderTrade);
 
