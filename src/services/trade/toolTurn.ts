@@ -29,7 +29,7 @@ import type { ProviderConfig, WireAuditEntry } from '../../types/provider';
 import type { ChatMessage } from '../providers/GenericProviderService';
 // LAZY: the desk whale loads on the first tool turn, not at boot (O-146).
 import type { ToolAction } from '../../types/message';
-import type { CapturedEvidence } from '../learning/decisionEvidence';
+import type { CapturedEvidence } from '../learning/trainingData/decisionEvidence';
 import type { StreamWithDeskToolsOptions } from '../analysis/DeskToolsService';
 import { emptyTokenUsage, mergeTokenUsage } from '../../utils/tokenUsage';
 import type { TokenUsage } from '../../utils/tokenUsage';
@@ -41,9 +41,9 @@ import type { ReasoningEffort } from '../providers/reasoningControls';
 export { detectHarnessEcho } from '../../utils/harnessEchoGuard';
 
 const deskService = (): Promise<typeof import('../analysis/DeskToolsService')> => import('../analysis/DeskToolsService');
-const captureService = (): Promise<typeof import('../learning/trainingCapture')> => import('../learning/trainingCapture');
-const evidenceService = (): Promise<typeof import('../learning/decisionEvidence')> => import('../learning/decisionEvidence');
-const captureTurn = (input: Parameters<typeof import('../learning/trainingCapture').captureTurn>[0]) => captureService().then(m => m.captureTurn(input));
+const captureService = (): Promise<typeof import('../learning/trainingData/captureTurn')> => import('../learning/trainingData/captureTurn');
+const evidenceService = (): Promise<typeof import('../learning/trainingData/decisionEvidence')> => import('../learning/trainingData/decisionEvidence');
+const captureTurn = (input: Parameters<typeof import('../learning/trainingData/captureTurn').captureTurn>[0]) => captureService().then(m => m.captureTurn(input));
 const noteCaptureFailure = (reason: string) => captureService().then(m => m.noteCaptureFailure(reason));
 
 /** The lazy evidence reader for this turn, or null when the recorder is OFF —
@@ -162,7 +162,7 @@ export interface ToolTurnRequest {
 }
 
 /** The O-46 snapshot shape the recorder stores — structurally what
- *  `buildDecisionSnapshot` returns (see `trainingCapture.DecisionSnapshot`). */
+ *  `buildDecisionSnapshot` returns (see `trainingData/captureRecord`). */
 export type CaptureSnapshot = {
     regimeId: string | null; regimeText: string | null;
     atr: number | null; atrTf: string | null;

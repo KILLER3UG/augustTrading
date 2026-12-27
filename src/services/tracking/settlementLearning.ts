@@ -24,7 +24,7 @@ export const syncClosedTradeToNotebook = async (trade: LoggedTrade, allTrades: L
     await syncRecurringMistakes(allTrades, username);
     void offloadOnTradeResolution(trade, allTrades, username)
         .catch(e => console.warn('[MemoryOffload] resolution pass failed:', e instanceof Error ? e.message : e));
-    void import('../learning/trainingArchive')
+    void import('../learning/trainingData/trainingArchive')
         .then(m => m.upsertTrainingRecords([m.trainingRecordFromLoggedTrade(trade)], username)).catch(() => {});
 };
 

@@ -12,13 +12,13 @@ import { SettingsPageHeader } from './shared';
 import { exportTrainingDataJSONL, trainingRecordFor } from '../../../utils/reportExport';
 import {
     captureStatus,
-    exportCorpusJsonl,
-    exportVerifiedTrajectoriesJsonl,
     setCaptureEnabled,
     isCaptureEnabled,
     lastCaptureFailureInfo,
     TRAINING_CAPTURE_MAX_RECORDS,
-} from '../../../services/learning/trainingCapture';
+} from '../../../services/learning/trainingData/captureStore';
+import { exportCorpusJsonl } from '../../../services/learning/trainingData/exportCapturedTurns';
+import { exportVerifiedTrajectoriesJsonl } from '../../../services/learning/trainingData/verifiedTrajectories';
 import { readSignals } from '../../../services/signals/signalLedger';
 import { listDeclines } from '../../../services/trade/declineLog';
 import { getPaperAccount } from '../../../services/paper/PaperBrokerService';

@@ -103,7 +103,7 @@ export const TradeRecordsCorpusBar: React.FC<{
         try {
             const [{ backfillTrainingCorpus }, { readTrainingArchive }] = await Promise.all([
                 import('../../services/journal/indicatorBackfill'),
-                import('../../services/learning/trainingArchive'),
+                import('../../services/learning/trainingData/trainingArchive'),
             ]);
             const res = await backfillTrainingCorpus({
                 user: targetUser,
@@ -141,7 +141,7 @@ export const TradeRecordsCorpusBar: React.FC<{
         onStatus(null);
         try {
             const [{ syncTrainingArchive }, fmt, exp] = await Promise.all([
-                import('../../services/learning/trainingArchive'),
+                import('../../services/learning/trainingData/trainingArchive'),
                 import('../../utils/trainingCorpusExport'),
                 import('../../services/infrastructure/ExportService'),
             ]);

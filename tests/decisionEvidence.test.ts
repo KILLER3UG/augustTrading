@@ -35,17 +35,13 @@ import {
     MAX_EVIDENCE_SNAPSHOT_CHARS,
     normalizeEvidence,
     type CapturedEvidence,
-} from '../src/services/learning/decisionEvidence';
-import {
-    captureTurn,
-    exportCorpusJsonl,
-    filterVerifiedTrajectories,
-    redactSensitiveText,
-    sanitizeToolTrajectory,
-    setCaptureEnabled,
-    TRAINING_CAPTURE_KEY,
-    type TrainingCaptureRecord,
-} from '../src/services/learning/trainingCapture';
+} from '../src/services/learning/trainingData/decisionEvidence';
+import type { TrainingCaptureRecord } from '../src/services/learning/trainingData/captureRecord';
+import { setCaptureEnabled, TRAINING_CAPTURE_KEY } from '../src/services/learning/trainingData/captureStore';
+import { captureTurn } from '../src/services/learning/trainingData/captureTurn';
+import { exportCorpusJsonl } from '../src/services/learning/trainingData/exportCapturedTurns';
+import { redactSensitiveText, sanitizeToolTrajectory } from '../src/services/learning/trainingData/redactSecrets';
+import { filterVerifiedTrajectories } from '../src/services/learning/trainingData/verifiedTrajectories';
 import { TradeOutcome } from '../src/types/enums';
 import type { LoggedTrade } from '../src/types/trade';
 

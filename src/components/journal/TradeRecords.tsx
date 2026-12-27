@@ -266,7 +266,7 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
 
     useEffect(() => {
         let alive = true;
-        void import('../../services/learning/trainingArchive')
+        void import('../../services/learning/trainingData/trainingArchive')
             .then(m => m.readTrainingArchive(username))
             .then(archived => {
                 if (alive) {

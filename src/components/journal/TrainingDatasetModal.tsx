@@ -50,7 +50,7 @@ const TrainingDatasetModal: React.FC<Props> = ({ username, trades, onClose }) =>
     useEffect(() => {
         const myGen = ++genRef.current;
         setLoading(true);
-        void import('../../services/learning/trainingArchive')
+        void import('../../services/learning/trainingData/trainingArchive')
             .then(m => m.syncTrainingArchive({ user: username, trades: tradesRef.current }))
             .then(all => {
                 if (genRef.current === myGen) {

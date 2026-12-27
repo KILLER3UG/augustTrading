@@ -1,19 +1,4 @@
-/**
- * captureRedaction — the privacy half of the training-corpus recorder.
- *
- * Moved out of `trainingCapture.ts` so `decisionEvidence.ts` can redact a
- * captured snapshot without importing the recorder (and without a cycle).
- * `trainingCapture.ts` re-exports every symbol here, so existing importers
- * keep their import site.
- *
- * Pure: no DOM, storage or network (`check:boundaries`).
- *
- * The clipping sanitiser below (`sanitizeValue`) is the tool-ARGUMENT
- * sanitiser: it truncates long strings and deep objects on purpose, which is
- * fine for an argument digest and CORRUPTS an evidence snapshot. Snapshots go
- * through `decisionEvidence.redactEvidenceSnapshot`, which redacts secrets
- * recursively and never clips.
- */
+/** Removes keys and passwords from anything kept as training data. */
 
 export interface CapturedToolStep {
     name: string;
@@ -21,20 +6,21 @@ export interface CapturedToolStep {
     ok: boolean;
 }
 
-/** Field names whose VALUE is never stored, whatever it holds. */
+/** A field with a name like this never has its value stored. */
 export const SECRET_KEY_RE = /(?:api[_-]?key|secret|token|password|passwd|authorization|bearer|private[_-]?key|cookie)/i;
-/** Secret-looking VALUES inside free text (`sk-…`, `Bearer …`, `ghp_…`, `AIza…`). */
-export const SECRET_VALUE_RE = /\b(?:sk-[a-zA-Z0-9_-]{12,}|Bearer\s+[a-zA-Z0-9._-]{10,}|gh[opusr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,}|eyJ[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]+|AIza[0-9A-Za-z_-]{20,})\b/g;
+/** Text that looks like a key: `sk-…`, `Bearer …`, `ghp_…`, `AIza…`. */
+const SECRET_VALUE_RE = /\b(?:sk-[a-zA-Z0-9_-]{12,}|Bearer\s+[a-zA-Z0-9._-]{10,}|gh[opusr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,}|eyJ[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]+|AIza[0-9A-Za-z_-]{20,})\b/g;
 
-/** The value of a key-bearing URL parameter: `?apikey=…`. */
+/** A key inside a web address: `?apikey=…`. */
 const SECRET_PARAM_RE = /([?&](?:api[_-]?key|key|token|access[_-]?token|secret|signature|password)=)[^&#\s"'<>]+/gi;
 
 export const redactSensitiveText = (text: string): string =>
     String(text ?? '').replace(SECRET_PARAM_RE, '$1[REDACTED]').replace(SECRET_VALUE_RE, '[REDACTED]');
 
-/** Deep, CLIPPING sanitiser for tool arguments (depth 3, 12 items, 16 keys,
- *  300 chars). Never use it on an evidence snapshot — clipping makes a
- *  partial snapshot look complete. */
+/**
+ * Shortens and cleans the arguments of a tool call. Not for market snapshots: a shortened snapshot would look
+ * complete. Those go through `redactEvidenceSnapshot`, which never shortens.
+ */
 export const sanitizeValue = (value: unknown, depth = 0): unknown => {
     if (value === null || value === undefined) return value;
     if (typeof value === 'string') {

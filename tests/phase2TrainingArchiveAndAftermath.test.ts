@@ -7,14 +7,16 @@ import type { DeclineRecord } from '../src/services/trade/declineLog';
 import type { Kline } from '../src/services/analysis/MarketDataService';
 import { MAX_SIGNALS } from '../src/services/signals/signalLedger';
 import {
-    __resetTrainingArchiveForTests,
-    mergeTrainingArchive,
-    readTrainingArchive,
     trainingRecordFromDecline,
     trainingRecordFromLoggedTrade,
     trainingRecordFromSignal,
+} from '../src/services/learning/trainingData/archiveRecords';
+import { mergeTrainingArchive } from '../src/services/learning/trainingData/mergeArchive';
+import {
+    __resetTrainingArchiveForTests,
+    readTrainingArchive,
     upsertTrainingRecords,
-} from '../src/services/learning/trainingArchive';
+} from '../src/services/learning/trainingData/trainingArchive';
 import { computeTradeAftermath } from '../src/services/paper/paperAftermath';
 import { backfillSnapshotAt, hasNewlyElapsedAftermathHorizon } from '../src/services/journal/indicatorBackfill';
 import { buildArchiveOverlayMap } from '../src/components/journal/TradeRecordsCorpusBar';

@@ -118,7 +118,7 @@ export const settleDueSignals = async (
         try {
             await syncCaseArchive(user);
         } catch { /* the result itself is saved */ }
-        void import('../learning/trainingArchive').then(m => m.syncTrainingArchive({ user })).catch(() => {});
+        void import('../learning/trainingData/trainingArchive').then(m => m.syncTrainingArchive({ user })).catch(() => {});
     }
     return out;
 };

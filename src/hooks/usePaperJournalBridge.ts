@@ -35,7 +35,7 @@ export function usePaperJournalBridge(
                 const allSlices = [...account.closedTrades, ...(account.pastTrades ?? [])];
                 if (allSlices.length > 0) {
                     const archivedPaper = journal.mergePaperSettlements([], allSlices, openIds);
-                    void import('../services/learning/trainingArchive')
+                    void import('../services/learning/trainingData/trainingArchive')
                         .then(m => m.upsertTrainingRecords(archivedPaper.map(t => m.trainingRecordFromLoggedTrade(t)), activeUsername))
                         .catch(() => {});
                 }

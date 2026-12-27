@@ -1,43 +1,26 @@
 /**
- * trainingArchive — durable persistence and cross-store synchronization for
- * the unified append-only training corpus.
+ * The training archive: every signal, skipped idea and trade, with what happened after.
  *
- * STORAGE:
- *  - Desktop: atomic JSON file under `<userData>/store/training_archive/<user>`
- *    (outside localStorage's 5 MiB quota).
- *  - Web: dedicated IndexedDB database (`august-training-archive`).
- *  - Node tests: in-memory map (`__resetTrainingArchiveForTests`).
+ * One file per user on desktop, IndexedDB on the web, and plain memory in tests.
  */
 
 import { openDB, type IDBPDatabase } from 'idb';
-import type { SignalRow } from '../../types/signal';
-import type { LoggedTrade } from '../../types/trade';
-import type { TrainingArchiveEnvelope, UnifiedTrainingRecord } from '../../types/training';
-import type { DeclineRecord } from '../trade/declineLog';
-import { readSignals } from '../signals/signalLedger';
-import { listDeclines } from '../trade/declineLog';
-import { desktopStore, hash32 } from '../infrastructure/desktopFileStore';
-import { getActiveUsername } from '../../utils/activeUser';
-import {
-    mergeTrainingArchive,
-    TRAINING_ARCHIVE_MAX_RECORDS,
-    TRAINING_ARCHIVE_VERSION,
-    trainingRecordFromDecline,
-    trainingRecordFromLoggedTrade,
-    trainingRecordFromSignal,
-} from './trainingArchiveCore';
+import type { SignalRow } from '../../../types/signal';
+import type { LoggedTrade } from '../../../types/trade';
+import type { TrainingArchiveEnvelope, UnifiedTrainingRecord } from '../../../types/training';
+import type { DeclineRecord } from '../../trade/declineLog';
+import { readSignals } from '../../signals/signalLedger';
+import { listDeclines } from '../../trade/declineLog';
+import { desktopStore, hash32 } from '../../infrastructure/desktopFileStore';
+import { getActiveUsername } from '../../../utils/activeUser';
+import { isRecord } from '../../../utils/isRecord';
+import { trainingRecordFromDecline, trainingRecordFromLoggedTrade, trainingRecordFromSignal } from './archiveRecords';
+import { mergeTrainingArchive } from './mergeArchive';
 
-export {
-    archiveKeyOf,
-    isUnifiedTrainingRecord,
-    mergeTrainingArchive,
-    TRAINING_ARCHIVE_MAX_RECORDS,
-    TRAINING_ARCHIVE_VERSION,
-    trainingRecordFromDecline,
-    trainingRecordFromLoggedTrade,
-    trainingRecordFromSignal,
-} from './trainingArchiveCore';
+// Callers load this file only when they need it, and use these together with it.
+export { trainingRecordFromLoggedTrade, trainingRecordFromSignal };
 
+const ARCHIVE_VERSION = 1;
 const DB_NAME = 'august-training-archive';
 const STORE_NAME = 'archives';
 const DB_VERSION = 1;
@@ -48,10 +31,7 @@ const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const memoryStore = new Map<string, TrainingArchiveEnvelope>();
 let dbPromise: Promise<IDBPDatabase | null> | null = null;
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-    Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-
-/** Safe desktop store filename segment (escapes special chars & Windows reserved device names). */
+/** The user name as a safe file name. Windows refuses names such as `con` and `nul`. */
 const escapeSegment = (raw: string): string => {
     let escaped = raw.replace(/[^A-Za-z0-9._]/g, ch => `-${ch.codePointAt(0)!.toString(16)}`);
     if (!escaped || escaped === '.' || escaped === '..' || WINDOWS_RESERVED_RE.test(escaped)) {
@@ -85,7 +65,7 @@ const parseEnvelope = (raw: unknown): TrainingArchiveEnvelope => {
             : isRecord(raw) && isRecord(raw.envelope) && Array.isArray(raw.envelope.records)
                 ? raw.envelope.records
                 : [];
-    return { v: TRAINING_ARCHIVE_VERSION, records: mergeTrainingArchive([], list as UnifiedTrainingRecord[]) };
+    return { v: ARCHIVE_VERSION, records: mergeTrainingArchive([], list as UnifiedTrainingRecord[]) };
 };
 
 export const readTrainingArchive = async (
@@ -108,6 +88,7 @@ export const readTrainingArchive = async (
     return memoryStore.get(user)?.records ?? [];
 };
 
+// One write at a time: each reads the archive, adds to it and saves it.
 let writeChain: Promise<unknown> = Promise.resolve();
 const withWriteLock = <T>(fn: () => Promise<T>): Promise<T> => {
     const next = writeChain.then(fn, fn);
@@ -127,9 +108,9 @@ export const upsertTrainingRecords = (
     user: string = getActiveUsername(),
 ): Promise<TrainingArchiveWriteResult> => withWriteLock(async () => {
     const existing = await readTrainingArchive(user);
-    const merged = mergeTrainingArchive(existing, incoming, TRAINING_ARCHIVE_MAX_RECORDS);
+    const merged = mergeTrainingArchive(existing, incoming);
     const added = Math.max(0, merged.length - existing.length);
-    const envelope: TrainingArchiveEnvelope = { v: TRAINING_ARCHIVE_VERSION, records: merged };
+    const envelope: TrainingArchiveEnvelope = { v: ARCHIVE_VERSION, records: merged };
 
     const desk = desktopStore();
     if (desk) {
@@ -153,12 +134,12 @@ export const upsertTrainingRecords = (
     return { ok: true, added, total: merged.length };
 });
 
-/** Load PaperAccount closedTrades + pastTrades into LoggedTrade[] so reset-archived paper trades are never missed. */
+/** Closed paper trades, including those from before an account reset. */
 const loadPaperTradesForArchive = async (user: string): Promise<LoggedTrade[]> => {
     try {
         const [{ getPaperAccount }, { mergePaperSettlements }] = await Promise.all([
-            import('../paper/PaperBrokerService'),
-            import('../paper/paperJournal'),
+            import('../../paper/PaperBrokerService'),
+            import('../../paper/paperJournal'),
         ]);
         const acct = await getPaperAccount(user);
         const allSlices = [...acct.closedTrades, ...(acct.pastTrades ?? [])];
@@ -170,7 +151,7 @@ const loadPaperTradesForArchive = async (user: string): Promise<LoggedTrade[]> =
     }
 };
 
-/** Sync live signals, declines, paper account (including pastTrades), and logged trades into the archive. */
+/** Adds every signal, skipped idea and trade August knows about, and returns the whole archive. */
 export const syncTrainingArchive = async (opts: {
     user?: string;
     trades?: readonly LoggedTrade[];
@@ -184,7 +165,7 @@ export const syncTrainingArchive = async (opts: {
     const passedTrades = opts.trades ?? [];
     const paperTrades = opts.includePaperAccount !== false ? await loadPaperTradesForArchive(user) : [];
 
-    // Deduplicate paperTrades against passedTrades (prefer passedTrades which may carry manual notes/lessons)
+    // A trade passed in may carry the trader's notes, so it wins over the paper account's copy.
     const seenTradeIds = new Set(passedTrades.map(t => t.id));
     const mergedTrades = [...passedTrades, ...paperTrades.filter(t => !seenTradeIds.has(t.id))];
 
@@ -199,7 +180,7 @@ export const syncTrainingArchive = async (opts: {
     return readTrainingArchive(user);
 };
 
-/** Test-only reset of the in-memory store. */
+/** Tests only. */
 export const __resetTrainingArchiveForTests = (user?: string): void => {
     if (user) memoryStore.delete(user);
     else memoryStore.clear();

@@ -157,7 +157,7 @@ export const useLiveExchangeExecution = (opts: LiveExecutionOptions) => {
                 publishRealOrderTrade(logged);
                 void Promise.all([
                     import('../../../services/paper/paperIndicatorSnapshot'),
-                    import('../../../services/learning/trainingArchive'),
+                    import('../../../services/learning/trainingData/trainingArchive'),
                 ]).then(async ([snapMod, archMod]) => {
                     const snap = await snapMod.captureLiveIndicatorSnapshot({
                         symbol: res.symbol,
