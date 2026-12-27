@@ -21,7 +21,7 @@ import type { TradeAftermath, TradeAftermathHorizon, UnifiedTrainingRecord } fro
 import { fetchFuturesOHLCVFromTime, type Kline } from '../analysis/MarketDataService';
 import { computeIndicatorSnapshotFromKlines } from '../paper/paperIndicatorSnapshot';
 import { fetchTradeAftermath } from '../paper/paperAftermath';
-import { readTrainingArchive, syncTrainingArchive, upsertTrainingRecords } from '../learning/trainingArchive';
+import { readTrainingArchive, syncTrainingArchive, upsertTrainingRecords } from '../learning/trainingData/trainingArchive';
 import { getActiveUsername } from '../../utils/activeUser';
 import { parsePrice } from '../../utils/parsePrice';
 

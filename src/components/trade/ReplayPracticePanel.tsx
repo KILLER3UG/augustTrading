@@ -142,7 +142,7 @@ const ReplayPracticePanel: React.FC<Props> = ({ symbol, username, onClose }) => 
 
     const archiveDrill = async (res: ReplayPracticeResult, targetUser: string): Promise<void> => {
         try {
-            const { upsertTrainingRecords } = await import('../../services/learning/trainingArchive');
+            const { upsertTrainingRecords } = await import('../../services/learning/trainingData/trainingArchive');
             await upsertTrainingRecords([replayResultToTrainingRecord(res)], targetUser);
         } catch { /* archive failure must not crash replay UI */ }
     };

@@ -141,7 +141,7 @@ export const gradeDueDeclines = async (user: string = getActiveUsername(), nowMs
         return { attempted: due.length, graded: 0, gaveUp: 0 };
     }
     if (grades.size > 0) {
-        void import('./trainingArchive').then(m => m.syncTrainingArchive({ user })).catch(() => {});
+        void import('./trainingData/trainingArchive').then(m => m.syncTrainingArchive({ user })).catch(() => {});
     }
     return { attempted: due.length, graded: grades.size - gaveUp, gaveUp };
 };

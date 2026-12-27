@@ -251,7 +251,7 @@ describe('composer refs and slash templates', async () => {
 
 // ── 6. Trajectory export: zero leakage ───────────────────────────────────────
 describe('trajectory export — known_at_decision_time vs outcome, structurally', async () => {
-    const { buildTrajectoryRecord } = await import('../src/services/learning/trajectoryExport');
+    const { buildTrajectoryRecord } = await import('../src/services/learning/trainingData/signalTrajectories');
 
     const row = {
         signal: {

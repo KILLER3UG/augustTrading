@@ -175,7 +175,7 @@ const refuseIfProtected = (parsed: ParsedSignal, mark: number | undefined, user:
 
 /** Copies the signal to the training archive, and again with the indicators at entry when the live price is known. */
 const archiveSignal = async (signal: SignalRecord, user: string): Promise<void> => {
-    const { trainingRecordFromSignal, upsertTrainingRecords } = await import('../learning/trainingArchive');
+    const { trainingRecordFromSignal, upsertTrainingRecords } = await import('../learning/trainingData/trainingArchive');
     const row = { signal, status: 'open' } as const;
     await upsertTrainingRecords([trainingRecordFromSignal(row)], user);
     if (signal.markAtEmit === undefined) return;

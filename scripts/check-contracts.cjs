@@ -5498,11 +5498,15 @@ const checkSkillWrites = async () => {
 
 // ─── 47. the training recorder — toggle-gated, cap-refusing, plan-joined ──
 const runCaptureChecks = async () => {
-        // trainingCapture — the 'Improve future August models' recorder. The
+        // learning/trainingData — the 'Improve future August models' recorder. The
         // toggle gates EVERYTHING (off = no read, no write, no trace), the cap
         // refuses rather than evicts, and the export joins outcomes by planId.
         // The store is the desktop bridge, shimmed here in memory.
-        const tc = loadModule('src/services/learning/trainingCapture');
+        const tc = {
+            ...loadModule('src/services/learning/trainingData/captureTurn'),
+            ...loadModule('src/services/learning/trainingData/captureStore'),
+            ...loadModule('src/services/learning/trainingData/exportCapturedTurns'),
+        };
         const savedEnabled = global.localStorage.getItem(tc.TRAINING_CAPTURE_ENABLED_KEY);
         const backing = new Map();
         let failReads = false;

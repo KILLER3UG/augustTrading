@@ -56,16 +56,16 @@ import {
     parseModelOverrides,
 } from '../src/services/providers/modelCatalogCore';
 import type { ModelCatalogEntry } from '../src/types/provider';
+import type { TrainingCaptureRecord } from '../src/services/learning/trainingData/captureRecord';
+import { setCaptureEnabled } from '../src/services/learning/trainingData/captureStore';
+import { captureTurn } from '../src/services/learning/trainingData/captureTurn';
+import { exportCorpusJsonl } from '../src/services/learning/trainingData/exportCapturedTurns';
+import { redactSensitiveText } from '../src/services/learning/trainingData/redactSecrets';
 import {
-    captureTurn,
-    exportCorpusJsonl,
     exportVerifiedTrajectoriesJsonl,
     filterVerifiedTrajectories,
-    redactSensitiveText,
-    setCaptureEnabled,
     VERIFIED_TRAJECTORY_SCHEMA,
-    type TrainingCaptureRecord,
-} from '../src/services/learning/trainingCapture';
+} from '../src/services/learning/trainingData/verifiedTrajectories';
 import { TradeOutcome } from '../src/types/enums';
 import type { LoggedTrade } from '../src/types/trade';
 import type { SignalRow } from '../src/types/signal';

@@ -3,7 +3,8 @@
 import type { ExchangeAccountSnapshot } from '../../types/exchange';
 import { getActiveUsername } from '../../utils/activeUser';
 import { backfillTrainingCorpus } from '../journal/indicatorBackfill';
-import { trainingRecordFromLoggedTrade, upsertTrainingRecords } from '../learning/trainingArchive';
+import { trainingRecordFromLoggedTrade } from '../learning/trainingData/archiveRecords';
+import { upsertTrainingRecords } from '../learning/trainingData/trainingArchive';
 import { closedFillToLoggedTrade } from './realTradeLog';
 import { publishRealOrderTrade } from './ExchangeService';
 

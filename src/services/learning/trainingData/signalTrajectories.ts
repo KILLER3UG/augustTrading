@@ -1,23 +1,15 @@
 /**
- * trajectoryExport — ONE RL-ready JSONL artifact joining the three stores that
- * each hold half a decision: the signal ledger (the bracket + its resolution),
- * the diagnosis store (whether the lesson was hindsight-checked clean), and
- * the adversary verdict when one reviewed the plan.
+ * August's signals as training data: what was known when each call was made, and how it ended.
  *
- * THE LEAK RULE is the whole point: `known_at_decision_time` carries ONLY
- * fields that existed before the first bar after emission — the bracket, the
- * dimension stamps, the tape hash, the calibration-era prompt version.
- * `outcome` carries ONLY post-resolution facts. A record with no resolution
- * yet is FILTERED by default; with `includeOpen` it is tagged `"resolved":
- * false` and shipped with the outcome fields ABSENT, never zero-filled — a
- * zero that means "no data" is how a training corpus starts lying.
+ * Nothing learned later may appear in `known_at_decision_time`. A call still open has no `outcome` at all, because
+ * a zero there would read as a real result.
  */
 
-import { readSignals } from '../signals/signalLedger';
-import type { SignalRow } from '../../types/signal';
-import { getActiveUsername } from '../../utils/activeUser';
-import { plannedRiskReward } from '../../utils/riskReward';
-import { readDiagnoses } from '../tracking/positionStore';
+import { readSignals } from '../../signals/signalLedger';
+import type { SignalRow } from '../../../types/signal';
+import { getActiveUsername } from '../../../utils/activeUser';
+import { plannedRiskReward } from '../../../utils/riskReward';
+import { readDiagnoses } from '../../tracking/positionStore';
 
 export interface TrajectoryRecord {
     known_at_decision_time: {
@@ -27,19 +19,16 @@ export interface TrajectoryRecord {
         stop: number;
         target: number;
         rr: number | null;
-        /** The dimension stamps the emit-time harness derived (skill × regime
-         *  × htf × drawings) — the attribution join key. */
         skillSlug: string;
         marketRegime: string;
         htfAligned: 'yes' | 'no' | 'unknown';
         hadUserDrawings: 'yes' | 'no' | 'unknown';
-        /** FNV of the tape the app knew at emission (emitSignal) — the
-         *  decision-input fingerprint, not a restatement of it. */
+        /** Fingerprint of the candles the call was based on. */
         dataHash: string | null;
         promptVersion: string | null;
         emittedAt: number;
         expiresAt: number;
-        /** The adversary reviewer's verdict when one reviewed the plan. */
+        /** The second model's opinion, when one checked the plan. */
         adversaryVerdict: string | null;
     };
     outcome?: {
@@ -50,16 +39,13 @@ export interface TrajectoryRecord {
         resolvedAt: number | null;
         hindsightLeakFree: boolean | null;
     };
-    /** Present (false) only on `includeOpen` records that have no outcome yet. */
+    /** `false` on calls still open. Left out on the rest. */
     resolved?: boolean;
 }
-
 
 const triState = (v: boolean | undefined): 'yes' | 'no' | 'unknown' =>
     v === true ? 'yes' : v === false ? 'no' : 'unknown';
 
-/** Build ONE record. The leak rule is structural: resolution fields are read
- *  ONLY inside the `outcome` object, and only when the row resolved. */
 export const buildTrajectoryRecord = (
     row: SignalRow,
     netRr: number | null,
@@ -105,15 +91,13 @@ export interface TrajectoryExportOptions {
     user?: string;
 }
 
-/** The full JSONL export — oldest-first, one JSON object per line. */
+/** Oldest first, one JSON object per line. Open calls are left out unless `includeOpen`. */
 export const exportTrajectoryJsonl = async (
     options: TrajectoryExportOptions = {},
 ): Promise<{ jsonl: string; count: number; openCount: number }> => {
     const user = options.user ?? getActiveUsername();
     const rows = readSignals(user).slice().sort((a, b) => a.signal.emittedAt - b.signal.emittedAt);
-    // Diagnoses join by the tracker's deterministic position id, which for a
-    // signal is `signal-<signalId>`. A hindsight-refused diagnosis ("Diagnosis
-    // refused: …" / noLesson) marks the record instead of shipping clean.
+    // Reviews are stored under `signal-<id>`. A refused review means the lesson used hindsight.
     let diagnoses: Map<string, { hindsightRefused: boolean }> = new Map();
     try {
         const diagRead = await readDiagnoses(user);

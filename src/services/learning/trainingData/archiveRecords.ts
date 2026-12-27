@@ -1,31 +1,20 @@
 /**
- * trainingArchiveCore — pure builders, non-destructive merger, and schema
- * guards for the unified append-only training corpus.
+ * Turns a signal, a skipped idea or a logged trade into one training record.
  *
- * ZERO LEAKAGE:
- *  - `decision` carries ONLY facts knowable AT DECISION / ENTRY time (X).
- *  - `outcome` carries ONLY post-decision resolution, execution, exit
- *    indicators, and post-exit aftermath (y).
- *  - Entry timestamps NEVER silently fall back to post-close log timestamps
- *    (`decision.hasEntryTimestamp` records whether a true entry timestamp exists
- *    so historical backfill never computes entry indicators at close time).
+ * `decision` may only hold what was known when the call was made, and `outcome` only what happened after. A result
+ * that slips into `decision` teaches a model to read the answer.
  */
-
-import type { SignalRow } from '../../types/signal';
-import type { LoggedTrade } from '../../types/trade';
-import type { TradeIndicatorSnapshot } from '../../types/paper';
+import type { SignalRow } from '../../../types/signal';
+import type { LoggedTrade } from '../../../types/trade';
+import type { TradeIndicatorSnapshot } from '../../../types/paper';
 import type {
     TradeAftermath,
     UnifiedRecordType,
     UnifiedTrainingRecord,
-} from '../../types/training';
-import type { DeclineRecord } from '../trade/declineLog';
-import { utcSessionOf } from '../paper/paperEntryContext';
-import { TRAINING_SCHEMA_VERSION, trainingRecordFor } from '../../utils/trainingRecord';
-
-export const TRAINING_ARCHIVE_VERSION = 1;
-/** Safe cap so one desktop JSON file stays well below store.rs MAX_VALUE_BYTES (32 MiB). */
-export const TRAINING_ARCHIVE_MAX_RECORDS = 5_000;
+} from '../../../types/training';
+import type { DeclineRecord } from '../../trade/declineLog';
+import { utcSessionOf } from '../../paper/paperEntryContext';
+import { TRAINING_SCHEMA_VERSION, trainingRecordFor } from '../../../utils/trainingRecord';
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const finitePos = (n: unknown): n is number => finite(n) && n > 0;
@@ -40,10 +29,6 @@ const parseTimeMs = (iso: string | undefined | null): number | null => {
     return Number.isFinite(ms) && ms > 0 ? ms : null;
 };
 
-export const archiveKeyOf = (r: Pick<UnifiedTrainingRecord, 'recordType' | 'id'>): string =>
-    `${r.recordType}:${r.id}`;
-
-/** Build one leak-free UnifiedTrainingRecord from a SignalRow. */
 export const trainingRecordFromSignal = (
     row: SignalRow,
     opts?: { indicatorsAtEntry?: TradeIndicatorSnapshot | null; aftermath?: TradeAftermath | null },
@@ -138,7 +123,6 @@ export const trainingRecordFromSignal = (
     };
 };
 
-/** Build one leak-free UnifiedTrainingRecord from a DeclineRecord. */
 export const trainingRecordFromDecline = (
     d: DeclineRecord,
     opts?: { indicatorsAtEntry?: TradeIndicatorSnapshot | null },
@@ -204,14 +188,13 @@ export const trainingRecordFromDecline = (
     };
 };
 
-/** Wrap canonical `trainingRecordFor(t)` into a UnifiedTrainingRecord. */
 export const trainingRecordFromLoggedTrade = (
     t: LoggedTrade,
     opts?: { aftermath?: TradeAftermath | null },
 ): UnifiedTrainingRecord => {
     const base = trainingRecordFor(t);
-    // Strict entry-time chain (never let NaN swallow `analysis.createdAt`, and
-    // never let post-close `t.timestamp` pose as entry time for indicator backfill).
+    // `t.timestamp` is when the trade was logged, after it closed. It may order records but must not pass as the
+    // entry time, or the entry indicators would later be worked out from the exit.
     const trueEntryMs = (finitePos(t.paper?.openedAt) ? t.paper!.openedAt : null)
         ?? parseTimeMs(t.decidedAt)
         ?? parseTimeMs(t.analysis?.createdAt);
@@ -247,111 +230,4 @@ export const trainingRecordFromLoggedTrade = (
         lesson: (base.lesson as Record<string, unknown>) ?? {},
         provenance: (base.provenance as Record<string, unknown>) ?? {},
     };
-};
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-    Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-
-export const isUnifiedTrainingRecord = (v: unknown): v is UnifiedTrainingRecord => {
-    if (!isRecord(v)) return false;
-    if (v.schemaVersion !== 2) return false;
-    if (v.recordType !== 'signal' && v.recordType !== 'declined_pass'
-        && v.recordType !== 'paper_trade' && v.recordType !== 'real_trade') return false;
-    if (typeof v.id !== 'string' || !v.id) return false;
-    if (typeof v.atMs !== 'number' || !Number.isFinite(v.atMs)) return false;
-    if (typeof v.symbol !== 'string' || !v.symbol) return false;
-    return isRecord(v.decision) && isRecord(v.outcome) && isRecord(v.lesson) && isRecord(v.provenance);
-};
-
-/** Non-destructive object merge: `primary` wins on non-nullish values, while
- *  `null`/`undefined` in `primary` NEVER wipes a populated value in `secondary`. */
-const mergeNonNull = (
-    secondary: Record<string, unknown>,
-    primary: Record<string, unknown>,
-): Record<string, unknown> => {
-    const out: Record<string, unknown> = { ...secondary };
-    for (const [k, v] of Object.entries(primary)) {
-        if (v !== null && v !== undefined) {
-            out[k] = v;
-        } else if (!(k in out)) {
-            out[k] = v;
-        }
-    }
-    return out;
-};
-
-/** Prefer `live_candles` over `backfill_candles` when both snapshots exist. */
-const pickRicherSnapshot = (a: unknown, b: unknown): unknown => {
-    if (!a) return b ?? null;
-    if (!b) return a;
-    const sa = (a as TradeIndicatorSnapshot).source;
-    const sb = (b as TradeIndicatorSnapshot).source;
-    if (sa === 'live_candles' && sb !== 'live_candles') return a;
-    if (sb === 'live_candles' && sa !== 'live_candles') return b;
-    return b; // equal richness -> prefer newer
-};
-
-const mergeOneRecord = (
-    prev: UnifiedTrainingRecord,
-    next: UnifiedTrainingRecord,
-): UnifiedTrainingRecord => {
-    const prevResolved = prev.outcome.resolved === true;
-    const nextResolved = next.outcome.resolved === true;
-    const primary = prevResolved && !nextResolved ? prev : next;
-    const secondary = primary === prev ? next : prev;
-
-    const decision = mergeNonNull(secondary.decision, primary.decision);
-    decision.indicatorsAtEntry = pickRicherSnapshot(secondary.decision.indicatorsAtEntry, primary.decision.indicatorsAtEntry);
-
-    const outcome = mergeNonNull(secondary.outcome, primary.outcome);
-    outcome.indicatorsAtExit = pickRicherSnapshot(secondary.outcome.indicatorsAtExit, primary.outcome.indicatorsAtExit);
-
-    if (primary.outcome.aftermath && secondary.outcome.aftermath) {
-        const pPts = Array.isArray((primary.outcome.aftermath as TradeAftermath).points)
-            ? (primary.outcome.aftermath as TradeAftermath).points.length : 0;
-        const sPts = Array.isArray((secondary.outcome.aftermath as TradeAftermath).points)
-            ? (secondary.outcome.aftermath as TradeAftermath).points.length : 0;
-        outcome.aftermath = sPts > pPts ? secondary.outcome.aftermath : primary.outcome.aftermath;
-    }
-
-    const lesson = mergeNonNull(secondary.lesson, primary.lesson);
-    const provenance = mergeNonNull(secondary.provenance, primary.provenance);
-
-    const missing = primary.missing.filter(m =>
-        !(m === 'indicatorsAtEntry' && Boolean(decision.indicatorsAtEntry))
-        && !(m === 'outcome' && outcome.resolved === true),
-    );
-
-    return {
-        ...primary,
-        decision,
-        outcome,
-        lesson,
-        provenance,
-        incomplete: missing.length > 0 || (primary.incomplete && outcome.resolved !== true),
-        missing,
-    };
-};
-
-/** Pure append-only merge, dedup, chronological sort, and high-water guard. */
-export const mergeTrainingArchive = (
-    existing: readonly UnifiedTrainingRecord[],
-    incoming: readonly UnifiedTrainingRecord[],
-    maxRecords: number = TRAINING_ARCHIVE_MAX_RECORDS,
-): UnifiedTrainingRecord[] => {
-    const byKey = new Map<string, UnifiedTrainingRecord>();
-    for (const r of existing) {
-        if (!isUnifiedTrainingRecord(r)) continue;
-        byKey.set(archiveKeyOf(r), r);
-    }
-    for (const r of incoming) {
-        if (!isUnifiedTrainingRecord(r)) continue;
-        const key = archiveKeyOf(r);
-        const prev = byKey.get(key);
-        byKey.set(key, prev ? mergeOneRecord(prev, r) : r);
-    }
-    const sorted = [...byKey.values()].sort(
-        (a, b) => a.atMs - b.atMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    );
-    return sorted.length > maxRecords ? sorted.slice(sorted.length - maxRecords) : sorted;
 };

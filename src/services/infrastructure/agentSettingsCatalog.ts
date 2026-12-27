@@ -132,7 +132,7 @@ const analysis = async (): Promise<AgentSetting[]> => {
 const journal = async (): Promise<AgentSetting[]> => {
     const checklist = loadChecklistConfig();
     const user = getActiveUsername();
-    const { isCaptureEnabled, setCaptureEnabled } = await import('../learning/trainingCapture');
+    const { isCaptureEnabled, setCaptureEnabled } = await import('../learning/trainingData/captureStore');
     return [
         oneOf('journal.outcomeSettlement', 'what happens when August detects a win or loss', getHarnessSettings().outcomeSettlement, ['automatic', 'confirm', 'shadow'],
             outcomeSettlement => saveHarnessSettings({ outcomeSettlement })),
