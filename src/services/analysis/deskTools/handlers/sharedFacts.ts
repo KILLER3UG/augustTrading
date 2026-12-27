@@ -1,6 +1,8 @@
 import type { ProfileMemoryEntry } from '../../../learning/facts/fact';
 import { normalizeKind } from '../../../learning/facts/fact';
-import { addScopedMemory, deleteScopedMemory, formatScopedMemoryRead, updateScopedMemory, type MemoryScope } from '../../../learning/scopedMemory';
+import { addScopedMemory, deleteScopedMemory, updateScopedMemory } from '../../../learning/sharedMemory/changeMemories';
+import { formatScopedMemoryRead } from '../../../learning/sharedMemory/formatMemories';
+import type { MemoryScope } from '../../../learning/sharedMemory/memoryTarget';
 import { asString } from '../internal';
 import { seatAllows } from '../seatGrant';
 import { rejectedResult } from '../toolResults';

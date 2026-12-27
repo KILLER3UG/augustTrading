@@ -313,7 +313,11 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             if (isStale()) return;
             await initStrategyDocs(username);
             if (isStale()) return;
-            await initMemoryFiles(username); void import('../services/learning/scopedMemory').then(async m => { await m.primeGlobalMemoryCache(); await m.syncExtMemoriesToActiveNotebook(username); }).catch(() => {});
+            await initMemoryFiles(username);
+            void import('../services/learning/sharedMemory/readMemories').then(async m => {
+                await m.readGlobalMemories(); // prompts read the copy this keeps
+                await m.syncExtMemoriesToActiveNotebook(username);
+            }).catch(() => {});
             if (isStale()) return;
 
             // The legacy profile-fact blob moves into the notebook's facts/
