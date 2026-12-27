@@ -6,10 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-    empiricalBootstrapSimulation,
-    calculateRuinRiskFromSeries,
-} from '../src/services/analysis/MonteCarloService';
+import { simulateFromCandles } from '../src/services/analysis/monteCarlo/candleResample';
+import { ruinRiskFromTrades } from '../src/services/analysis/monteCarlo/ruinRisk';
 import {
     computeNEffective,
     stationaryBootstrapPValue,
@@ -52,8 +50,8 @@ describe('Wave C — empirical bootstrap Monte Carlo', () => {
     };
 
     it('runs in empirical_bootstrap mode and is deterministic', () => {
-        const a = empiricalBootstrapSimulation(config);
-        const b = empiricalBootstrapSimulation(config);
+        const a = simulateFromCandles(config);
+        const b = simulateFromCandles(config);
         assert.ok(a !== null && b !== null);
         assert.equal(a.mode, 'empirical_bootstrap');
         assert.equal(a.seedUsed, b.seedUsed);
@@ -63,7 +61,7 @@ describe('Wave C — empirical bootstrap Monte Carlo', () => {
     });
 
     it('charges the round-trip fee: avgWin on a +10% TP is strictly below 10%', () => {
-        const r = empiricalBootstrapSimulation(config);
+        const r = simulateFromCandles(config);
         const w = r?.avgWinPercent;
         assert.ok(w !== undefined && w > 0 && w < 10, `avgWin=${w} must be net of costs on a +10% TP`);
         assert.ok((r?.pHitTpBeforeSl ?? 0) > 0 && (r?.pHitTpBeforeSl ?? 0) <= 100);
@@ -72,12 +70,12 @@ describe('Wave C — empirical bootstrap Monte Carlo', () => {
     });
 
     it('cvar95R is the mean R of the worst 5% and is below the average R', () => {
-        const r = empiricalBootstrapSimulation(config);
+        const r = simulateFromCandles(config);
         assert.ok(r !== null && r.cvar95R < 0.5, `cvar=${r?.cvar95R} must sit in the losing tail on a 2:1 setup`);
     });
 
     it('refuses (null) when fewer than 100 closed bars are supplied', () => {
-        assert.equal(empiricalBootstrapSimulation({ ...config, candles: tape.slice(0, 50) }), null);
+        assert.equal(simulateFromCandles({ ...config, candles: tape.slice(0, 50) }), null);
     });
 });
 
@@ -87,13 +85,13 @@ describe('Wave C — ledger-bootstrap ruin', () => {
     const series = Array.from({ length: 25 }, (_, i) => (i % 3 === 0 ? -1 : 2));
 
     it('refuses (null) under 20 settled outcomes', () => {
-        assert.equal(calculateRuinRiskFromSeries(series.slice(0, 19), 10_000, 5_000), null);
-        assert.equal(calculateRuinRiskFromSeries([], 10_000, 5_000), null);
+        assert.equal(ruinRiskFromTrades(series.slice(0, 19), 10_000, 5_000), null);
+        assert.equal(ruinRiskFromTrades([], 10_000, 5_000), null);
     });
 
     it('bootstraps the actual R series with CVaR95 and the expected max drawdown', () => {
-        const r = calculateRuinRiskFromSeries(series, 10_000, 5_000, 99);
-        const r2 = calculateRuinRiskFromSeries(series, 10_000, 5_000, 99);
+        const r = ruinRiskFromTrades(series, 10_000, 5_000, 99);
+        const r2 = ruinRiskFromTrades(series, 10_000, 5_000, 99);
         assert.ok(r !== null);
         assert.equal(r.mode, 'ledger_bootstrap');
         assert.equal(r.samples, 25);

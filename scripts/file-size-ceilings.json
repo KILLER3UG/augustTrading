@@ -18,7 +18,6 @@
   "src/services/analysis/DeskToolsService.ts": 1821,
   "src/services/analysis/HybridIntelligenceService.ts": 1389,
   "src/services/analysis/MarketDataService.ts": 1516,
-  "src/services/analysis/MonteCarloService.ts": 1225,
   "src/services/analysis/NumericChartService.ts": 627,
   "src/services/analysis/TechnicalAnalysisService.ts": 1532,
   "src/services/analysis/deskTools/executor.ts": 2148,
@@ -58,7 +57,7 @@
   "src/services/validation/calibrationStore.ts": 456,
   "src/types/analysis.ts": 474,
   "src/types/message.ts": 460,
-  "src/types/trade.ts": 463,
+  "src/types/trade.ts": 461,
   "src/utils/smcStructure.ts": 900,
   "src/utils/toolKinds.ts": 691
 }

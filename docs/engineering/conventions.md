@@ -82,7 +82,7 @@ A comment tells the next reader something the code cannot. Most lines need none.
 
 - Lazy-load heavy components with `React.lazy()` + `SurfaceSkeleton`, never `fallback={null}`.
 - Virtualize long lists (`react-virtuoso`).
-- Monte Carlo runs in a Web Worker with a synchronous fallback (`src/services/analysis/MonteCarloService.ts` › `runSimulationAsync`, `runSimulation`).
+- Monte Carlo runs in a Web Worker with a synchronous fallback (`src/services/analysis/monteCarlo/randomWalkAsync.ts` › `simulateRandomWalkAsync`).
 - There is no generic AI-response cache. Do not assume one exists.
 - Desk-tool results are cached within a run (`TOOL_CACHE_TTL_MS`); the clear lives at the one choke
   point every tool turn passes (`streamChatWithDeskTools`), not at each caller.

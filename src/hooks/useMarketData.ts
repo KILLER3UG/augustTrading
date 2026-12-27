@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { HybridDataPacket } from '../services/analysis/HybridIntelligenceService';
-import { MonteCarloResult, LabeledMonteCarloResult } from '../services/analysis/MonteCarloService';
 import { LiveBacktestResult } from '../services/backtesting/LiveBacktestService';
 import { SLOptimization } from '../services/backtesting/StopLossOptimizerService';
 import { pingBinanceAPI } from '../services/analysis/MarketDataService';
@@ -9,9 +8,7 @@ import { devLog } from '../utils/devLog';
 export function useMarketData(isHybridIntelligenceEnabled: boolean) {
     const [currentHybridData, setCurrentHybridData] = useState<HybridDataPacket | null>(null);
     const [hybridConnectionStatus, setHybridConnectionStatus] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
-    const [latestMonteCarloResult, setLatestMonteCarloResult] = useState<MonteCarloResult | null>(null);
     const [latestBacktestResult, setLatestBacktestResult] = useState<LiveBacktestResult | null>(null);
-    const [perAIMonteCarloResults, setPerAIMonteCarloResults] = useState<LabeledMonteCarloResult[]>([]);
     const [currentSlOptimization, setCurrentSlOptimization] = useState<SLOptimization | null>(null);
     const [currentSuggestedEntryPrice, setCurrentSuggestedEntryPrice] = useState<number | null>(null);
     const [currentEntryTimingScore, setCurrentEntryTimingScore] = useState<{
@@ -99,12 +96,8 @@ export function useMarketData(isHybridIntelligenceEnabled: boolean) {
         setCurrentHybridData,
         hybridConnectionStatus,
         setHybridConnectionStatus,
-        latestMonteCarloResult,
-        setLatestMonteCarloResult,
         latestBacktestResult,
         setLatestBacktestResult,
-        perAIMonteCarloResults,
-        setPerAIMonteCarloResults,
         currentSlOptimization,
         setCurrentSlOptimization,
         currentSuggestedEntryPrice,

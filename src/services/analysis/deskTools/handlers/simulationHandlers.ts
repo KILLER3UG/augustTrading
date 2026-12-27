@@ -8,7 +8,6 @@ const importMarketTools = (): Promise<typeof import('../../marketTools')> => imp
 import { setupRecord } from '../../../learning/pastTrades/setupRecord';
 import { wilsonInterval95 } from '../../../signals/signalAccuracy';
 import { MIN_RATE_SAMPLE } from '../../journalTools';
-import type { RuinRiskResult } from '../../MonteCarloService';
 import { readSignals, signalEndedAt } from '../../../signals/signalLedger';
 import { fetchFuturesOHLCV } from '../../MarketDataService';
 import { calculateIndicators } from '../../TechnicalAnalysisService';
@@ -100,7 +99,12 @@ export async function runSimulationTool(call: DeskToolCall, context: DeskToolCon
                 if (ruinArgs && (sizeRaw > balRaw || levRaw < 1 || !Number.isFinite(sizeRaw * levRaw))) {
                     return rejectedResult(call, 'run_monte_carlo rejected: position_size is margin, cannot exceed account_balance, and leverage must be at least 1.');
                 }
-                const { runSimulationAsync, empiricalBootstrapSimulation, calculateRuinRiskFromSeries, monteCarloToMarkdown } = await import('../../MonteCarloService');
+                const [
+                    { MIN_CANDLES, simulateFromCandles }, { simulateRandomWalkAsync }, { MIN_PAST_TRADES, ruinRiskFromTrades }, { monteCarloReport },
+                ] = await Promise.all([
+                    import('../../monteCarlo/candleResample'), import('../../monteCarlo/randomWalkAsync'),
+                    import('../../monteCarlo/ruinRisk'), import('../../monteCarlo/monteCarloReport'),
+                ]);
                 // Wave C: the account ruin sim bootstraps the trader's ACTUAL
                 // settled R series (journal + signal ledger, deduped by
                 // provenance) — refused under 20 samples rather than faked
@@ -116,43 +120,15 @@ export async function runSimulationTool(call: DeskToolCall, context: DeskToolCon
                         .filter(row => row.resolution && row.resolution.status !== 'never_triggered' && Number.isFinite(row.resolution.outcomeR))
                         .map(row => ({ emittedAt: row.signal.emittedAt, resolvedAt: signalEndedAt(row), r: row.resolution!.outcomeR }));
                     ruinSeries = [...journalRs, ...signalRs.map(s => s.r)];
-                    if (ruinSeries.length < 20) {
-                        return rejectedResult(call, `run_monte_carlo rejected: account ruin needs ≥ 20 settled R outcomes (journal + signal ledger); got ${ruinSeries.length}. Refusing to fake ruin from a parametric guess.`);
+                    if (ruinSeries.length < MIN_PAST_TRADES) {
+                        return rejectedResult(call, `run_monte_carlo rejected: account ruin needs ≥ ${MIN_PAST_TRADES} settled R outcomes (journal + signal ledger); got ${ruinSeries.length}. Refusing to fake ruin from a parametric guess.`);
                     }
                 }
-                let mc;
-                if (closed.length >= 100) {
-                    mc = empiricalBootstrapSimulation({
-                        entry,
-                        stopLoss,
-                        takeProfits: tps,
-                        direction: dirWord,
-                        numSimulations,
-                        maxSteps,
-                        candles: closed,
-                    });
-                }
-                if (!mc) {
-                    // Fewer than 100 closed bars (or a degenerate tape): the
-                    // labeled GBM fallback — never an unlabeled guess.
-                    mc = await runSimulationAsync({
-                        entry,
-                        stopLoss,
-                        takeProfits: tps,
-                        explicitTargetsOnly: true,
-                        direction: dirWord,
-                        atr,
-                        timeframe: ivl,
-                        numSimulations,
-                        maxSteps,
-                    });
-                    mc.mode = 'gbm_fallback';
-                }
-                let ruin: RuinRiskResult | null = null;
-                if (ruinArgs && ruinSeries.length >= 20) {
-                    ruin = calculateRuinRiskFromSeries(ruinSeries, ruinArgs.accountBalance, ruinArgs.positionSize);
-                }
-                content = monteCarloToMarkdown(mc, ruin ?? undefined, {
+                const setup = { entry, stopLoss, takeProfits: tps, direction: dirWord as 'Long' | 'Short', numSimulations, maxSteps };
+                const result = (closed.length >= MIN_CANDLES ? simulateFromCandles({ ...setup, candles: closed }) : null)
+                    ?? await simulateRandomWalkAsync({ ...setup, atr, timeframe: ivl });
+                const ruin = ruinArgs ? ruinRiskFromTrades(ruinSeries, ruinArgs.accountBalance, ruinArgs.positionSize) : null;
+                content = monteCarloReport(result, ruin ?? undefined, {
                     symbol: asSymbol(call.arguments.symbol, fallback),
                     direction: dirWord,
                     entry,
