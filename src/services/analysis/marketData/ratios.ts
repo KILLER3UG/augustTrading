@@ -1,12 +1,7 @@
-/**
- * The one-row /futures/data ratio reads: global long/short accounts, top
- * trader accounts and taker buy/sell volume. Split out of MarketDataService as
- * a pure move; the public functions are re-exported there unchanged.
- */
-
-import { getCached, setCache } from './marketDataCache';
-import { robustFuturesFetch } from './marketDataFetch';
-import { ensureKnownSymbol, normalizeSymbol } from './marketDataSymbols';
+/** How accounts lean, long or short, and who trades more aggressively. The newest five-minute reading of each. */
+import { getCached, setCache } from './cache';
+import { robustFuturesFetch } from './binanceFetch';
+import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from './symbols';
 
 type AccountRatioSentiment = 'extreme_long' | 'long_bias' | 'neutral' | 'short_bias' | 'extreme_short';
 
@@ -18,8 +13,6 @@ const accountRatioSentiment = (ratio: number): AccountRatioSentiment => {
     return 'neutral';
 };
 
-/** The one-row account-ratio payload shared by LSR and TTR (same fields,
- *  same sentiment ladder). */
 const parseAccountRatio = (latest: Record<string, unknown>): {
     longAccount: number;
     shortAccount: number;
@@ -32,9 +25,7 @@ const parseAccountRatio = (latest: Record<string, unknown>): {
     return { longAccount, shortAccount, ratio, sentiment: accountRatioSentiment(ratio) };
 };
 
-/** Shared skeleton for the one-row /futures/data ratio reads: cache lookup,
- *  fetch, empty-row null, parse, store and the unknown-symbol rethrow. Each
- *  caller supplies its cache key, endpoint, parser and log label. */
+/** Null when the exchange has nothing or fails. An unknown symbol is passed on as an error. */
 const fetchFuturesDataRatio = async <T>(
     normalizedSymbol: string,
     cacheKey: string,
@@ -46,10 +37,7 @@ const fetchFuturesDataRatio = async <T>(
     if (cached) return cached;
 
     try {
-        const response = await robustFuturesFetch(apiPath);
-        // robustFuturesFetch throws on non-ok responses
-
-        const data = await response.json();
+        const data = await (await robustFuturesFetch(apiPath)).json();
         if (!data || data.length === 0) {
             return null;
         }
@@ -58,16 +46,13 @@ const fetchFuturesDataRatio = async <T>(
         setCache(cacheKey, result);
         return result;
     } catch (error) {
-        if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
+        if (isUnknownSymbol(error)) throw error;
         console.warn(`Failed to fetch ${label} for ${normalizedSymbol}:`, error);
         return null;
     }
 };
 
-/**
- * Fetch Global Long/Short Account Ratio (PUBLIC - No API Key Required)
- * Shows the ratio of accounts with net long vs short positions
- */
+/** All accounts: the share that is long against the share that is short. */
 export const fetchLongShortRatio = async (symbol: string): Promise<{
     longAccount: number;
     shortAccount: number;
@@ -86,10 +71,7 @@ export const fetchLongShortRatio = async (symbol: string): Promise<{
     );
 };
 
-/**
- * Fetch Top Trader Long/Short Ratio (PUBLIC - No API Key Required)
- * Shows positioning of top traders by accounts
- */
+/** The same for the largest traders. */
 export const fetchTopTraderRatio = async (symbol: string): Promise<{
     longAccount: number;
     shortAccount: number;
@@ -108,10 +90,7 @@ export const fetchTopTraderRatio = async (symbol: string): Promise<{
     );
 };
 
-/**
- * Fetch Taker Buy/Sell Volume Ratio (PUBLIC - No API Key Required)
- * Shows aggressive buying vs selling pressure
- */
+/** Buying at market against selling at market. */
 export const fetchTakerBuySellRatio = async (symbol: string): Promise<{
     buyVolume: number;
     sellVolume: number;

@@ -1,19 +1,19 @@
 /** Public market data from Binance, or from the exchange the trader chose. One door to `marketData/`. */
 import { BINANCE_SPOT_REST_BASES } from '../../config/exchangeEndpoints';
 import { readLiquidations, type LiquidationData } from '../market/liquidationStream';
-import { clearMarketDataCache, clearMarketDataInFlight } from './marketDataCache';
-import { ensureKnownSymbol, normalizeSymbol } from './marketDataSymbols';
+import { clearMarketDataCache, clearMarketDataInFlight } from './marketData/cache';
+import { ensureKnownSymbol, normalizeSymbol } from './marketData/symbols';
 
-export { __futuresRateLimitTestHooks, FUTURES_WEIGHT_THROTTLE_THRESHOLD } from './marketDataFetch';
+export { __futuresRateLimitTestHooks, FUTURES_WEIGHT_THROTTLE_THRESHOLD } from './marketData/binanceFetch';
 export {
     ensureKnownSymbol,
     fetchAllFuturesSymbols,
     fetchSymbolUnits,
     normalizeSymbol,
     verifySymbolAgainstUniverse,
-} from './marketDataSymbols';
-export type { SymbolMeta, SymbolTicker, SymbolUnits, SymbolUniverseVerdict } from './marketDataSymbols';
-export { fetchLongShortRatio, fetchTakerBuySellRatio, fetchTopTraderRatio } from './marketDataRatios';
+} from './marketData/symbols';
+export type { SymbolMeta, SymbolTicker, SymbolUnits, SymbolUniverseVerdict } from './marketData/symbols';
+export { fetchLongShortRatio, fetchTakerBuySellRatio, fetchTopTraderRatio } from './marketData/ratios';
 export { computeMicroprice, estimateBookSlippage, type BookSlippageEstimate } from './marketData/bookMath';
 export {
     fetchFuturesOHLCV,

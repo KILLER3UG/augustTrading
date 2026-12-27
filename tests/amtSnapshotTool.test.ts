@@ -38,7 +38,7 @@ Object.assign(globalThis, {
     },
 });
 
-import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketDataFetch';
+import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketData/binanceFetch';
 import { journalStreak, runAmtSnapshotTool } from '../src/services/trade/amtSnapshotTool';
 import { __setRustQuantInvokeForTests, type AmtSnapshotInput } from '../src/services/trade/rustQuantBridge';
 import { parseToolVisualsFromPayloads } from '../src/services/trade/toolVisualCore';

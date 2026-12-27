@@ -1,21 +1,11 @@
-/**
- * Symbol vocabulary and the live USDT-perp universe for MarketDataService:
- * normalization, the cached universe, the point-in-time symbol guard and the
- * contract units. Split out so the ratio reads can use the same guard without
- * importing the service that re-exports them.
- */
+/** Coin names, the list of coins that trade, and each coin's smallest price and size step. */
+import { getCached, setCache } from './cache';
+import { POINT_IN_TIME_FETCH_MS, robustFuturesFetch } from './binanceFetch';
 
-import { getCached, setCache } from './marketDataCache';
-import { POINT_IN_TIME_FETCH_MS, robustFuturesFetch } from './marketDataFetch';
-
-/**
- * Normalize symbol format for Binance API
- * Handles various input formats: BTC, BTCUSDT, BTC/USDT, btc
- */
+/** 'btc', 'BTC/USDT' and 'BTCUSDT' all become 'BTCUSDT'. */
 export const normalizeSymbol = (input: string): string => {
     let symbol = input.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-    // If it doesn't end with USDT, add it
     if (!symbol.endsWith('USDT') && !symbol.endsWith('BUSD')) {
         symbol = symbol + 'USDT';
     }
@@ -23,13 +13,7 @@ export const normalizeSymbol = (input: string): string => {
     return symbol;
 };
 
-/**
- * 24h stats for one USDT-perpetual symbol as returned by the public futures
- * ticker endpoint (/fapi/v1/ticker/24hr). Lives on as the base shape of
- * `SymbolMeta` below; the old zero-caller `fetchTopFuturesSymbols` wrapper
- * (a `topfutsymbols_<limit>` cached fetch) was removed in the 2026-09 audit
- * dead-code purge.
- */
+/** One coin's last 24 hours. */
 export interface SymbolTicker {
     symbol: string;
     lastPrice: number;
@@ -37,23 +21,21 @@ export interface SymbolTicker {
     quoteVolume: number;
 }
 
-/** One tradable USDT-perpetual in the symbol picker: ticker stats + the base
- *  asset (the description column) from exchangeInfo. The ticker endpoint
- *  alone misses zero-volume listings; exchangeInfo alone has no prices —
- *  the picker universe is their INTERSECTION, falling back to the traded
- *  set when exchangeInfo is unreachable. */
 export interface SymbolMeta extends SymbolTicker {
     baseAsset: string;
 }
 
 let allFuturesSymbolsInFlight: Promise<SymbolMeta[]> | null = null;
 
+/**
+ * Every USDT perpetual that trades now, the busiest first. The exchange lists coins and prices in two places: a coin
+ * needs both, and prices alone will do when the coin list can't be reached.
+ */
 export const fetchAllFuturesSymbols = async (): Promise<SymbolMeta[]> => {
     const cacheKey = 'allfutsymbols_v1';
     const cached = getCached<SymbolMeta[]>(cacheKey);
     if (cached) return cached;
-    // Coalesce concurrent cold callers — N parallel symbol checks must not
-    // turn into N full-universe fetch bursts.
+    // Many checks at once share one download.
     if (allFuturesSymbolsInFlight) return allFuturesSymbolsInFlight;
     allFuturesSymbolsInFlight = (async () => {
         const [tickers, info] = await Promise.all([
@@ -61,7 +43,6 @@ export const fetchAllFuturesSymbols = async (): Promise<SymbolMeta[]> => {
             robustFuturesFetch('/fapi/v1/exchangeInfo').then(r => r.json()).catch(() => null),
         ]);
         if (!Array.isArray(tickers)) return [];
-        // Only TRADING perpetuals quoted in USDT — the app's whole universe.
         const baseByName = new Map<string, string>();
         if (info && Array.isArray(info.symbols)) {
             for (const s of info.symbols) {
@@ -71,7 +52,7 @@ export const fetchAllFuturesSymbols = async (): Promise<SymbolMeta[]> => {
                 }
             }
         }
-        /** A 24h ticker row from /fapi/v1/ticker/24hr (decimals as strings). */
+        /** Numbers arrive as text. */
         type TickerRow = { symbol: string; lastPrice: string; priceChangePercent: string; quoteVolume: string };
         const fromTicker = (t: TickerRow, baseAsset: string): SymbolMeta => ({
             symbol: t.symbol,
@@ -97,13 +78,8 @@ export const fetchAllFuturesSymbols = async (): Promise<SymbolMeta[]> => {
 export type SymbolUniverseVerdict = 'verified' | 'unverified' | 'unknown-symbol';
 
 /**
- * Check a symbol against the LIVE USDT-perp universe under a bounded budget.
- *  - 'verified':       the universe answered and lists the symbol.
- *  - 'unknown-symbol': the universe answered and does NOT list it — callers
- *                      refuse immediately, with zero wasted venue round-trips.
- *  - 'unverified':     the universe is cold, slow or errored — callers FAIL
- *                      OPEN and let the venue decide, so a valid or freshly
- *                      listed perp is never falsely blocked.
+ * Does this coin trade? 'unverified' means the list was slow or failed. Callers then let the exchange decide, so a
+ * freshly listed coin is never refused by mistake.
  */
 export const verifySymbolAgainstUniverse = async (
     symbol: string,
@@ -125,12 +101,7 @@ export const verifySymbolAgainstUniverse = async (
     }
 };
 
-/**
- * Point-in-time fetcher guard: a symbol the live universe POSITIVELY excludes
- * refuses before ANY venue HTTP call (zero wasted round-trips). Fails OPEN on
- * a cold/timed-out/errored universe — a valid or freshly listed perp is never
- * blocked. The message is the refusal receipt the tool layer surfaces.
- */
+/** Throws for a coin that certainly doesn't trade, before anything is fetched for it. */
 export const ensureKnownSymbol = async (normalizedSymbol: string): Promise<void> => {
     if (await verifySymbolAgainstUniverse(normalizedSymbol) === 'unknown-symbol') {
         throw new Error(`unknown symbol "${normalizedSymbol}" — not a TRADING USDT perpetual in the live universe; call run_screener or find_best_setups for real symbols`);
@@ -141,12 +112,7 @@ export const ensureKnownSymbol = async (normalizedSymbol: string): Promise<void>
 export const isUnknownSymbol = (error: unknown): boolean =>
     error instanceof Error && error.message.startsWith('unknown symbol');
 
-/** The MARKET_SCHEMA units half (Meta-RAM): one symbol's tick and lot steps
- *  from exchangeInfo's PRICE_FILTER / LOT_SIZE. These are the contract units
- *  an entry/stop must respect — the schema index file carries them so a seat
- *  reads "tick 0.1" instead of guessing precision. exchangeInfo changes on
- *  listing events, not on price, so the cache is long (6h); a failed fetch
- *  returns null and the schema says "unverified", never a made-up number. */
+/** The smallest steps in which a coin's price and size can move. */
 export interface SymbolUnits {
     symbol: string;
     baseAsset: string;
@@ -154,7 +120,10 @@ export interface SymbolUnits {
     tickSize: number | null;
     stepSize: number | null;
 }
+/** Steps change when coins are listed, not when prices move. */
 const SYMBOL_UNITS_TTL = 6 * 3600_000;
+
+/** Null when they can't be read. Never a guess. */
 export const fetchSymbolUnits = async (symbol: string): Promise<SymbolUnits | null> => {
     const normalizedSymbol = normalizeSymbol(symbol);
     const cacheKey = `symbolunits_${normalizedSymbol}`;

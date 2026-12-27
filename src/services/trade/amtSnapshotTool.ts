@@ -13,7 +13,7 @@ import { isPartlyClosed } from '../../utils/countedResult';
 import { computeJournalStats } from '../../utils/journalAnalytics';
 import { AMT_SETUP_TIMEFRAMES, AMT_TRIGGER_TIMEFRAMES, intervalMsOf } from '../../utils/chartIntervals';
 import { fetchRecentForTools, refusalEnvelope } from '../analysis/marketTools';
-import { normalizeSymbol } from '../analysis/marketDataSymbols';
+import { normalizeSymbol } from '../analysis/marketData/symbols';
 import { runAmtSnapshot } from './rustQuantBridge';
 
 const BTC = 'BTCUSDT';

@@ -13,7 +13,7 @@ const core = await import('../src/services/trade/marketWatchCore');
 const scan = await import('../src/services/trade/marketWatchScan');
 const trig = await import('../src/services/trade/triggerCore');
 const ts = await import('../src/services/trade/triggerService');
-const { __futuresRateLimitTestHooks: hooks, FUTURES_BULK_WEIGHT_LIMIT, FUTURES_DESK_SCAN_WEIGHT_LIMIT } = await import('../src/services/analysis/marketDataFetch');
+const { __futuresRateLimitTestHooks: hooks, FUTURES_BULK_WEIGHT_LIMIT, FUTURES_DESK_SCAN_WEIGHT_LIMIT } = await import('../src/services/analysis/marketData/binanceFetch');
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 20);

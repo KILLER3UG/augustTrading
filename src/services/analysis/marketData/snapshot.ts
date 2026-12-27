@@ -1,6 +1,6 @@
 /** Everything a full analysis starts from: price, funding and four timeframes of candles. */
 import { devLog } from '../../../utils/devLog';
-import { normalizeSymbol } from '../marketDataSymbols';
+import { normalizeSymbol } from './symbols';
 import { fetchFuturesOHLCV } from './candles';
 import { fetchFundingRate } from './funding';
 import { fetchFuturesTicker24h, fetchMarketData } from './prices';

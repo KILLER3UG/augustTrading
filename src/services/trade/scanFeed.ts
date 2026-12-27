@@ -8,7 +8,7 @@
  * Under 500 bars a read costs weight 2, so the whole market is about 1,100.
  */
 import { fetchKlinesTagged, type TaggedKlines } from '../analysis/KlineService';
-import { FUTURES_BULK_WEIGHT_LIMIT, FUTURES_DESK_SCAN_WEIGHT_LIMIT, robustFuturesFetch } from '../analysis/marketDataFetch';
+import { FUTURES_BULK_WEIGHT_LIMIT, FUTURES_DESK_SCAN_WEIGHT_LIMIT, robustFuturesFetch } from '../analysis/marketData/binanceFetch';
 import { coerceCandles } from '../../utils/candleShape';
 import type { Kline } from '../analysis/MarketDataService';
 

@@ -1,8 +1,8 @@
 /** The current price of a coin: 24-hour figures, and the mark and index prices. */
 import { getSelectedMarketVenue } from '../../../utils/marketVenue';
-import { getCached, setCache } from '../marketDataCache';
-import { POINT_IN_TIME_FETCH_MS, robustBinanceFetch, robustFuturesFetch } from '../marketDataFetch';
-import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from '../marketDataSymbols';
+import { getCached, setCache } from './cache';
+import { POINT_IN_TIME_FETCH_MS, robustBinanceFetch, robustFuturesFetch } from './binanceFetch';
+import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from './symbols';
 import type { MarkIndexData, MarketData } from './types';
 
 /** How long a read of the present moment is reused. Older, and the model couldn't tell a quiet market from a

@@ -13,7 +13,7 @@ installWindowShim();
 const { appendSignalEvent, foldRefusals, readSignalEvents, readSignals, signalEndedAt, __clearSignalLedgerForTests } = await import('../src/services/signals/signalLedger');
 const { emitSignal } = await import('../src/services/signals/emitSignal');
 const { settleDueSignals, settleRefusedSignals } = await import('../src/services/signals/settleSignals');
-const { __futuresRateLimitTestHooks } = await import('../src/services/analysis/marketDataFetch');
+const { __futuresRateLimitTestHooks } = await import('../src/services/analysis/marketData/binanceFetch');
 
 const { getPreferenceObject, setPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
 const { baselineHitRate, runHarnessOptimizationPass, summarizeResolutions } = await import('../src/services/selfMod/harnessOptimization');

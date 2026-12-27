@@ -1,22 +1,13 @@
-/**
- * The in-memory TTL cache and in-flight coalescing shared by the market data
- * reads. One map per process: every module that imports these helpers sees the
- * same entries, so a read cached by one fetcher is a hit for the next.
- */
+/** One short-lived store for every market read, so what one part of the app fetched serves the next. */
+import { intervalMsOf } from '../../../utils/chartIntervals';
 
-import { intervalMsOf } from '../../utils/chartIntervals';
-
-// Simple in-memory cache with eviction
 const cache: Map<string, { data: unknown; timestamp: number }> = new Map();
-const CACHE_TTL = 30000; // 30 seconds
-const MAX_CACHE_SIZE = 100; // Maximum number of cached entries
-// In-flight dedupe: concurrent identical requests share one promise instead of
-// fanning out N identical exchange calls.
+const CACHE_TTL = 30_000;
+const MAX_CACHE_SIZE = 100;
+/** Requests under way. A second caller waits for the first one's answer. */
 const inFlight: Map<string, Promise<unknown>> = new Map();
 
-/**
- * Get cached data or fetch new
- */
+/** Null when there is nothing, or it is older than `ttlMs`. */
 export const getCached = <T>(key: string, ttlMs: number = CACHE_TTL): T | null => {
     const cached = cache.get(key);
     if (cached && Date.now() - cached.timestamp < ttlMs) {
@@ -27,7 +18,6 @@ export const getCached = <T>(key: string, ttlMs: number = CACHE_TTL): T | null =
 
 /** `asOf` is when the data was asked for; a slow answer is as old as its question. */
 export const setCache = (key: string, data: unknown, asOf: number = Date.now()): void => {
-    // Evict expired entries first
     if (cache.size >= MAX_CACHE_SIZE) {
         const now = Date.now();
         for (const [k, v] of cache) {
@@ -36,10 +26,10 @@ export const setCache = (key: string, data: unknown, asOf: number = Date.now()):
             }
         }
     }
-    // If still over limit, evict oldest entries
+    // Still full of fresh entries: drop the oldest quarter.
     if (cache.size >= MAX_CACHE_SIZE) {
         const entries = [...cache.entries()].sort((a, b) => a[1].timestamp - b[1].timestamp);
-        const toRemove = entries.slice(0, Math.ceil(MAX_CACHE_SIZE * 0.25)); // Remove oldest 25%
+        const toRemove = entries.slice(0, Math.ceil(MAX_CACHE_SIZE * 0.25));
         for (const [k] of toRemove) {
             cache.delete(k);
         }
@@ -47,9 +37,10 @@ export const setCache = (key: string, data: unknown, asOf: number = Date.now()):
     cache.set(key, { data, timestamp: asOf });
 };
 
-/** Candles from the cache, else from `read`. A copy is dropped once its newest bar has
- *  closed since it was asked for: it holds that bar half-finished, and a reader that
- *  keeps closed bars only would take it for the final one. */
+/**
+ * Candles from the store, else from `read`. A stored copy is dropped once its newest bar has closed: it holds that bar
+ * half finished, and a reader that keeps closed bars only would take it for the final one.
+ */
 export const cachedCandles = async <T extends { time: number }>(
     key: string,
     timeframe: string,
@@ -65,10 +56,7 @@ export const cachedCandles = async <T extends { time: number }>(
     return candles;
 };
 
-/**
- * Cache lookup, in-flight coalescing, the store and the in-flight release.
- * The caller owns the fetch, its log lines and its failure semantics.
- */
+/** From the store, from a request already under way, or from `fetchPage`. `onError` decides what a failure answers. */
 export const fetchOnceInFlight = <T>(
     cacheKey: string,
     fetchPage: () => Promise<T>,
@@ -94,12 +82,11 @@ export const fetchOnceInFlight = <T>(
     return promise;
 };
 
-/** Drop every cached entry (the futures test hook resets this). */
 export const clearMarketDataCache = (): void => {
     cache.clear();
 };
 
-/** Drop the in-flight promises (the full test reset clears both layers). */
+/** For tests. */
 export const clearMarketDataInFlight = (): void => {
     inFlight.clear();
 };

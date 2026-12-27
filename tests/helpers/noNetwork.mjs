@@ -3,7 +3,7 @@
  * unreachable. A test that needs live data fails here, on every machine, and not
  * only on a CI runner the exchange happens to refuse.
  *
- * It must load first. `marketDataFetch.ts` binds `fetch` when it is imported, so a
+ * It must load first. `marketData/binanceFetch.ts` binds `fetch` when it is imported, so a
  * stub put on `globalThis` later never reaches it: use its test hooks instead.
  */
 const realFetch = globalThis.fetch;
