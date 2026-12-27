@@ -21,7 +21,7 @@ import type {
     ExchangePosition,
     RealOrderPreview,
 } from '../../../types/exchange';
-import { EXCHANGE_VENUES } from '../../../services/exchange/exchangeCore';
+import { EXCHANGE_VENUES } from '../../../services/exchange/exchangeVenues';
 import {
     cancelRealOrder,
     deleteExchangeConnection,

@@ -1,9 +1,7 @@
 /**
- * Shared types for real exchange connections (Bitget v2, Binance USDT-M Futures,
- * OKX v5), mirroring `crates/august-runtime/src/exchange/mod.rs`.
+ * The types for real exchange connections. Keep them the same as `crates/august-runtime/src/exchange/mod.rs`.
  *
- * Security invariant: `ExchangeConnectionMeta` carries ONLY masked metadata
- * (`apiKeyLast4`). API secrets and passphrases never cross back into the renderer.
+ * The desktop side never sends a key, secret or passphrase back, only the last 4 characters of the key.
  */
 
 export type ExchangeVenue = 'bitget' | 'binance' | 'okx';
@@ -86,9 +84,9 @@ export interface ExchangeAccountSnapshot {
     equityUsd: number;
     positions: ExchangePosition[];
     openOrders: ExchangeOpenOrder[];
-    /** Recent closed positions/fills discovered during Test & sync. */
+    /** Closed positions found by "Test & sync". */
     recentClosedFills?: ExchangeClosedFill[];
-    /** What a sync removed or could not settle (Binance leftover stops). */
+    /** What a sync removed or could not finish, such as old stop orders on Binance. */
     notes?: string[];
     fetchedAt: number;
 }
@@ -127,7 +125,7 @@ export interface RealOrderPreview {
     reduceOnly: boolean;
 }
 
-/** After an entry: read back as live, accepted but not read back, or not there. */
+/** The stop after an entry: seen on the exchange, accepted but not seen yet, or missing. */
 export type StopLossStatus = 'confirmed' | 'unconfirmed' | 'missing';
 
 export interface RealOrderReceipt {
@@ -142,7 +140,6 @@ export interface RealOrderReceipt {
     status: string;
     quantity: number;
     price?: number;
-    /** Post-entry stop-loss verification status across Binance, Bitget, and OKX. */
     stopLossStatus?: StopLossStatus;
     warnings: string[];
     executedAt: number;

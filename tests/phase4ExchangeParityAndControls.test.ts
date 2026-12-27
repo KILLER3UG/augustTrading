@@ -1,11 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ExchangeAccountSnapshot, ExchangeConnectionMeta, ExchangePosition } from '../src/types/exchange';
-import {
-    buildRealPartialCloseDraft,
-    closedFillToLoggedTrade,
-    validateRealOrderDraft,
-} from '../src/services/exchange/exchangeCore';
+import { buildRealPartialCloseDraft, validateRealOrderDraft } from '../src/services/exchange/realOrderDraft';
+import { closedFillToLoggedTrade } from '../src/services/exchange/realTradeLog';
 import { TradeOutcome } from '../src/types/enums';
 
 const makeConn = (venue: 'bitget' | 'binance' | 'okx', mode: 'demo' | 'live' = 'demo'): ExchangeConnectionMeta => ({

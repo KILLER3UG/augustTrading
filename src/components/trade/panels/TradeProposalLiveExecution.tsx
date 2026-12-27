@@ -13,12 +13,9 @@ import type {
     RealOrderReceipt,
     StopLossStatus,
 } from '../../../types/exchange';
-import {
-    buildRealOrderDraftFromProposal,
-    EXCHANGE_VENUES,
-    realOrderReceiptToLoggedTrade,
-    validateRealOrderDraft,
-} from '../../../services/exchange/exchangeCore';
+import { EXCHANGE_VENUES } from '../../../services/exchange/exchangeVenues';
+import { buildRealOrderDraftFromProposal, validateRealOrderDraft } from '../../../services/exchange/realOrderDraft';
+import { realOrderReceiptToLoggedTrade } from '../../../services/exchange/realTradeLog';
 import {
     executeApprovedRealOrder,
     getCachedExchangeConnections,

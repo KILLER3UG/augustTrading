@@ -10,7 +10,7 @@ import type {
     ExchangeMode,
     ExchangeVenue,
 } from '../../../types/exchange';
-import { EXCHANGE_VENUES, EXCHANGE_VENUE_LIST } from '../../../services/exchange/exchangeCore';
+import { EXCHANGE_VENUES, EXCHANGE_VENUE_LIST } from '../../../services/exchange/exchangeVenues';
 import { saveExchangeConnection } from '../../../services/exchange/ExchangeService';
 
 export interface RealExchangeFormProps {

@@ -1,14 +1,10 @@
 /**
- * ExchangeService — renderer client for the Rust DPAPI-encrypted exchange vault
- * and approval-gated real-order execution (Bitget, Binance Futures, OKX).
+ * Talks to the desktop side, which keeps the exchange keys and sends the real orders (Bitget, Binance, OKX). Outside the
+ * desktop app, only the list of connections works, and it is empty.
  *
- * SECURITY BOUNDARY:
- * - Never imported by `src/services/analysis/deskTools/` or the MCP bridge. They
- *   reach only `exchangeLimits`, which reads the caps (no keys) so a change can
- *   be put on a card; the trader's confirm on that card is what writes one.
- * - Real orders ONLY fire when the trader completes the 2-step in-app approval
- *   flow (`previewRealOrder` -> explicit user click -> `executeApprovedRealOrder`).
- * - Web builds without the desktop Tauri shell fail closed with a clear message.
+ * A real order needs two steps by the trader: `previewRealOrder`, then a second tap that calls `executeApprovedRealOrder`.
+ * The desk tools and the agent bridge must never import this file. They get the limits, without keys, from
+ * `exchangeLimits`.
  */
 
 import type { TauriExchangeBridge } from '../../bridge/exchangeBridge';
@@ -37,8 +33,14 @@ const getBridge = (): TauriExchangeBridge | null => {
 const notify = (connections: ExchangeConnectionMeta[]): void => {
     cachedConnections = connections;
     for (const fn of listeners) {
-        try { fn(connections); } catch { /* listener failure must not break state updates */ }
+        try { fn(connections); } catch { /* the other listeners still run */ }
     }
+};
+
+const requireBridge = (message: string): TauriExchangeBridge => {
+    const bridge = getBridge();
+    if (!bridge) throw new Error(message);
+    return bridge;
 };
 
 export const isExchangeBridgeAvailable = (): boolean => getBridge() !== null;
@@ -57,7 +59,7 @@ export const registerRealOrderJournalSink = (fn: RealOrderJournalSink): (() => v
 
 export const publishRealOrderTrade = (trade: LoggedTrade): void => {
     for (const fn of journalSinks) {
-        try { fn(trade); } catch { /* journal sink error must not break order flow */ }
+        try { fn(trade); } catch { /* the order was already placed */ }
     }
 };
 
@@ -71,73 +73,50 @@ export const listExchangeConnections = async (): Promise<ExchangeConnectionMeta[
     return list;
 };
 
-export const saveExchangeConnection = async (
-    input: SaveExchangeConnectionInput,
-): Promise<ExchangeConnectionMeta> => {
-    const bridge = getBridge();
-    if (!bridge) throw new Error('Real exchange connections require the August desktop app (Windows DPAPI vault).');
-    const res = await bridge.saveConnection(input);
+export const saveExchangeConnection = async (input: SaveExchangeConnectionInput): Promise<ExchangeConnectionMeta> => {
+    const res = await requireBridge('Real exchange connections require the August desktop app (Windows DPAPI vault).').saveConnection(input);
     if (!res.ok || !res.connection) throw new Error(res.error || 'Could not save exchange connection');
     await listExchangeConnections().catch(() => {});
     return res.connection;
 };
 
 export const deleteExchangeConnection = async (connectionId: string): Promise<boolean> => {
-    const bridge = getBridge();
-    if (!bridge) throw new Error('Desktop app required to manage exchange connections.');
-    const res = await bridge.deleteConnection(connectionId);
+    const res = await requireBridge('Desktop app required to manage exchange connections.').deleteConnection(connectionId);
     if (!res.ok) throw new Error(res.error || 'Could not delete exchange connection');
     await listExchangeConnections().catch(() => {});
     return res.removed === true;
 };
 
-export const testExchangeConnection = async (
-    connectionId: string,
-): Promise<ExchangeAccountSnapshot> => {
-    const bridge = getBridge();
-    if (!bridge) throw new Error('Desktop app required to test exchange connections.');
-    const res = await bridge.testConnection(connectionId);
+/** Checks the keys, reads the account, and copies closed positions to the Trade Log. */
+export const testExchangeConnection = async (connectionId: string): Promise<ExchangeAccountSnapshot> => {
+    const res = await requireBridge('Desktop app required to test exchange connections.').testConnection(connectionId);
     if (!res.ok || !res.snapshot) throw new Error(res.error || 'Connection test failed');
-    // Lazy: the risk card loads this service at startup, and only a sync needs it.
+    // Loaded here because this file is part of the startup code and only a sync needs the other one.
     await (await import('./closedFillSync')).syncClosedFills(res.snapshot);
     return res.snapshot;
 };
 
-export const fetchExchangeAccountSnapshot = async (
-    connectionId: string,
-): Promise<ExchangeAccountSnapshot> => {
-    const bridge = getBridge();
-    if (!bridge) throw new Error('Desktop app required to read exchange account.');
-    const res = await bridge.accountSnapshot(connectionId);
+export const fetchExchangeAccountSnapshot = async (connectionId: string): Promise<ExchangeAccountSnapshot> => {
+    const res = await requireBridge('Desktop app required to read exchange account.').accountSnapshot(connectionId);
     if (!res.ok || !res.snapshot) throw new Error(res.error || 'Could not fetch exchange account');
     return res.snapshot;
 };
 
+/** Step one: the desktop side checks the order and returns a code that works once. Nothing is sent yet. */
 export const previewRealOrder = async (draft: RealOrderDraft): Promise<RealOrderPreview> => {
-    const bridge = getBridge();
-    if (!bridge) throw new Error('Desktop app required to place real exchange orders.');
-    const res = await bridge.previewOrder(draft);
+    const res = await requireBridge('Desktop app required to place real exchange orders.').previewOrder(draft);
     if (!res.ok || !res.preview) throw new Error(res.error || 'Order failed risk preview');
     return res.preview;
 };
 
-export const executeApprovedRealOrder = async (
-    confirmationToken: string,
-): Promise<RealOrderReceipt> => {
-    const bridge = getBridge();
-    if (!bridge) throw new Error('Desktop app required to execute real exchange orders.');
-    const res = await bridge.executeOrder(confirmationToken);
+/** Step two: sends the order that belongs to this code. Call it only after the trader's own tap. */
+export const executeApprovedRealOrder = async (confirmationToken: string): Promise<RealOrderReceipt> => {
+    const res = await requireBridge('Desktop app required to execute real exchange orders.').executeOrder(confirmationToken);
     if (!res.ok || !res.receipt) throw new Error(res.error || 'Exchange order execution failed');
     return res.receipt;
 };
 
-export const cancelRealOrder = async (
-    connectionId: string,
-    symbol: string,
-    orderId: string,
-): Promise<void> => {
-    const bridge = getBridge();
-    if (!bridge) throw new Error('Desktop app required to cancel exchange orders.');
-    const res = await bridge.cancelOrder(connectionId, symbol, orderId);
+export const cancelRealOrder = async (connectionId: string, symbol: string, orderId: string): Promise<void> => {
+    const res = await requireBridge('Desktop app required to cancel exchange orders.').cancelOrder(connectionId, symbol, orderId);
     if (!res.ok) throw new Error(res.error || 'Could not cancel exchange order');
 };

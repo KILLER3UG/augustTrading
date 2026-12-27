@@ -1,20 +1,17 @@
 /**
- * exchangeLimits — the caps on a real exchange connection, as values a risk
- * card can name: risk %, leverage, position size and whether it may be used.
+ * The limits of a real exchange connection: risk, leverage, position size, and whether it may be used at all.
  *
- * The narrow door between a PROPOSAL and the exchange vault. It never sees or
- * takes a key, a secret, a passphrase, the venue or the demo/live mode, and it
- * cannot place, preview or cancel an order. `saveExchangeLimit` is called by
- * the trader's confirm on the risk card (`hooks/useRiskChangeHandlers`) and
- * nowhere else; an agent reaches only the reads.
+ * An agent can read them and propose a change on a card. Only the trader's confirm on that card calls `saveExchangeLimit`
+ * (`hooks/useRiskChangeHandlers`). Nothing here handles keys or orders.
  */
+
 import type { ExchangeConnectionMeta } from '../../types/exchange';
 import { getCachedExchangeConnections, listExchangeConnections, saveExchangeConnection } from './ExchangeService';
 
 type ExchangeLimitField = 'enabled' | 'maxRiskPct' | 'maxLeverage' | 'maxNotionalUsd';
 export type ExchangeLimitTarget = `exchange.${string}.${ExchangeLimitField}`;
 
-/** The bounds mirror `clamp_*` in crates/august-runtime/src/exchange/vault.rs. */
+/** Keep the ranges the same as `clamp_*` in `crates/august-runtime/src/exchange/vault.rs`. */
 export const EXCHANGE_LIMIT_FIELDS: Readonly<Record<ExchangeLimitField, { label: string; min?: number; max?: number; integer?: boolean }>> = {
     enabled: { label: 'real orders allowed' },
     maxRiskPct: { label: 'max risk per real trade (%)', min: 0.1, max: 10 },
@@ -36,7 +33,7 @@ export const exchangeLimitField = (target: ExchangeLimitTarget): ExchangeLimitFi
 const valueOf = (conn: ExchangeConnectionMeta, field: ExchangeLimitField): number | string =>
     field === 'enabled' ? (conn.enabled ? 'on' : 'off') : conn[field];
 
-/** The value in force, from the last list the vault answered with. */
+/** The limit as it was when the connections were last read. */
 export const cachedExchangeLimit = (target: ExchangeLimitTarget): number | string | undefined => {
     const at = parse(target);
     const conn = at && getCachedExchangeConnections().find(c => c.id === at.id);
@@ -49,12 +46,12 @@ export const exchangeLimitLabel = (target: ExchangeLimitTarget): string => {
     return `${conn ? `${conn.label} (${conn.mode}): ` : ''}${EXCHANGE_LIMIT_FIELDS[exchangeLimitField(target)].label}`;
 };
 
-/** Ask the vault for the current caps. Empty where there is no desktop vault. */
+/** Reads the current limits. Empty outside the desktop app. */
 export const loadExchangeLimits = async (): Promise<Array<{ target: ExchangeLimitTarget; value: number | string }>> =>
     (await listExchangeConnections()).flatMap(conn => (Object.keys(EXCHANGE_LIMIT_FIELDS) as ExchangeLimitField[])
         .map(field => ({ target: `exchange.${conn.id}.${field}` as const, value: valueOf(conn, field) })));
 
-/** The trader's confirm: write ONE cap, keeping the keys and every other field. */
+/** Saves one limit and keeps the rest of the connection. Throws when the desktop side saved another value. */
 export const saveExchangeLimit = async (target: ExchangeLimitTarget, value: number | string): Promise<void> => {
     const at = parse(target);
     const conn = at && (await listExchangeConnections()).find(c => c.id === at.id);
