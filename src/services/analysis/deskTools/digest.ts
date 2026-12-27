@@ -1,140 +1,104 @@
-import { asString } from './internal';
-import { DeskToolResult } from './types';
-/**
- * Desk tools — live lookups analysts can call before writing the trade brief.
- * Uses existing market services + a keyless web search (DuckDuckGo).
- * Confirmed ToolForge tools (model-authored HTTP recipes, services/tools/
- * toolForge) merge into the same loop via their own hardened executor.
- */
-
-import { ACTIONABLE_TOOL_META, ACTIONABLE_TOOLS, TOOL_LABELS, toolLabel } from '../../../utils/toolKinds';
-import { findClipIn, isDataUnavailable } from '../../../utils/harnessMarks';
-// The moved vocabulary is re-exported for the lazy consumers and the
-// contract suite: one definition, two addresses.
-// The market-structure tools ride in LAZY: the cores
-// and their adapter stay out of the entry graph until a seat actually calls
-// one (O-146 — the entry chunk is over its ratchet; a static import here
-// grows it for every boot). Types are erased, so they may import statically.
-
-/** The one lazy door to the market-structure tool adapters. */
 import type { ToolAction } from '../../../types/message';
+import { findClipIn, isDataUnavailable } from '../../../utils/harnessMarks';
+import { ACTIONABLE_TOOL_META, ACTIONABLE_TOOLS, TOOL_LABELS, toolLabel } from '../../../utils/toolKinds';
+import { asString } from './internal';
+import type { DeskToolResult } from './types';
 
-
-/**
- * Classify a desk-tool result into a persisted model side-effect:
- * proposal tools (forge_tool / amend_memory) and custom_ tools become
- * ToolAction rows the transcript renders as status rows. Data lookups stay
- * out — they're reads, not changes. ok = the proposal was accepted as a
- * pending candidate; the reject text of both proposal tools starts with
- * `<tool> rejected:`.
- */
-export const toolActionFromResult = (name: string, ok: boolean, content: string, speaker: string): ToolAction | null => {
-    const isProposal = ACTIONABLE_TOOLS.has(name);
-    const isCustom = name.startsWith('custom_');
-    if (!isProposal && !isCustom) return null;
-    const at = new Date().toISOString();
-    const verbFor = (tool: string): string => ACTIONABLE_TOOL_META[tool]?.verb ?? 'created';
-    if (!ok) {
-        return { at, speaker, tool: name, ok: false, verb: verbFor(name), label: 'rejected', review: '' };
-    }
-    let label: string;
-    let review = '';
-    let verb = verbFor(name);
-    try {
-        const parsed = JSON.parse(content) as Record<string, unknown>;
-        if (name === 'emit_signal') {
-            label = `${parsed.coin ?? 'signal'} ${String(parsed.direction ?? '').toLowerCase()} · ${parsed.rr ?? '?'}R`;
-            review = 'Journal → Signals (recorded — settles against the tape)';
-            verb = 'emitted';
-        } else if (name === 'forge_tool') {
-            label = String(parsed.id ?? parsed.name ?? 'tool');
-            review = 'Skills → Forged tools';
-            verb = 'proposed';
-        } else if (name === 'amend_memory') {
-            label = `notebook/${parsed.file ?? parsed.id ?? 'amendment'}`;
-            review = 'Settings → Memory (log · Undo available)';
-            verb = 'amended';
-        } else if (name === 'skill_write') {
-            label = String(parsed.slug ?? 'skill');
-            review = parsed.created ? 'Skills (created)' : 'Skills (updated)';
-            verb = parsed.created ? 'created' : 'updated';
-        } else if (name === 'propose_strategy') {
-            // A plan is saved as a draft file, so the trader should be told
-            // WHERE it went — otherwise a model can quietly fill the notebook.
-            label = String(parsed.strategy ?? 'strategy');
-            review = 'Skills → Trade plans (draft — nothing acts on it until you activate it)';
-        } else if (name === 'write_memory_note') {
-            label = `${String(parsed.where ?? parsed.file ?? 'note')}${parsed.tag === 'observed' ? ' · observed' : ''}`;
-            review = parsed.tag === 'observed'
-                ? 'Settings → Memory (context only — never a rule)'
-                : 'Settings → Memory';
-        } else if (name === 'remember' || name === 'memory_add') {
-            label = `${parsed.kind ?? 'memory'}/${parsed.slug ?? 'entry'}`;
-            review = 'your memory index';
-        } else if (name === 'memory') {
-            label = `${parsed.target === 'user' ? 'USER.md' : 'MEMORY.md'}`;
-            review = `curated memory (${parsed.applied ?? 0} op · undo available)`;
-            verb = 'saved';
-        } else if (name === 'skill_manage') {
-            label = String(parsed.slug ?? 'skill');
-            review = `skill ${parsed.action ?? 'manage'} · status ${parsed.status ?? 'probation'} (undo available)`;
-            verb = parsed.action === 'create' ? 'created' : parsed.action === 'archive' ? 'archived' : parsed.action === 'unarchive' ? 'restored' : 'updated';
-        } else if (name === 'memory_update') {
-            label = String(parsed.slug ?? 'entry');
-            review = 'your memory index (previous value in the audit trail)';
-        } else if (name === 'forget' || name === 'memory_delete') {
-            label = String(parsed.slug ?? 'entry');
-            review = 'your memory index';
-        } else {
-            label = String(parsed.name ?? parsed.id ?? name);
-        }
-    } catch {
-        // Non-JSON receipt — keep the generic label.
-        label = name;
-    }
-    return { at, speaker, tool: name, ok: true, verb, label, review };
-};
-
-/** Proposals + custom tools, for the loop's per-result classification. */
-export const isActionableToolResult = (r: DeskToolResult): boolean =>
-    ACTIONABLE_TOOLS.has(r.name) || r.name.startsWith('custom_');
+/** Turns a tool result into the short lines that the chat shows. */
 
 export { TOOL_LABELS, toolLabel };
 
-/** One-line digest of a tool result for the transcript's tool rows — always
- *  self-labeled ("order book · buy wall …") so a row reads without context.
- *  When the call targeted a symbol OTHER than the chart's, the coin is
- *  inserted ("order book · ETHUSDT · buy wall …") so a mixed BTC/ETH turn
- *  stays unambiguous. */
-/** Words for the store's machine code. A transcript row must never print an
- *  identifier as its label, and the service's own reason tokens are exactly that. */
+type JsonObject = Record<string, unknown>;
+type ActionText = Partial<Pick<ToolAction, 'label' | 'review' | 'verb'>>;
+
+const MEMORY_INDEX = 'your memory index';
+const SKILL_VERBS = new Map<unknown, string>([['create', 'created'], ['archive', 'archived'], ['unarchive', 'restored']]);
+
+const remembered = (r: JsonObject): ActionText => ({ label: `${r.kind ?? 'memory'}/${r.slug ?? 'entry'}`, review: MEMORY_INDEX });
+const forgotten = (r: JsonObject): ActionText => ({ label: String(r.slug ?? 'entry'), review: MEMORY_INDEX });
+
+/** What the action row says for each tool: what changed, and where the trader can see or undo it. */
+const ACTION_TEXT: Readonly<Record<string, (result: JsonObject) => ActionText>> = {
+    emit_signal: r => ({
+        label: `${r.coin ?? 'signal'} ${String(r.direction ?? '').toLowerCase()} · ${r.rr ?? '?'}R`,
+        review: 'Journal → Signals (recorded — settles against the tape)',
+        verb: 'emitted',
+    }),
+    forge_tool: r => ({ label: String(r.id ?? r.name ?? 'tool'), review: 'Skills → Forged tools', verb: 'proposed' }),
+    amend_memory: r => ({
+        label: `notebook/${r.file ?? r.id ?? 'amendment'}`,
+        review: 'Settings → Memory (log · Undo available)',
+        verb: 'amended',
+    }),
+    skill_write: r => ({
+        label: String(r.slug ?? 'skill'),
+        review: r.created ? 'Skills (created)' : 'Skills (updated)',
+        verb: r.created ? 'created' : 'updated',
+    }),
+    propose_strategy: r => ({
+        label: String(r.strategy ?? 'strategy'),
+        review: 'Skills → Trade plans (draft — nothing acts on it until you activate it)',
+    }),
+    write_memory_note: r => ({
+        label: `${String(r.where ?? r.file ?? 'note')}${r.tag === 'observed' ? ' · observed' : ''}`,
+        review: r.tag === 'observed' ? 'Settings → Memory (context only — never a rule)' : 'Settings → Memory',
+    }),
+    remember: remembered,
+    memory_add: remembered,
+    memory: r => ({
+        label: r.target === 'user' ? 'USER.md' : 'MEMORY.md',
+        review: `curated memory (${r.applied ?? 0} op · undo available)`,
+        verb: 'saved',
+    }),
+    skill_manage: r => ({
+        label: String(r.slug ?? 'skill'),
+        review: `skill ${r.action ?? 'manage'} · status ${r.status ?? 'probation'} (undo available)`,
+        verb: SKILL_VERBS.get(r.action) ?? 'updated',
+    }),
+    memory_update: r => ({
+        label: String(r.slug ?? 'entry'),
+        review: 'your memory index (previous value in the audit trail)',
+    }),
+    forget: forgotten,
+    memory_delete: forgotten,
+};
+
+/** Whether the tool changes or proposes something, so that its result is kept as an action in the chat. */
+export const isActionableToolResult = (r: DeskToolResult): boolean =>
+    ACTIONABLE_TOOLS.has(r.name) || r.name.startsWith('custom_');
+
+/** The action row for a tool that changed or proposed something, or null for a tool that only reads. */
+export const toolActionFromResult = (name: string, ok: boolean, content: string, speaker: string): ToolAction | null => {
+    if (!ACTIONABLE_TOOLS.has(name) && !name.startsWith('custom_')) return null;
+    const base = { at: new Date().toISOString(), speaker, tool: name, ok, verb: ACTIONABLE_TOOL_META[name]?.verb ?? 'created' };
+    if (!ok) return { ...base, label: 'rejected', review: '' };
+    try {
+        const result = JSON.parse(content) as JsonObject;
+        const text = Object.hasOwn(ACTION_TEXT, name)
+            ? ACTION_TEXT[name](result)
+            : { label: String(result.name ?? result.id ?? name) };
+        return { ...base, label: name, review: '', ...text };
+    } catch {
+        // A receipt that isn't JSON.
+        return { ...base, label: name, review: '' };
+    }
+};
+
+/** Words for the reasons that the market services give. */
 const UNAVAILABLE_WORD: Record<string, string> = {
     collecting: 'August has only just started listening',
     fetch_failed: 'the feed did not answer',
 };
 
 /**
- * Was this result actually READ?
- *
- * `ok` is the wrong question. A market service that could not reach the exchange
- * returns a SHAPE with `available:false` and `ok:true` — deliberately not a
- * failure, because "the desk is broken" is the belief that makes a seat retry a
- * retired endpoint for the rest of the run — and `web_search` returns a
- * `DATA_UNAVAILABLE:` sentinel inside an `ok:true` result. Both then fell through
- * to the numeric digest and printed what an empty read looks like:
- * `liquidations · 0 recent events · $0k`, `order book · buy wall — · sell wall —`,
- * `web search · ok` (all three reproduced in the browser, the 2026-10-27 audit T-2). The
- * seat re-reads that line every later round and argued from a tape that was never
- * fetched.
- *
- * A real zero must still print a zero, which is why this reads the store's own
- * `available` flag rather than inferring unavailability from emptiness.
+ * Why the data in a result is missing, or null when it is there. Don't go by `ok`: a market service that got no answer
+ * returns `ok: true` with `available: false`, and its zeros would read as a quiet market.
  */
 export const unavailableDigest = (content: string): string | null => {
     if (isDataUnavailable(content)) return 'not read';
     if (!content.trim().startsWith('{')) return null;
     try {
-        const parsed = JSON.parse(content) as Record<string, unknown>;
+        const parsed = JSON.parse(content) as JsonObject;
         if (parsed?.available !== false) return null;
         const reason = typeof parsed.unavailableReason === 'string' ? parsed.unavailableReason : '';
         return UNAVAILABLE_WORD[reason] ?? 'not read';
@@ -143,124 +107,131 @@ export const unavailableDigest = (content: string): string | null => {
     }
 };
 
-export const digestToolResult = (name: string, ok: boolean, content: string, foreignSymbol?: string | null): string => {
-    const label = toolLabel(name);
-    const coin = foreignSymbol ? ` · ${foreignSymbol}` : '';
-    if (!ok) return `${label}${coin} · failed`;
-    const unavailable = unavailableDigest(content);
-    if (unavailable) return `${label}${coin} · unavailable — ${unavailable}`;
-    // Tell the operator what the seat was actually shown. A debate that reaches
-    // a verdict from 4 of 118 characters of order book is a different result
-    // from one that read the whole book, and the transcript used to look
-    // identical either way.
-    const clipped = findClipIn(content);
-    const tail = clipped ? ` · clipped ${clipped.kept}/${clipped.total}` : '';
-    return `${label}${coin} · ${rawToolDigest(name, content)}${tail}`;
+const lengthOf = (list: unknown): number => Array.isArray(list) ? list.length : 0;
+
+const orderBookDigest = (r: JsonObject): string => {
+    const usdOf = (wall: unknown): number => Number((wall as { usdValue?: unknown })?.usdValue) || 0;
+    const largest = (walls: unknown): string => {
+        if (!Array.isArray(walls) || walls.length === 0) return '—';
+        const wall = [...walls].sort((a, b) => usdOf(b) - usdOf(a))[0] as { price?: unknown; usdValue?: unknown } | null;
+        return wall ? `$${Math.round(Number(wall.usdValue) / 1000)}k @ ${Number(wall.price).toLocaleString()}` : '—';
+    };
+    return `buy wall ${largest(r.buyWalls)} · sell wall ${largest(r.sellWalls)}`;
 };
 
-/** Detail-only digest (no label/coin prefix). */
-const rawToolDigest = (name: string, content: string): string => {
-    try {
-        const parsed = JSON.parse(content) as Record<string, unknown>;
-        if (name === 'get_order_book') {
-            const top = (arr: unknown): { price?: unknown; usdValue?: unknown } | null =>
-                Array.isArray(arr) && arr.length > 0
-                    ? [...arr].sort((a, b) => (Number((b as { usdValue?: unknown })?.usdValue) || 0) - (Number((a as { usdValue?: unknown })?.usdValue) || 0))[0] as { price?: unknown; usdValue?: unknown }
-                    : null;
-            const buy = top(parsed.buyWalls);
-            const sell = top(parsed.sellWalls);
-            const fmt = (w: { price?: unknown; usdValue?: unknown } | null): string =>
-                w ? `$${Math.round(Number(w.usdValue) / 1000)}k @ ${Number(w.price).toLocaleString()}` : '—';
-            return `buy wall ${fmt(buy)} · sell wall ${fmt(sell)}`;
-        }
-        if (name === 'get_liquidations') {
-            const events = Array.isArray(parsed.recentEvents) ? parsed.recentEvents : [];
-            const totalUsd = events.reduce((s, e) => s + (Number((e as { usdValue?: unknown })?.usdValue) || 0), 0);
-            return `${events.length} recent events · $${Math.round(totalUsd / 1000)}k`;
-        }
-        if (name === 'get_derivatives') {
-            const funding = parsed.fundingRate ?? parsed.funding;
-            // `openInterest` is CONTRACTS; `openInterestValue` is USDT. The
-            // digest used to prefer the contract count and label it `$M`,
-            // which read as a ~$0M book on a liquid perp.
-            const oiUsd = Number(parsed.openInterestValue ?? parsed.openInterestUsd);
-            const bits = [
-                funding != null && Number.isFinite(Number(funding))
-                    ? `funding ${(Number(funding) * 100).toFixed(4)}%`
-                    : '',
-                Number.isFinite(oiUsd) && oiUsd > 0 ? `OI $${Math.round(oiUsd / 1e6)}M` : '',
-            ].filter(Boolean);
-            return bits.length > 0 ? bits.join(' · ') : 'ok';
-        }
-        if (name === 'get_price_snapshot') {
-            const price = parsed.lastPrice ?? parsed.price ?? parsed.close;
-            return price != null ? `price ${Number(price).toLocaleString()}` : 'ok';
-        }
-        if (name === 'get_indicators') {
-            // Human trading labels, not the payload's own JSON keys: the
-            // transcript used to read "checkedAt, data_quality, regime,
-            // momentum" — metadata the trader cannot act on. Metadata keys are
-            // dropped, snake_case is spoken as words, and the symbol+interval
-            // lead so a multi-symbol scan reads at a glance.
-            const META_KEYS = new Set(['symbol', 'interval', 'bars', 'error', 'checkedAt', 'data_quality', 'available', 'unavailableReason']);
-            const studies = Object.keys(parsed).filter(k => !META_KEYS.has(k)).map(k => k.replace(/_/g, ' '));
-            const head = [asString(parsed.symbol), asString(parsed.interval)].filter(Boolean).join(' ');
-            if (studies.length === 0) return typeof parsed.error === 'string' ? String(parsed.error) : (head || 'ok');
-            const rsi = (parsed.core as { rsi?: { rsi14?: number } } | undefined)?.rsi?.rsi14;
-            return `${head ? `${head} · ` : ''}${studies.join(', ')}${typeof rsi === 'number' ? ` · RSI ${Math.round(rsi)}` : ''}`;
-        }
-        if (name === 'get_setup_history_stats') {
-            const sample = typeof parsed.sample === 'number' ? parsed.sample : 0;
-            if (sample <= 0) return 'no logged trades';
-            // The tool body already returns `winRate` as a 0–100 percent; the
-            // digest multiplied it by 100 again (55 → 5500% win).
-            const wr = typeof parsed.winRate === 'number' ? `${Math.round(parsed.winRate)}% win` : '';
-            return `${parsed.wins}W/${parsed.losses}L${wr ? ` (${wr})` : ''}`;
-        }
-        if (name === 'get_trade_log') {
-            const returned = typeof parsed.returned === 'number' ? parsed.returned : 0;
-            if (returned === 0) return 'no journal rows matched';
-            const scope = typeof parsed.coin === 'string' ? parsed.coin
-                : typeof parsed.outcome === 'string' ? parsed.outcome
-                    : 'journal';
-            return `${returned} logged ${returned === 1 ? 'trade' : 'trades'} · ${scope}`;
-        }
-        if (name === 'get_key_levels') {
-            if (typeof parsed.error === 'string') return parsed.error;
-            const r = Array.isArray(parsed.resistance) ? parsed.resistance.length : 0;
-            const s = Array.isArray(parsed.support) ? parsed.support.length : 0;
-            const v = parsed.vwap && typeof parsed.vwap === 'object' ? ' · VWAP' : '';
-            return `${r} resistance · ${s} support${v}`;
-        }
-        if (name === 'remember' || name === 'memory_add' || name === 'memory_update' || name === 'memory_delete' || name === 'forget') {
-            // The live digest names WHAT was remembered — "remember · ok" gave
-            // a model rewriting a fact a line that named nothing.
-            const slug = typeof parsed.slug === 'string' ? parsed.slug : '';
-            if (name === 'memory_update' && typeof parsed.mode === 'string') return `${slug} · ${parsed.mode}`;
-            return slug ? `${slug}${parsed.created === false ? ' · updated in place' : ''}` : 'ok';
-        }
-        if (name === 'load_tools') {
-            const loaded = Array.isArray(parsed.loaded) ? parsed.loaded.length : 0;
-            const unknown = Array.isArray(parsed.unknown) ? parsed.unknown.length : 0;
-            return unknown > 0
-                ? `${loaded} loaded · ${unknown} unknown`
-                : `${loaded} tool${loaded === 1 ? '' : 's'} loaded`;
-        }
-    } catch {
-        // Not JSON — fall through to the generic line.
-    }
-    // recall_chat returns a plain-text digest, not JSON — summarize by length.
-    if (name === 'recall_chat') {
-        return content.startsWith('No matching') ? 'no past sessions matched' : `${Math.min(content.split('\n').length, 5)} past passages found`;
-    }
-    // Mail tools: receipts and inbox reads.
-    if (name === 'send_message') {
+const liquidationsDigest = (r: JsonObject): string => {
+    const events = Array.isArray(r.recentEvents) ? r.recentEvents : [];
+    const totalUsd = events.reduce((sum, e) => sum + (Number((e as { usdValue?: unknown })?.usdValue) || 0), 0);
+    return `${events.length} recent events · $${Math.round(totalUsd / 1000)}k`;
+};
+
+const derivativesDigest = (r: JsonObject): string => {
+    const funding = r.fundingRate ?? r.funding;
+    // Not `openInterest`, which counts coins and not dollars.
+    const openInterestUsd = Number(r.openInterestValue ?? r.openInterestUsd);
+    return [
+        funding != null && Number.isFinite(Number(funding)) ? `funding ${(Number(funding) * 100).toFixed(4)}%` : '',
+        Number.isFinite(openInterestUsd) && openInterestUsd > 0 ? `OI $${Math.round(openInterestUsd / 1e6)}M` : '',
+    ].filter(Boolean).join(' · ') || 'ok';
+};
+
+/** Fields of an indicator result that are not studies. */
+const NOT_A_STUDY = new Set(['symbol', 'interval', 'bars', 'error', 'checkedAt', 'data_quality', 'available', 'unavailableReason']);
+
+const indicatorsDigest = (r: JsonObject): string => {
+    const studies = Object.keys(r).filter(k => !NOT_A_STUDY.has(k)).map(k => k.replace(/_/g, ' '));
+    const head = [asString(r.symbol), asString(r.interval)].filter(Boolean).join(' ');
+    if (studies.length === 0) return typeof r.error === 'string' ? r.error : (head || 'ok');
+    const rsi = (r.core as { rsi?: { rsi14?: number } } | undefined)?.rsi?.rsi14;
+    return `${head ? `${head} · ` : ''}${studies.join(', ')}${typeof rsi === 'number' ? ` · RSI ${Math.round(rsi)}` : ''}`;
+};
+
+const setupHistoryDigest = (r: JsonObject): string => {
+    if (typeof r.sample !== 'number' || r.sample <= 0) return 'no logged trades';
+    // `winRate` is already in percent.
+    return `${r.wins}W/${r.losses}L${typeof r.winRate === 'number' ? ` (${Math.round(r.winRate)}% win)` : ''}`;
+};
+
+const tradeLogDigest = (r: JsonObject): string => {
+    const returned = typeof r.returned === 'number' ? r.returned : 0;
+    if (returned === 0) return 'no journal rows matched';
+    const scope = [r.coin, r.outcome].find(value => typeof value === 'string') ?? 'journal';
+    return `${returned} logged ${returned === 1 ? 'trade' : 'trades'} · ${scope}`;
+};
+
+const keyLevelsDigest = (r: JsonObject): string => {
+    if (typeof r.error === 'string') return r.error;
+    const vwap = r.vwap && typeof r.vwap === 'object' ? ' · VWAP' : '';
+    return `${lengthOf(r.resistance)} resistance · ${lengthOf(r.support)} support${vwap}`;
+};
+
+const memoryDigest = (r: JsonObject): string => {
+    const slug = typeof r.slug === 'string' ? r.slug : '';
+    return slug ? `${slug}${r.created === false ? ' · updated in place' : ''}` : 'ok';
+};
+
+const loadToolsDigest = (r: JsonObject): string => {
+    const loaded = lengthOf(r.loaded);
+    const unknown = lengthOf(r.unknown);
+    return unknown > 0 ? `${loaded} loaded · ${unknown} unknown` : `${loaded} tool${loaded === 1 ? '' : 's'} loaded`;
+};
+
+const JSON_DIGESTS: Readonly<Record<string, (result: JsonObject) => string>> = {
+    get_order_book: orderBookDigest,
+    get_liquidations: liquidationsDigest,
+    get_derivatives: derivativesDigest,
+    get_price_snapshot: r => {
+        const price = r.lastPrice ?? r.price ?? r.close;
+        return price != null ? `price ${Number(price).toLocaleString()}` : 'ok';
+    },
+    get_indicators: indicatorsDigest,
+    get_setup_history_stats: setupHistoryDigest,
+    get_trade_log: tradeLogDigest,
+    get_key_levels: keyLevelsDigest,
+    remember: memoryDigest,
+    memory_add: memoryDigest,
+    memory_update: r => typeof r.mode === 'string' ? `${typeof r.slug === 'string' ? r.slug : ''} · ${r.mode}` : memoryDigest(r),
+    memory_delete: memoryDigest,
+    forget: memoryDigest,
+    load_tools: loadToolsDigest,
+};
+
+/** Tools that answer in plain text. */
+const TEXT_DIGESTS: Readonly<Record<string, (content: string) => string>> = {
+    recall_chat: content => content.startsWith('No matching')
+        ? 'no past sessions matched'
+        : `${Math.min(content.split('\n').length, 5)} past passages found`,
+    send_message: content => {
         const to = content.match(/^Delivered to (.+?)\./)?.[1];
         return to ? `→ ${to}` : 'message not delivered';
-    }
-    if (name === 'read_message') {
+    },
+    read_message: content => {
         if (content.startsWith('Inbox empty')) return 'inbox empty';
-        return `${content.split('From ').length - 1} direct message${content.split('From ').length - 1 === 1 ? '' : 's'} read`;
+        const count = content.split('From ').length - 1;
+        return `${count} direct message${count === 1 ? '' : 's'} read`;
+    },
+};
+
+const rawToolDigest = (name: string, content: string): string => {
+    if (Object.hasOwn(TEXT_DIGESTS, name)) return TEXT_DIGESTS[name](content);
+    if (!Object.hasOwn(JSON_DIGESTS, name)) return 'ok';
+    try {
+        return JSON_DIGESTS[name](JSON.parse(content) as JsonObject);
+    } catch {
+        // An error message instead of JSON.
+        return 'ok';
     }
-    return 'ok';
+};
+
+/**
+ * One line about a result, for the tool's row in the chat. It starts with the tool's name, and names the coin when that
+ * isn't the one on the chart. It also says when the model saw only a part.
+ */
+export const digestToolResult = (name: string, ok: boolean, content: string, foreignSymbol?: string | null): string => {
+    const head = `${toolLabel(name)}${foreignSymbol ? ` · ${foreignSymbol}` : ''}`;
+    if (!ok) return `${head} · failed`;
+    const unavailable = unavailableDigest(content);
+    if (unavailable) return `${head} · unavailable — ${unavailable}`;
+    const clipped = findClipIn(content);
+    return `${head} · ${rawToolDigest(name, content)}${clipped ? ` · clipped ${clipped.kept}/${clipped.total}` : ''}`;
 };

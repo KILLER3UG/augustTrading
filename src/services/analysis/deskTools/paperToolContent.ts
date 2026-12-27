@@ -1,14 +1,11 @@
-/**
- * paperToolContent — what a seat reads back from the two paper tools.
- *
- * Both results have a small budget, and an open position or a fill that falls
- * off the end is the dangerous kind of cut. So the text is compact, long
- * decimals are rounded (a seat closes by id, never by quantity), internal
- * bookkeeping stays in the store, and written reasons ride beside the trades.
- * What gives way when it still overflows: clipToolResult.ts › GIVE_WAY.
- */
 import type { PaperAccountView, PaperEvent, PaperReceipt } from '../../paper/paperCore';
 
+/**
+ * What the model reads back from the two paper trading tools. It is kept short, because an open position that is cut
+ * off is one the model doesn't know about. `GIVE_WAY` in `clipToolResult.ts` says what goes first when it is too long.
+ */
+
+/** Enough to read. Positions are closed by id, so no order depends on the exact number. */
 const SIGNIFICANT_DIGITS = 9;
 
 const compact = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) =>
@@ -17,7 +14,7 @@ const compact = (value: unknown): string => JSON.stringify(value, (_key, v: unkn
 const without = <T extends object>(row: T, ...keys: string[]): Partial<T> =>
     Object.fromEntries(Object.entries(row).filter(([key]) => !keys.includes(key))) as Partial<T>;
 
-/** The item just touched leads, so a halved list never loses it. */
+/** Puts the changed row first, so that it stays when the list is shortened. */
 const touchedFirst = <T extends { id: string }>(rows: readonly T[], id: string | undefined): T[] =>
     [...rows].sort((a, b) => Number(b.id === id) - Number(a.id === id));
 
@@ -39,8 +36,7 @@ export const paperAccountContent = (
     });
 };
 
-/** One funding line per position: a trade closed after days with August shut
- *  settles every 8h slot at once, and those lines buried the close itself. */
+/** One funding line per position. After days with August closed there would be one per 8 hours, burying the rest. */
 const mergeFunding = (events: readonly PaperEvent[]): PaperEvent[] => {
     const merged: PaperEvent[] = events.filter(e => e.type !== 'funding');
     const funding = events.filter(e => e.type === 'funding');
@@ -57,8 +53,7 @@ const mergeFunding = (events: readonly PaperEvent[]): PaperEvent[] => {
     return merged;
 };
 
-/** The receipt keeps the account summary; reasons and risk limits stay in
- *  `paper_account`, and the text says so. */
+/** Leaves out the reasons and risk limits, and says that `paper_account` has them. */
 export const paperOrderContent = (receipt: Omit<PaperReceipt, 'account'>): string => compact({
     ...receipt,
     ...(receipt.events ? { events: mergeFunding(receipt.events) } : {}),
