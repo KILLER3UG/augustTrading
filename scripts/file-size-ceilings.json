@@ -81,7 +81,6 @@
   "src/services/trade/chatSessions.ts": 772,
   "src/services/trade/chatStore.ts": 1090,
   "src/services/trade/chatTurnRunner.ts": 553,
-  "src/services/trade/panelToolExecutor.ts": 641,
   "src/services/trade/toolVisualCore.ts": 457,
   "src/services/trade/tradePlanLevels.ts": 484,
   "src/services/trade/watchService.ts": 531,
