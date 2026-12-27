@@ -141,10 +141,8 @@ const App: React.FC = () => {
     // model leads, the stored values are legacy fallbacks.
     const {
         globalMemory, setGlobalMemory,
-        memoryConfig,
-        setMemoryConfig,
-        memoryModel: storedMemoryModel,
-        setMemoryModel,
+        memoryConfig, setMemoryConfig,
+        memoryModel: storedMemoryModel, setMemoryModel,
         isGlobalMemoryEnabled, setIsGlobalMemoryEnabled,
         isStrategiesEnabled, setIsStrategiesEnabled,
         customInstructions, setCustomInstructions,
@@ -153,8 +151,7 @@ const App: React.FC = () => {
         summaryCharLimit, setSummaryCharLimit,
         summarizationProvider, setSummarizationProvider,
         summarizationModel, setSummarizationModel,
-        visionModel,
-        setVisionModel,
+        visionModel, setVisionModel,
         useAlgorithmicSummary, setUseAlgorithmicSummary,
         useAlgorithmicInsights, setUseAlgorithmicInsights,
     } = useAppSettings();
@@ -414,7 +411,10 @@ const App: React.FC = () => {
     // down, and both must agree: data may only be written for a profile that
     // loaded.
     const profileReadyRef = useRef(false);
-    useAgentBridge(liveLoggedTradesRef, profileReadyRef, conversationHistory);
+    useAgentBridge(liveLoggedTradesRef, profileReadyRef, conversationHistory, {
+        hybridIntelligence: [isHybridIntelligenceEnabled, setIsHybridIntelligenceEnabled], autoCapture: [isAutoCapturing, setIsAutoCapturing], entryNotHitCapture: [isEntryNotHitCapturing, setIsEntryNotHitCapturing], globalMemory: [isGlobalMemoryEnabled, setIsGlobalMemoryEnabled], strategyBooks: [isStrategiesEnabled, setIsStrategiesEnabled],
+        algorithmicSummary: [useAlgorithmicSummary, setUseAlgorithmicSummary], algorithmicInsights: [useAlgorithmicInsights, setUseAlgorithmicInsights], summaryCharLimit: [summaryCharLimit, setSummaryCharLimit], customInstructions: [customInstructions, setCustomInstructions], chatModel: [selectedChatModel, setSelectedChatModel], providers: providerConfigs, updateProvider: handleUpdateProvider,
+    });
 
     // Profile persistence (hooks/useProfilePersistence.ts): heavy DATA save,
     // light SETTINGS save, mid-run heartbeat, unload flush.

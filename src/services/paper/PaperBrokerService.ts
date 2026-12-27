@@ -6,8 +6,9 @@
  * write chain, live public market quotes, and the journal settlement bridge.
  *
  * ANTI-REWARD-HACKING: there is no tool, prompt or code path from the seat to
- * equity. `resetPaperAccountForUser` and `updatePaperConfigForUser` are
- * Settings-only exports; no desk tool imports them. Closed trades are
+ * equity. `resetPaperAccountForUser` is a Settings-only export, and no desk tool
+ * imports `updatePaperConfigForUser`: its one other caller is an agent the
+ * trader connected (`agentSettingsCatalog`). Closed trades are
  * append-only in the authoritative ledger and cannot be edited or deleted.
  */
 
@@ -800,7 +801,7 @@ export const startPaperTickMonitor = (intervalMs: number = 30_000): (() => void)
     };
 };
 
-// ── Settings-only mutators. NO desk tool imports these. ─────────────────────
+// ── Config mutators. NO desk tool imports these (see the header). ───────────
 
 export const updatePaperConfigForUser = async (
     patch: Partial<PaperAccountConfig>,

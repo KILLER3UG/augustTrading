@@ -236,7 +236,7 @@ const SECTIONS: Record<string, Section> = {
             };
             const revision = (await harness.loadHarnessOptimizationState(user))?.proposal;
             return [
-                ...risk.RISK_TARGETS.flatMap(t => risk.pendingRiskChange(t) ?? []).map(p => ({ kind: 'risk change', ...p })),
+                ...risk.openRiskChanges().map(p => ({ kind: 'risk change', ...p })),
                 ...ai.AI_SETTING_TARGETS.flatMap(t => ai.pendingAiSettingChange(t) ?? []).map(p => ({ kind: 'AI setting', ...p })),
                 ...strategy.openStrategyActivations().map(p => ({ kind: 'strategy', ...p })),
                 ...settle.openSettlementCorrections().map(p => ({ kind: 'trade correction', ...p })),

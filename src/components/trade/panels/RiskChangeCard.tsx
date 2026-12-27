@@ -10,7 +10,7 @@
  *
  * The card holds no authority: Confirm calls `onConfirm`, which writes through
  * the ONE settings writer the trader's own Settings screen uses
- * (`saveHarnessSettings`) — nothing here touches a setting directly.
+ * (`saveHarnessSettings`, or the exchange vault for a cap on real orders) — nothing here touches a setting directly.
  *
  * After a confirm the card stays for a short REVERT window showing the value
  * it replaced, with a one-tap Revert — a risk change deserves a longer look
@@ -19,7 +19,7 @@
 
 import React, { useState } from 'react';
 import type { RiskChangeProposal } from '../../../services/trade/riskChangeProposal';
-import { RISK_TARGET_LIMITS } from '../../../services/trade/riskChangeProposal';
+import { riskTargetLabel } from '../../../services/trade/riskChangeProposal';
 
 import { Button } from '../../ui/Button';
 /** Which LOOSENING proposals the trader has armed, by proposal id.
@@ -55,11 +55,10 @@ export interface RiskChangeCardProps {
     onRevert?: () => void;
 }
 
-const labelFor = (target: string): string =>
-    (RISK_TARGET_LIMITS as Record<string, { label: string } | undefined>)[target]?.label
-    ?? (target === 'guardPreset' ? 'session-guard preset' : target);
-
-const fmtValue = (v: number | string): string => String(v);
+/** The risk constitution is text, and an empty one still has to read as a value. */
+const fmtValue = (v: number | string): string => (v === '' ? '(empty)' : String(v));
+/** Long text wraps inside its column; a number is unaffected. */
+const VALUE_WRAP = 'whitespace-pre-wrap break-words';
 
 export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
     proposal, applied = false, revert, onConfirm, onDismiss, onRevert,
@@ -79,10 +78,10 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
                         Risk change applied
                     </span>
                     <span className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">
-                        {labelFor(proposal.target)}
+                        {riskTargetLabel(proposal.target)}
                     </span>
                 </div>
-                <p className="mt-2 font-figure text-ui-dense tabular-nums text-zinc-300">
+                <p className={`mt-2 font-figure text-ui-dense tabular-nums text-zinc-300 ${VALUE_WRAP}`}>
                     {fmtValue(proposal.currentValue)} → <span className="font-semibold text-zinc-200">{fmtValue(proposal.proposedValue)}</span>
                 </p>
                 {onRevert && revert && (
@@ -90,7 +89,7 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
                         <button type="button" onClick={onRevert}
                             className="rounded-control border border-hairline px-2 py-1 text-ui-dense text-zinc-300 transition-colors hover:bg-white/[0.06]"
                             data-testid="risk-change-revert">
-                            Revert to {fmtValue(revert.previousValue)}
+                            {proposal.target === 'riskConstitution' ? 'Put the old text back' : `Revert to ${fmtValue(revert.previousValue)}`}
                         </button>
                         <span className="font-figure text-ui-2xs text-zinc-600">window {secondsLeft}s</span>
                     </div>
@@ -110,7 +109,7 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
                     {tighten ? 'tightens' : 'loosens'}
                 </span>
                 <span className="ml-auto font-figure text-ui-xs first-letter:uppercase text-zinc-500">
-                    {labelFor(proposal.target)}
+                    {riskTargetLabel(proposal.target)}
                 </span>
             </div>
 
@@ -119,11 +118,11 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
             <div className="mt-2 grid grid-cols-2 gap-2 rounded-control border border-hairline bg-white/[0.02] p-2 font-figure text-ui-dense tabular-nums">
                 <div>
                     <div className="font-figure text-ui-xs text-zinc-500">Now</div>
-                    <div className="text-zinc-400">{fmtValue(proposal.currentValue)}</div>
+                    <div className={`text-zinc-400 ${VALUE_WRAP}`}>{fmtValue(proposal.currentValue)}</div>
                 </div>
                 <div>
                     <div className="font-figure text-ui-xs text-zinc-500">Proposed</div>
-                    <div className="font-semibold text-zinc-200">{fmtValue(proposal.proposedValue)}</div>
+                    <div className={`font-semibold text-zinc-200 ${VALUE_WRAP}`}>{fmtValue(proposal.proposedValue)}</div>
                 </div>
             </div>
 

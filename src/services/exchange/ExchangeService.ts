@@ -3,7 +3,9 @@
  * and approval-gated real-order execution (Bitget, Binance Futures, OKX).
  *
  * SECURITY BOUNDARY:
- * - Never imported by `src/services/analysis/deskTools/` or the MCP bridge.
+ * - Never imported by `src/services/analysis/deskTools/` or the MCP bridge. They
+ *   reach only `exchangeLimits`, which reads the caps (no keys) so a change can
+ *   be put on a card; the trader's confirm on that card is what writes one.
  * - Real orders ONLY fire when the trader completes the 2-step in-app approval
  *   flow (`previewRealOrder` -> explicit user click -> `executeApprovedRealOrder`).
  * - Web builds without the desktop Tauri shell fail closed with a clear message.

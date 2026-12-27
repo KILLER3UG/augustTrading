@@ -129,6 +129,7 @@ type ProposalDecision = 'confirmed' | 'dismissed';
 interface ProposalLifecycle<K, P extends { id: string }, R extends object> {
     stage(key: K, proposal: P): void;
     pending(key: K): P | undefined;
+    open(): P[];
     state(id: string): ProposalDecision | undefined;
     /** Resolve the card. `expectedId` is the id of the card that was tapped: a
      *  pending proposal is superseded in place, so resolving by key alone
@@ -158,6 +159,7 @@ export const createProposalLifecycle = <K, P extends { id: string }, R extends o
     return {
         stage: (key, proposal) => store.stage(key, proposal),
         pending: key => store.pending(key),
+        open: () => store.open(),
         state: id => store.state(id),
         confirm(key, expectedId) {
             const proposal = store.pending(key);
