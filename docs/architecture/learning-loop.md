@@ -99,7 +99,7 @@ reads, not semantic review of the library.
 index for desk turns; `skill_view` is the explicit body read. Listing a skill is not evidence that
 the model read its body or followed it.
 
-The setup-aware helper `src/services/learning/MemoryRetrievalService.ts` › `rankedMatchedSkills`
+The setup-aware helper `src/services/learning/recall/matchSkills.ts` › `rankedMatchedSkills`
 lexically ranks enabled skills by description and body, without lifecycle or approval gates.
 `getMemoryFilesContext` has ONE depth now: the best match arrives as an index
 line, and the body is pulled with `skill_view` or the `recall` tool. The rebuttal slice was assembled
@@ -181,7 +181,7 @@ layers, one notebook:
   journal rows themselves.
 
 The LOAD seam injects the schema bounded and ahead of the diary:
-`src/services/learning/MemoryRetrievalService.ts` › `marketSchemaBlock` (kind
+`src/services/learning/recall/memoryBlocks.ts` › `marketSchemaBlock` (kind
 `schema` in `listRetrievedMemorySources`); `recall` pulls it too.
 
 **OFFLOAD** keeps the indexes current without a model call

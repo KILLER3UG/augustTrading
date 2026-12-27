@@ -41,7 +41,7 @@ trader sends → surface prompt (mandate + skills index + strategies + profile m
 - **The harness contract** (`src/constants/prompts/harnessContract.ts`) is the single source of
   truth for output and plan rules; prompts compose through `utils/composePrompt.ts` so the contract
   appears exactly once.
-- **Memory** is a trader notebook (`services/learning/MemoryRetrievalService`): one narrative voice
+- **Memory** is a trader notebook (`services/learning/recall`): one narrative voice
   (doctrine), everything else ranked data under hard per-stage char budgets; the injection ledger
   records what the retrieval layer selected for each prompt.
 - **Skills** are document folders (`skills/<slug>/SKILL.md` plus references, templates, scripts and

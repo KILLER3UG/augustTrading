@@ -3761,7 +3761,7 @@ const checkSkillWrites = async () => {
         ...NOTEBOOK,
         amendments: 'src/services/learning/memoryAmendments.ts',
         // Same bundle, so `recall` reads the SAME notebook the pen writes to.
-        recall: 'src/services/learning/MemoryRetrievalService.ts',
+        recall: 'src/services/learning/recall/matchSkills.ts',
     });
     const sf = skillsOf(desk);
     await notebookOf(desk).initMemoryFiles('skill-contract');
@@ -7766,7 +7766,7 @@ const checkDiaryRetrieval = async () => {
 
     // ONE bundle: retrieval and the notebook must share a cache, or the pin
     // measures two stores instead of the one the app has.
-    const bundle = loadModule('src/services/learning/MemoryRetrievalService.ts', {
+    const bundle = loadModule('src/services/learning/recall/promptMemory.ts', {
         ...NOTEBOOK,
     });
     const mf = notebookOf(bundle);
@@ -8191,8 +8191,9 @@ const checkMetaRamMemory = async () => {
     global.fetch = async () => { throw new Error('contract: offline'); };
 
     try {
-        const bundle = loadModule('src/services/learning/MemoryRetrievalService.ts', {
+        const bundle = loadModule('src/services/learning/recall/promptMemory.ts', {
             ...NOTEBOOK,
+            recall: 'src/services/learning/recall/recallTool.ts',
             ms: 'src/services/learning/MarketSchemaService.ts',
             off: 'src/services/learning/memoryOffload.ts',
             pref: 'src/services/infrastructure/PreferencesService.ts',
@@ -8226,7 +8227,7 @@ const checkMetaRamMemory = async () => {
         ok('metaram: the retrieval sources name the schema kind',
             bundle.listRetrievedMemorySources({ coin: 'BTC', direction: 'Long', family: undefined, pattern: undefined })
                 .some(s => s.kind === 'schema' && s.path === 'market-schema/BTC'));
-        const recall = JSON.parse(bundle.handleRecallTool({ topic: 'BTC' }));
+        const recall = JSON.parse(bundle.recall.handleRecallTool({ topic: 'BTC' }));
         ok('metaram: recall can pull the schema index too',
             typeof recall.result === 'string' && recall.result.includes('tick 0.1 USDT'));
 
