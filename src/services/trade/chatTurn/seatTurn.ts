@@ -6,7 +6,7 @@ import { DESK_TOOL_NAMES } from '../../../utils/toolKinds';
 import { collectLiveMarketContextForSymbol, collectScopedRulesForSymbol } from '../scopedRulesRuntime';
 import { settleDockEntry } from '../../../utils/rowSettlement';
 import { CHART_ACTION_TOOL_DEFS, isMarketReadTool } from '../../analysis/deskToolShared';
-import { chartDrawGroundingNotice, groundingNotice } from '../chatSurfaceTurn';
+import { chartDrawGroundingNotice, groundingNotice } from '../chatSurface/grounding';
 import { plausibilityNotice } from '../replyPlausibility';
 import { startAlertClaimCheck } from '../alertClaimCheck';
 import { liveMarkForSymbol } from '../symbolMark';

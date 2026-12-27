@@ -75,7 +75,7 @@ describe('an agent asks and reads any chat', () => {
             assert.notEqual(res.sessionId, one);
             const plain = await ok('desk.ask', { message: 'ASK-F', newChat: true });
             assert.notEqual(plain.sessionId, res.sessionId);
-            const { FULL_ANALYSIS_MANDATE } = await import('../src/services/trade/chatSurfaceTurn');
+            const { FULL_ANALYSIS_MANDATE } = await import('../src/services/trade/chatSurface/grounding');
             const line = JSON.stringify(FULL_ANALYSIS_MANDATE.trim()).slice(1, 80);
             assert.ok(asked.find(a => a.question === 'ASK-E')?.raw.includes(line));
             assert.ok(!asked.find(a => a.question === 'ASK-F')?.raw.includes(line));

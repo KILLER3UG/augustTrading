@@ -39,10 +39,8 @@ backing.set('last_active_user', 'wave1-probe');
 import { drawingsFromLevelTool, drawingFromChartTool } from '../src/services/trade/chartDrawings';
 import { isDrawingVisibleOnTf, countHiddenLowerTf } from '../src/services/trade/chartGeometry';
 import { drawingsControl } from '../src/services/trade/drawingsControl';
-import {
-    executeChatSurfaceChartTool,
-    CHAT_SURFACE_TOOLS,
-} from '../src/services/trade/chatSurfaceTurn';
+import { executeChatSurfaceChartTool } from '../src/services/trade/chatSurface/surfaceDrawing';
+import { CHAT_SURFACE_TOOLS } from '../src/services/trade/chatSurface/surfaceTools';
 import { drawToolLevelsFromCall } from '../src/services/trade/drawToolLevels';
 import { runPresentTrade, computePresentTradeMath } from '../src/services/trade/presentTradeTool';
 import { DESK_TOOL_NAMES } from '../src/utils/toolKinds';

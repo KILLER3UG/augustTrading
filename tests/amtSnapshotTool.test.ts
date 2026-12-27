@@ -37,7 +37,7 @@ import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketData
 import { journalStreak, runAmtSnapshotTool } from '../src/services/trade/amtSnapshotTool';
 import { __setRustQuantInvokeForTests, type AmtSnapshotInput } from '../src/services/trade/rustQuantBridge';
 import { parseToolVisualsFromPayloads } from '../src/services/trade/toolVisualCore';
-import { CHAT_SURFACE_TOOLS } from '../src/services/trade/chatSurfaceTurn';
+import { CHAT_SURFACE_TOOLS } from '../src/services/trade/chatSurface/surfaceTools';
 import { setCaptureEnabled, TRAINING_CAPTURE_KEY, type TrainingCaptureRecord } from '../src/services/learning/trainingCapture';
 import { DESK_TOOL_NAMES, isBlockedInPlanMode } from '../src/utils/toolKinds';
 import { TradeOutcome } from '../src/types/enums';

@@ -7,7 +7,7 @@
  * notebook's own writer files can carry the same sentence in a skill body and
  * a rule bullet, and BOTH injection seams (the notebook slice in
  * `MemoryRetrievalService › getMemoryFilesContext` and the seat prompt's
- * skills+rules join in `services/trade/chatSurfaceTurn › surfacePromptWith`)
+ * skills+rules join in `services/trade/chatSurface/surfacePrompt › surfacePromptWith`)
  * used to push both copies. A repeated rule is not emphasis; it burns budget
  * and teaches the model nothing.
  *

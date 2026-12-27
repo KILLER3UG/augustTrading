@@ -747,7 +747,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                     );
                 } else {
                     // The same tool executor as the Chart AI dock, writing to this message.
-                    const { runChatSurfaceTurn, shouldRequireTools } = await import('../services/trade/chatSurfaceTurn');
+                    const [{ runChatSurfaceTurn }, { shouldRequireTools }] = await Promise.all([import('../services/trade/chatSurfaceTurn'), import('../services/trade/chatSurface/grounding')]);
                     toolTurn = await runChatSurfaceTurn({
                         ...(planThisTurn ? { planMode: true } : {}),
                         config: provider.config,

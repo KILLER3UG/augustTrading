@@ -16,11 +16,11 @@ import {
     applyGroundingMandate,
     looksLikeUngroundedMarketClaim,
     groundingNotice,
-    surfacePromptWith,
     FULL_ANALYSIS_MANDATE,
     FULL_ANALYSIS_NOTHING_LOOKED_UP_NOTICE,
     UNGROUNDED_CLAIM_NOTICE,
-} from '../src/services/trade/chatSurfaceTurn';
+} from '../src/services/trade/chatSurface/grounding';
+import { surfacePromptWith } from '../src/services/trade/chatSurface/surfacePrompt';
 import { isHarnessNoticeLine } from '../src/utils/turnStatus';
 import { getRecentMemoryInjections } from '../src/services/learning/MemoryInjectionService';
 

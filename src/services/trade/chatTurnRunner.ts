@@ -14,7 +14,7 @@ import type { ChatMessage } from '../providers/GenericProviderService';
 import { userContentWithImage } from './userContentWithImage';
 import { PLAN_MODE_MANDATE } from '../../utils/toolKinds';
 import { settleDockEntry } from '../../utils/rowSettlement';
-import { FULL_ANALYSIS_MANDATE, shouldRequireTools } from './chatSurfaceTurn';
+import { FULL_ANALYSIS_MANDATE, shouldRequireTools } from './chatSurface/grounding';
 import { composeUserTurnMessage } from './tradeChatContext';
 import { DEFAULT_MAX_HISTORY_IMAGES, pruneHistoryImages } from '../providers/contextCompact';
 import { executePanelTool } from './panelToolExecutor';
