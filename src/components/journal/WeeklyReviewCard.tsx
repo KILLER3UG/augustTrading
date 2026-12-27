@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { weekPnlCaptured, weekPnlText, weeklyReviewProgress } from '../../services/learning/periodReviews/weekStats';
 import {
-    loadWeeklyReview, loadWeeklyReviewAttempt, weekPnlCaptured, weekPnlText, weeklyReviewCardState, weeklyReviewProgress,
-    type WeeklyReviewAttempt, type WeeklyReviewDigest,
-} from '../../services/learning/weeklyReview';
+    loadWeeklyReview,
+    loadWeeklyReviewAttempt,
+    weeklyReviewCardState,
+    type WeeklyReviewAttempt,
+    type WeeklyReviewDigest,
+} from '../../services/learning/periodReviews/weeklyReview';
 import { phtDayYear } from '../../utils/timezone';
 import type { LoggedTrade } from '../../types/trade';
 import { fmtRMultiple } from '../../utils/riskReward';

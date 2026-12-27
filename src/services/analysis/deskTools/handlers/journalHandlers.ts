@@ -166,11 +166,11 @@ export async function runJournalTool(call: DeskToolCall, context: DeskToolContex
                     break;
                 }
                 if (scope === 'monthly') {
-                    const { buildMonthReport } = await import('../../../learning/monthlyReport');
+                    const { buildMonthReport } = await import('../../../learning/periodReviews/monthlyReport');
                     content = JSON.stringify({ tool: 'run_review', scope: 'monthly', report: buildMonthReport(rows, Date.now()) }, null, 1);
                     break;
                 }
-                const { buildWeekStats } = await import('../../../learning/weeklyReview');
+                const { buildWeekStats } = await import('../../../learning/periodReviews/weekStats');
                 content = JSON.stringify({ tool: 'run_review', scope: 'weekly', report: buildWeekStats(rows, Date.now()) }, null, 1);
                 break;
             }

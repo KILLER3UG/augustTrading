@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weeklyReviewCardState, type WeeklyReviewDigest, type WeeklyReviewProgress } from '../src/services/learning/weeklyReview';
+import type { WeeklyReviewProgress } from '../src/services/learning/periodReviews/weekStats';
+import { weeklyReviewCardState, type WeeklyReviewDigest } from '../src/services/learning/periodReviews/weeklyReview';
 
 const counting: WeeklyReviewProgress = { closed: 1, needed: 3, remaining: 2, ready: false };
 const ready: WeeklyReviewProgress = { closed: 3, needed: 3, remaining: 0, ready: true };
