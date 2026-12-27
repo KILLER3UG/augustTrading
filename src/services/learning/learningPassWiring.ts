@@ -2,7 +2,7 @@
  * learningPassWiring — the ONE adapter between the turn pipeline and the two
  * background learning passes (post-turn review + periodic Dream).
  *
- * WHY THIS EXISTS. `backgroundReview.ts` and `memoryDream.ts` are pure,
+ * WHY THIS EXISTS. `backgroundReview.ts` and `memoryDream/` are pure,
  * offline-testable cores: they take injected emitters/gatherers and never
  * import the app. This module is the app-side half — it binds the review's
  * `emit` to the REAL receipted executors (`applyCuratedMemoryOps`,
@@ -26,7 +26,7 @@ import {
     type BackgroundReviewEmission,
     type BackgroundReviewReceipt,
 } from './backgroundReview';
-import { runMemoryDream, type DreamRunResult } from './memoryDream';
+import { runMemoryDream, type DreamRunResult } from './memoryDream/runMemoryDream';
 
 /** The known desk-tool names, for `skill_manage`'s registered-tool check. */
 const knownDeskToolNames = async (): Promise<Set<string>> => {
@@ -102,7 +102,7 @@ const emit = async (emission: BackgroundReviewEmission): Promise<{ ok: boolean; 
         }
     }
     if (emission.tool === 'memory') {
-        const { applyCuratedMemoryOps } = await import('./curatedMemory');
+        const { applyCuratedMemoryOps } = await import('./curatedMemory/editCuratedMemory');
         const args = emission.args as { target?: unknown; operations?: unknown };
         const target = args.target === 'user' || args.target === 'memory' ? args.target : null;
         if (!target || !Array.isArray(args.operations)) {
@@ -145,8 +145,9 @@ export const maybeRunAgentLearningPass = async (
     let autopsy: Awaited<ReturnType<typeof buildExecutionAutopsy>> | undefined;
     try {
         const username = getActiveUsername() || 'default';
-        const [{ getCachedCuratedMemorySnapshot, getCuratedMemoryText }, { isRejectedFingerprint }] = await Promise.all([
-            import('./curatedMemory'),
+        const [{ getCachedCuratedMemorySnapshot }, { getCuratedMemoryText }, { isRejectedFingerprint }] = await Promise.all([
+            import('./curatedMemory/promptSnapshot'),
+            import('./curatedMemory/curatedStore'),
             import('./rejectedFingerprints'),
         ]);
         const signals = readSignals(username).filter(r => r.resolution && r.resolution.status !== 'never_triggered');

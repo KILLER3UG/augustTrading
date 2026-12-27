@@ -8406,7 +8406,8 @@ const checkAgentMemorySkills = async () => {
     global.window.removeEventListener = () => {};
     const now = Date.parse('2026-11-22T12:00:00.000Z');
 
-    const curated = loadModule('src/services/learning/curatedMemory.ts');
+    const curated = Object.assign({}, ...['curatedFiles', 'curatedStore', 'editCuratedMemory', 'promptSnapshot']
+        .map(name => loadModule(`src/services/learning/curatedMemory/${name}.ts`)));
     ok('agent memory: the two caps are 1,500 / 2,500 and never alias',
         curated.USER_MD_MAX_CHARS === 1500 && curated.MEMORY_MD_MAX_CHARS === 2500
         && curated.maxCharsForTarget('user') === 1500 && curated.maxCharsForTarget('memory') === 2500);
@@ -8460,7 +8461,8 @@ const checkAgentMemorySkills = async () => {
     ok('agent memory: a two-file pair write exists and all mutations share one lock',
         typeof curated.setCuratedMemoryTexts === 'function' && typeof curated.withCuratedMemoryWriteLock === 'function');
 
-    const md = loadModule('src/services/learning/memoryDream.ts');
+    const md = Object.assign({}, ...['memoryEntries', 'dreamSchedule', 'consolidateMemory']
+        .map(name => loadModule(`src/services/learning/memoryDream/${name}.ts`)));
     ok('dream: the first consolidation is eligible on the 5-session gate alone',
         md.dreamEligibility({}, 5, now).eligible === true
         && md.dreamEligibility({}, 4, now).eligible === false);
@@ -8536,7 +8538,7 @@ const checkPass2Fixes = () => {
     const surfaceNames = surfaceMatch
         ? [...surfaceMatch[1].split('\n').map(l => l.split('//')[0]).join('\n').matchAll(/'([^']+)'/g)].map(x => x[1])
         : [];
-    const curated = read('src/services/learning/curatedMemory.ts');
+    const curated = read('src/services/learning/curatedMemory/promptSnapshot.ts');
     ok('pass2: a named session-boundary re-prime exists (frozen stays per-session)',
         /reprimeCuratedMemorySnapshotForSession\s*=/.test(curated)
         && /primeCuratedMemorySnapshot\(username\)/.test(curated));
@@ -8544,7 +8546,7 @@ const checkPass2Fixes = () => {
     const store = read('src/services/trade/chatStore.ts');
     const reprimeCalls = (store.match(/reprimeSnapshotForNewSession\(\)/g) || []).length;
     ok('pass2: New Chat, session switch and conversation bind ALL re-prime the snapshot',
-        reprimeCalls >= 5 && /import\('\.\.\/learning\/curatedMemory'\)/.test(store));
+        reprimeCalls >= 5 && /import\('\.\.\/learning\/curatedMemory\/promptSnapshot'\)/.test(store));
 
     const search = read('src/services/trade/sessionSearchTool.ts');
     ok('pass2: session_search reads both homes and tags each hit by surface',
@@ -8560,7 +8562,7 @@ const checkPass2Fixes = () => {
     ok('pass2: a Chat-surface settled turn feeds BOTH learning passes off the hot path',
         /maybeRunAgentLearningPass\(\{/.test(surface) && /maybeRunMemoryDreamIfDue\(\)/.test(surface)
         && /!final\.interrupted && !final\.steered/.test(surface));
-    const dream = read('src/services/learning/memoryDream.ts');
+    const dream = read('src/services/learning/memoryDream/gatherExperience.ts');
     ok('pass2: Dream eligibility counts canonical Chat conversations, deduped against dock sessions',
         /profile\?\.conversations \?\? \[\]/.test(dream) && /boundIds\.has\(c\.id\)/.test(dream));
 
@@ -8618,7 +8620,7 @@ const checkPass2Fixes = () => {
         && /subscribeTurnPlanKey\(planKey/.test(read('src/components/trade/TurnPlanPill.tsx'))
         && !/getLatestTurnPlan\(\)/.test(read('src/components/trade/TurnPlanPill.tsx')));
     ok('pass2: an undo records the refused NEW content in the writer\'s fingerprint shape',
-        /rejectedContent/.test(curated) && /rejectedContent/.test(skills)
+        /rejectedContent/.test(read('src/services/learning/curatedMemory/editCuratedMemory.ts')) && /rejectedContent/.test(skills)
         && /content: r\.rejectedContent \?\? ''/.test(read('src/components/trade/timeline/writeReceipts.ts')));
 };
 

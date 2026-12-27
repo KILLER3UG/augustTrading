@@ -236,7 +236,10 @@ test('memory_update enforces the privacy filter and the sensitive-memory switch'
 });
 
 test('curated MEMORY.md mutations from the Dream and the review serialize on one queue', async () => {
-    const curated = await import('../src/services/learning/curatedMemory');
+    const curated = {
+        ...await import('../src/services/learning/curatedMemory/curatedStore'),
+        ...await import('../src/services/learning/curatedMemory/editCuratedMemory'),
+    };
     // The primitive itself: overlap is impossible and no update is lost.
     let active = 0;
     let maxActive = 0;

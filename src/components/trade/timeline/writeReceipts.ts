@@ -3,8 +3,9 @@
  * where the bytes for an undo are. Without them a row can be viewed but not undone.
  */
 
-import { undoMemorySnapshot, type CuratedMemoryTarget } from '../../../services/learning/curatedMemory';
-import { applyDreamUndo, type DreamUndoPayload } from '../../../services/learning/memoryDream';
+import type { CuratedMemoryTarget } from '../../../services/learning/curatedMemory/curatedFiles';
+import { undoMemorySnapshot } from '../../../services/learning/curatedMemory/editCuratedMemory';
+import { applyDreamUndo, type DreamUndoPayload } from '../../../services/learning/memoryDream/undoMemoryDream';
 import { recordRejectedFingerprint } from '../../../services/learning/rejectedFingerprints';
 import { undoSkillManageMutation, type SkillManageUndoSnapshot } from '../../../services/learning/skills/manageSkill';
 import type { PaperReceipt } from '../../../services/paper/paperCore';

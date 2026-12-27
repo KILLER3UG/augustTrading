@@ -51,9 +51,9 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
 
     it('add → patch → remove lands a clean dated entry and returns a receipt', async () => {
         await withUser(U, async () => {
-            const {
-                applyCuratedMemoryOps, getCuratedMemoryText, USER_MD_MAX_CHARS,
-            } = await import('../src/services/learning/curatedMemory');
+            const { USER_MD_MAX_CHARS } = await import('../src/services/learning/curatedMemory/curatedFiles');
+            const { getCuratedMemoryText } = await import('../src/services/learning/curatedMemory/curatedStore');
+            const { applyCuratedMemoryOps } = await import('../src/services/learning/curatedMemory/editCuratedMemory');
 
             const added = await applyCuratedMemoryOps('user',
                 [{ action: 'add', content: '  Max risk 1% per setup.  ' }],
@@ -81,7 +81,10 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
 
     it('an unknown / ambiguous patch target is refused atomically', async () => {
         await withUser(U, async () => {
-            const { applyCuratedMemoryOps, setCuratedMemoryText } = await import('../src/services/learning/curatedMemory');
+            const {
+                applyCuratedMemoryOps,
+                setCuratedMemoryText,
+            } = await import('../src/services/learning/curatedMemory/editCuratedMemory');
             await setCuratedMemoryText('memory', 'repeat this line', U);
             const missing = await applyCuratedMemoryOps('memory',
                 [{ action: 'patch', old_text: 'not present', content: 'x' }], { username: U });
@@ -92,7 +95,7 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
             const ambiguous = await applyCuratedMemoryOps('memory',
                 [{ action: 'patch', old_text: 'same', content: 'other' }], { username: U });
             assert.equal(ambiguous.error, 'ambiguous_old_text');
-            assert.equal(await (await import('../src/services/learning/curatedMemory')).getCuratedMemoryText('memory', U), 'same same');
+            assert.equal(await (await import('../src/services/learning/curatedMemory/curatedStore')).getCuratedMemoryText('memory', U), 'same same');
 
             const unknown = await applyCuratedMemoryOps('nope' as 'user',
                 [{ action: 'add', content: 'x' }], { username: U });
@@ -103,9 +106,14 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
     it('the cap is HARD: add/patch overflow is refused with structured numbers, never truncated', async () => {
         await withUser(U, async () => {
             const {
-                applyCuratedMemoryOps, setCuratedMemoryText, getCuratedMemoryText,
-                USER_MD_MAX_CHARS, MEMORY_MD_MAX_CHARS,
-            } = await import('../src/services/learning/curatedMemory');
+                USER_MD_MAX_CHARS,
+                MEMORY_MD_MAX_CHARS,
+            } = await import('../src/services/learning/curatedMemory/curatedFiles');
+            const { getCuratedMemoryText } = await import('../src/services/learning/curatedMemory/curatedStore');
+            const {
+                applyCuratedMemoryOps,
+                setCuratedMemoryText,
+            } = await import('../src/services/learning/curatedMemory/editCuratedMemory');
 
             const exact = await setCuratedMemoryText('user', 'x'.repeat(USER_MD_MAX_CHARS), U);
             assert.equal(exact.ok, true, 'exactly at the cap is allowed');
@@ -134,10 +142,10 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
 
     it('an undoSnapshot restores the exact prior bytes', async () => {
         await withUser(U, async () => {
-            const { applyCuratedMemoryOps, undoMemorySnapshot, getCuratedMemoryText } =
-                await import('../src/services/learning/curatedMemory');
-            await (await import('../src/services/learning/curatedMemory'))
-                .setCuratedMemoryText('user', 'Before the edit.', U);
+            const { getCuratedMemoryText } = await import('../src/services/learning/curatedMemory/curatedStore');
+            const { applyCuratedMemoryOps, setCuratedMemoryText, undoMemorySnapshot } =
+                await import('../src/services/learning/curatedMemory/editCuratedMemory');
+            await setCuratedMemoryText('user', 'Before the edit.', U);
             const receipt = await applyCuratedMemoryOps('user',
                 [{ action: 'add', content: 'A new durable rule.' }], { username: U });
             assert.equal(receipt.ok, true);
@@ -150,8 +158,9 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
 
     it('a two-file Dream write is atomic: one cap refusal leaves BOTH files untouched', async () => {
         await withUser(U, async () => {
-            const { setCuratedMemoryTexts, getCuratedMemoryText, MEMORY_MD_MAX_CHARS } =
-                await import('../src/services/learning/curatedMemory');
+            const { MEMORY_MD_MAX_CHARS } = await import('../src/services/learning/curatedMemory/curatedFiles');
+            const { getCuratedMemoryText } = await import('../src/services/learning/curatedMemory/curatedStore');
+            const { setCuratedMemoryTexts } = await import('../src/services/learning/curatedMemory/editCuratedMemory');
             await setCuratedMemoryTexts([
                 { target: 'user', text: 'keep user' },
                 { target: 'memory', text: 'keep memory' },
@@ -168,10 +177,13 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
 
     it('the frozen snapshot is KV-cache safe: mid-session writes never mutate it', async () => {
         await withUser(U, async () => {
+            const { setCuratedMemoryText } = await import('../src/services/learning/curatedMemory/editCuratedMemory');
             const {
-                setCuratedMemoryText, primeCuratedMemorySnapshot, getCachedCuratedMemorySnapshot,
-                buildCuratedMemoryPromptBlock, captureCuratedMemorySnapshot,
-            } = await import('../src/services/learning/curatedMemory');
+                primeCuratedMemorySnapshot,
+                getCachedCuratedMemorySnapshot,
+                buildCuratedMemoryPromptBlock,
+                captureCuratedMemorySnapshot,
+            } = await import('../src/services/learning/curatedMemory/promptSnapshot');
             await setCuratedMemoryText('user', 'Frozen at session start.', U);
             const frozen = await primeCuratedMemorySnapshot(U);
             const promptBefore = buildCuratedMemoryPromptBlock(getCachedCuratedMemorySnapshot(U));
@@ -196,8 +208,10 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
             const { upsertHarnessFileUnlocked } = await import('../src/services/learning/notebook/notebookFiles');
             const { getMemoryFiles, findFolderByName } = await import('../src/services/learning/notebook/notebookState');
             const { withNotebookWriteLock } = await import('../src/services/learning/notebook/saveNotebook');
-            const { migrateLegacyNotebookToCuratedMemory, getCuratedMemoryText, MEMORY_MD_MAX_CHARS } =
-                await import('../src/services/learning/curatedMemory');
+            const { MEMORY_MD_MAX_CHARS } = await import('../src/services/learning/curatedMemory/curatedFiles');
+            const { getCuratedMemoryText } = await import('../src/services/learning/curatedMemory/curatedStore');
+            const { migrateLegacyNotebookToCuratedMemory } =
+                await import('../src/services/learning/curatedMemory/migrateNotebookMemory');
             await initMemoryFiles(MU);
             await withNotebookWriteLock(async () => {
                 const profile = findFolderByName('profile');
@@ -505,7 +519,10 @@ describe('2D — post-turn review and periodic Dream', () => {
     });
 
     it('the Dream gate is 24h AND 5 sessions; a first run is eligible on count alone', async () => {
-        const { dreamEligibility, DREAM_MIN_NEW_SESSIONS } = await import('../src/services/learning/memoryDream');
+        const {
+            dreamEligibility,
+            DREAM_MIN_NEW_SESSIONS,
+        } = await import('../src/services/learning/memoryDream/dreamSchedule');
         assert.equal(DREAM_MIN_NEW_SESSIONS, 5);
         assert.equal(dreamEligibility({}, 5, NOW).eligible, true, 'first consolidation can run');
         assert.equal(dreamEligibility({}, 4, NOW).eligible, false);
@@ -517,10 +534,12 @@ describe('2D — post-turn review and periodic Dream', () => {
     });
 
     it('relative dates resolve to ISO days; ledger contradictions remove/flag; caps drop oldest', async () => {
+        const { applyLedgerContradictions } = await import('../src/services/learning/memoryDream/checkAgainstRecord');
+        const { consolidateMemoryCore } = await import('../src/services/learning/memoryDream/consolidateMemory');
         const {
-            resolveRelativeDates, parseCuratedEntries, applyLedgerContradictions,
-            consolidateMemoryCore,
-        } = await import('../src/services/learning/memoryDream');
+            resolveRelativeDates,
+            parseCuratedEntries,
+        } = await import('../src/services/learning/memoryDream/memoryEntries');
         const resolved = resolveRelativeDates('yesterday and last week and 3 days ago', NOW);
         assert.deepEqual(resolved.resolved.map(r => r.isoDay), ['2026-11-21', '2026-11-15', '2026-11-19']);
         assert.match(resolved.text, /2026-11-21/);
@@ -537,7 +556,7 @@ describe('2D — post-turn review and periodic Dream', () => {
             [{ label: 'ETH Long', wins: 2, losses: 8, sample: 10, winRate: 0.2 }], NOW);
         assert.equal(unrelated.removed.length, 0, 'an unmatched claim is never judged against an unrelated ledger row');
 
-        const { MEMORY_MD_MAX_CHARS } = await import('../src/services/learning/curatedMemory');
+        const { MEMORY_MD_MAX_CHARS } = await import('../src/services/learning/curatedMemory/curatedFiles');
         // Distinct bodies: mergeDuplicateEntries is date-insensitive, so six
         // identical bodies would collapse to one before the cap ever applied.
         const big = Array.from({ length: 6 }, (_, i) => `## [2026-11-2${i}]\n${'x'.repeat(600)}${i}`).join('\n\n');
@@ -549,7 +568,7 @@ describe('2D — post-turn review and periodic Dream', () => {
     it('the module lock makes two overlapping Dream calls share ONE run', async () => {
         const DU = 'dream-lock-probe';
         await withUser(DU, async () => {
-            const { runMemoryDream } = await import('../src/services/learning/memoryDream');
+            const { runMemoryDream } = await import('../src/services/learning/memoryDream/runMemoryDream');
             let release: () => void = () => {};
             const gate = new Promise<{ newSessions: number; corrections: string[]; ledger: never[] }>(resolve => {
                 release = () => resolve({ newSessions: 5, corrections: [], ledger: [] });

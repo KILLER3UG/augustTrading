@@ -377,7 +377,7 @@ ${body}`);
                 // The BOUNDED curated files (USER.md / MEMORY.md). Atomic
                 // batch, hard caps, receipt with an undo snapshot — the
                 // agent curates; nothing is ever silently truncated.
-                const { applyCuratedMemoryOps } = await import('../../../learning/curatedMemory');
+                const { applyCuratedMemoryOps } = await import('../../../learning/curatedMemory/editCuratedMemory');
                 const targetRaw = asString(call.arguments.target).toLowerCase();
                 if (targetRaw !== 'user' && targetRaw !== 'memory') {
                     return rejectedResult(call, 'memory rejected: target must be "user" (USER.md) or "memory" (MEMORY.md).');

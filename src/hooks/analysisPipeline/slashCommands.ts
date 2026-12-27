@@ -184,7 +184,8 @@ export const isDreamCommand = (command: string): boolean => /^\/dream\b/i.test(c
 
 /** `/dream`: tidy the notebook now. A change is stored so it can be undone. */
 export const runDreamCommand = async (deps: SlashCommandDeps): Promise<void> => {
-    const { runMemoryDream, formatDreamResultSummary, buildDreamUndoPayload } = await import('../../services/learning/memoryDream');
+    const { runMemoryDream, formatDreamResultSummary } = await import('../../services/learning/memoryDream/runMemoryDream');
+    const { buildDreamUndoPayload } = await import('../../services/learning/memoryDream/undoMemoryDream');
     const { saveToolPayload } = await import('../../services/trade/toolPayloadStore');
     const result = await runMemoryDream({ manual: true, username: getActiveUsername() || 'default' });
     const summary = formatDreamResultSummary(result);

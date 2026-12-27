@@ -98,7 +98,7 @@ test('the app mark and the one confidence ladder reach every profile', () => {
 });
 
 test('the memory blocks, paper prompt and tool mandate name only live tools', async () => {
-    const curated = await import('../src/services/learning/curatedMemory');
+    const curated = await import('../src/services/learning/curatedMemory/promptSnapshot');
     const block = curated.buildCuratedMemoryPromptBlock({
         userMd: '', memoryMd: '', userChars: 0, memoryChars: 0, userMax: 1000, memoryMax: 2000,
         userPct: 0, memoryPct: 0, capturedAt: new Date(0).toISOString(),

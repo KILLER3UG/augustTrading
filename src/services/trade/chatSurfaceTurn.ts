@@ -19,7 +19,7 @@ import { TASK_BUDGETS } from '../providers/taskBudgets';
 import { resolveComposerEffort, type ReasoningEffort } from '../providers/reasoningControls';
 import { resolveContextWindow } from '../../utils/contextWindow';
 import { listProfileMemories } from '../learning/facts/readFacts';
-import { getCachedCuratedMemorySnapshot } from '../learning/curatedMemory';
+import { getCachedCuratedMemorySnapshot } from '../learning/curatedMemory/promptSnapshot';
 import { selectFailureEpisodes, selectPreTurnMemories } from '../learning/memoryRecallCore';
 import { listDeclines } from './declineLog';
 import { readSignals } from '../signals/signalLedger';

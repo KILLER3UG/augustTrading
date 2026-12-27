@@ -194,7 +194,11 @@ const runDoctor = async (ctx: SlashContext): Promise<void> => {
 /** Tidy the memory now. What it changed is saved with the answer, so it can be undone. */
 const runDream = async (ctx: SlashContext): Promise<void> => {
     ctx.clearDraft();
-    const { runMemoryDream, formatDreamResultSummary, buildDreamUndoPayload } = await import('../../../services/learning/memoryDream');
+    const {
+        runMemoryDream,
+        formatDreamResultSummary,
+    } = await import('../../../services/learning/memoryDream/runMemoryDream');
+    const { buildDreamUndoPayload } = await import('../../../services/learning/memoryDream/undoMemoryDream');
     const { saveToolPayload } = await import('../../../services/trade/toolPayloadStore');
     const result = await runMemoryDream({ manual: true, username: getActiveUsername() || 'default' });
     window.dispatchEvent(new Event('august-memory-refresh'));

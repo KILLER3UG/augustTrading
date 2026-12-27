@@ -97,7 +97,7 @@ export const runMemoryHygiene = async (
         try {
             const [{ listProfileMemories }, { getCuratedMemoryText }, crossCheck] = await Promise.all([
                 import('./facts/readFacts'),
-                import('./curatedMemory'),
+                import('./curatedMemory/curatedStore'),
                 import('./memoryCrossCheckCore'),
             ]);
             const curated = [

@@ -31,7 +31,7 @@ let loaded = false;
  *  Within a chat the snapshot stays fixed, which keeps the provider's prompt cache warm. Imported lazily
  *  to stay out of the startup bundle. */
 const reprimeSnapshotForNewSession = (): void => {
-    void import('../learning/curatedMemory')
+    void import('../learning/curatedMemory/promptSnapshot')
         .then(m => m.reprimeCuratedMemorySnapshotForSession(getActiveUsername() || 'default'))
         .catch(() => { /* a snapshot refresh never blocks a session switch */ });
 };
