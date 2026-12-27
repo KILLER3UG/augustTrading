@@ -2,7 +2,6 @@
 import type { DebateTurn } from '../../../types/message';
 import { AIProvider, TradeOutcome } from '../../../types/enums';
 import type { LoggedTrade } from '../../../types/trade';
-import { brierQuality } from '../../validation/CalibrationLedgerService';
 
 /** With fewer trades than this, a grade would be luck. */
 const MIN_BRIER_SAMPLE = 3;
@@ -42,6 +41,12 @@ const contributingProviders = (t: LoggedTrade): string[] => {
 
 const brierOf = (rows: Forecast[]): number | null =>
     rows.length === 0 ? null : rows.reduce((s, r) => s + (r.p - (r.win ? 1 : 0)) ** 2, 0) / rows.length;
+
+const brierQuality = (brier: number | null): PanelGradeRow['quality'] => {
+    if (brier === null) return 'none';
+    if (brier < 0.15) return 'good';
+    return brier <= 0.25 ? 'fair' : 'poor';
+};
 
 const gradeRow = (label: string, scored: Forecast[], closedN: number, wins: number): PanelGradeRow => {
     const brier = scored.length >= MIN_BRIER_SAMPLE ? brierOf(scored) : null;

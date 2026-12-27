@@ -13,7 +13,7 @@ import { syncRecurringMistakes } from '../learning/notebook/tradeLessons';
 import { offloadOnTradeResolution } from '../learning/memoryOffload';
 import { reflectOnClosedTrade } from '../learning/tradeReflection/reflectOnTrade';
 import * as chatStore from '../trade/chatStore';
-import type { ConfidenceLevel } from '../validation/calibrationStore';
+import type { ConfidenceLevel } from '../validation/planShape';
 import { coinOf } from './journalRow';
 import { isSimulatedTrade } from './paperExecution';
 

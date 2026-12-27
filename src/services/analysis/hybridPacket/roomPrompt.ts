@@ -1,7 +1,6 @@
 /** The market picture that agent rooms and direct messages add to a prompt. */
-import { CORRELATION_AWARENESS_PROMPT, INVALIDATION_THESIS_PROMPT } from '../../../constants/prompts';
+import { ACCURACY_VALIDATION_PROMPT, CORRELATION_AWARENESS_PROMPT, INVALIDATION_THESIS_PROMPT } from '../../../constants/prompts';
 import { devLog } from '../../../utils/devLog';
-import { generateValidationPromptInjection } from '../../validation/AccuracyValidationService';
 import { calculateCorrelationRisk, generateCorrelationRiskPrompt } from '../CorrelationRiskService';
 import { extractSymbolFromPrompt } from '../MarketDataService';
 import { fetchHybridData } from './fetchHybridData';
@@ -29,7 +28,7 @@ export const fetchMarketPrompt = async (message: string): Promise<string | null>
         const correlationRiskText = correlationRisk && generateCorrelationRiskPrompt(correlationRisk);
         return [
             formatHybridPacket(packet),
-            generateValidationPromptInjection().trim(),
+            ACCURACY_VALIDATION_PROMPT.trim(),
             `${RULE}\n ACCURACY ENHANCEMENT PROTOCOLS\n${RULE}`,
             (correlationRiskText || CORRELATION_AWARENESS_PROMPT).trim(),
             INVALIDATION_THESIS_PROMPT.trim(),

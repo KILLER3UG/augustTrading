@@ -31,7 +31,7 @@
  * ## Units
  *
  * `stopDistancePct` is a **PERCENT** (a 1 % stop is `1`, not `0.01`) — the
- * convention `services/validation/AccuracyValidationService.ts` and
+ * convention `services/validation/planShape.ts` and
  * `utils/ticketSize.ts` already use for stop distances. Fees and slippage are
  * **basis points** (5 bps = 0.05 %).
  *
