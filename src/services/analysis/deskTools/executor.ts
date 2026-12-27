@@ -44,7 +44,7 @@ import { CHART_INTERVALS } from '../../../utils/chartIntervals';
 const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 import { handleRecallTool } from '../../learning/MemoryRetrievalService';
 import { readToolArtifact } from '.././toolArtifactStore';
-import { formatSkillUri, isSafeSkillRelativePath, parseSkillUri, SKILL_FILES_SAMPLE_CAP } from '../../learning/skillUriCore';
+import { formatSkillUri, isSafeSkillRelativePath, parseSkillUri, SKILL_FILES_SAMPLE_CAP } from '../../learning/skills/skillUri';
 import type { DiagnosisBrief } from '../../tracking/diagnosisBrief';
 import { getActiveUsername } from '../../../utils/activeUser';
 import { plannedRiskReward } from '../../../utils/riskReward';

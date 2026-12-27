@@ -834,7 +834,7 @@ strips the retired `# august:skill-ledger` face and its keys
 **The trader's pen is the same pen.** `SkillLibrary`
 (`src/components/skills/SkillLibrary.tsx › SkillLibrary`) lists, opens, edits,
 imports and deletes through the same `writeSkillFile`. Import
-(`importSkillFiles` in `src/services/learning/SkillImportService.ts`) preserves a
+(`importSkillFiles` in `src/services/learning/skills/importSkillFiles.ts`) preserves a
 folder's shape and screens every body with `scanSkillText`
 (`src/utils/skillFrontmatter.ts › scanSkillText`).
 

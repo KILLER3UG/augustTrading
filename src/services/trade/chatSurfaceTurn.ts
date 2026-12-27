@@ -33,7 +33,7 @@ import { collectLiveMarketContextForSymbol } from './scopedRulesRuntime';
 import { evaluateScopedRules, formatLiveTapeHeader } from './scopedRules';
 import { listSkillFiles, getSkill } from '../learning/skills/skillFiles';
 import { cachedSkillStatusRows, touchSkillUsage } from '../learning/skills/skillStatus';
-import { routeSkillsForContext } from '../learning/skillRoutingCore';
+import { routeSkillsForContext } from '../learning/skills/skillRouting';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
 import { parseSlashSkillInvocation } from '../../utils/composerRefs';
 import { userContentWithImage } from './userContentWithImage';

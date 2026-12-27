@@ -8,7 +8,7 @@ import {
     isSafeSkillRelativePath,
     parseSkillUri,
     validateRemoteSkillIndex,
-} from '../src/services/learning/skillUriCore';
+} from '../src/services/learning/skills/skillUri';
 
 describe('Phase 5 — quickOpenCore', () => {
     it('shows top 5 recent sessions when query is empty and matches snippets + symbols + skills when typing', () => {
@@ -46,7 +46,7 @@ describe('Phase 5 — dragQuantizeCore', () => {
     });
 });
 
-describe('Phase 5 — skillUriCore', () => {
+describe('Phase 5 — skillUri', () => {
     it('parses canonical skill:// URIs and rejects traversal/cross-origin paths', () => {
         assert.deepEqual(parseSkillUri('skill://btc-sweep/references/notes.md'), {
             slug: 'btc-sweep',

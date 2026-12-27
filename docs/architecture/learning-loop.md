@@ -78,7 +78,7 @@ Bundled scripts are stored, not executed.
 - **Merge:** `supersedes` names the absorbed skills. The service refuses conflicting bundled paths,
   writes and checks the survivor and copied support files, then deletes the named source files.
   Cleanup failures are returned in `mergeFailures`; deletion is not all-or-nothing.
-- **Import:** `importSkillToLibrary`, reached through `SkillImportService` and the library, also
+- **Import:** `importSkillToLibrary`, reached through `importSkillFiles` and the library, also
   checks lexical duplicates but stores the imported head verbatim with supported sibling files.
   Imported author metadata is not restricted to two frontmatter keys.
 

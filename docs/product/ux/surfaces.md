@@ -119,7 +119,7 @@ all read that same check.
   composer's own `ModelPicker`, defaulting to the first ready provider) and the **Format** action on
   a skill ask the model to put the document back in the shape. The result is validated with the
   same `skillFormatIssues` before anything is written, and lands through the normal write path with
-  the version that was read (`services/learning/SkillFormatService.ts` › `rewriteSkillWithModel`).
+  the version that was read (`services/learning/skills/reformatSkill.ts` › `rewriteSkillWithModel`).
 
 ## Settings → Memory (`memory`)
 
