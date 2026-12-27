@@ -100,7 +100,7 @@ export const generateNumericChartData = (klines: Kline[], timeframe: string): Nu
     // here line up with theirs.
     const volumes = newestFirst.map(k => k.volume);
     const averageVolume = volumes.reduce((a, b) => a + b, 0) / volumes.length;
-    const bars = newestFirst.slice(1, 11).map((k, i) => readBar(k, averageVolume, volumes.slice(0, i)));
+    const bars = newestFirst.slice(1, 11).map((k, i) => readBar(k, averageVolume, volumes.slice(i + 1)));
 
     const recentPattern = findBarPattern(bars);
     const trendRead = readTrend(bars);
@@ -129,7 +129,11 @@ export const generateNumericChartData = (klines: Kline[], timeframe: string): Nu
 
 const words = (value: string): string => value.replace('_', ' ');
 
-const price = (value: number | undefined): string => (value ? value.toLocaleString() : '—');
+/** Prices keep every decimal the exchange sent. By default `toLocaleString` stops at three, which turns
+ *  0.12345 into 0.123. */
+const price = (value: number): string => value.toLocaleString(undefined, { maximumFractionDigits: 8 });
+
+const swing = (value: number | undefined): string => (value ? price(value) : '—');
 
 /** The last five bars as arrows, oldest on the left like the packet's candle tables. */
 const barArrows = (bars: ChartBar[]): string =>
@@ -155,8 +159,8 @@ const tableRow = ({ timeframe, state, keyLevels, bars }: NumericChartData): stri
         barArrows(bars),
         bars.slice(0, 3).find(b => b.wickBias !== 'balanced')?.wickBias ?? 'balanced',
         `${bars[0]?.volumeTrend || 'flat'}${spikes > 0 ? ` (${spikes} spikes)` : ''}`,
-        `${keyLevels.recentHigh.toLocaleString()} / ${keyLevels.recentLow.toLocaleString()}`,
-        `${price(keyLevels.swingHigh)} / ${price(keyLevels.swingLow)}`,
+        `${price(keyLevels.recentHigh)} / ${price(keyLevels.recentLow)}`,
+        `${swing(keyLevels.swingHigh)} / ${swing(keyLevels.swingLow)}`,
     ];
 };
 

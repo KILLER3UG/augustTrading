@@ -39,9 +39,9 @@ const wickBiasOf = (upper: number, lower: number): ChartBar['wickBias'] => {
     return 'balanced';
 };
 
-/** Compares the first three volumes with the next three. With fewer than three it answers 'flat'. */
+/** The newest three volumes against the three before them. With fewer than six it answers 'flat'. */
 const volumeTrendOf = (volumes: number[]): ChartBar['volumeTrend'] => {
-    if (volumes.length < 3) return 'flat';
+    if (volumes.length < 6) return 'flat';
     const recent = average(volumes.slice(0, 3));
     const older = average(volumes.slice(3, 6));
     if (recent > older * 1.2) return 'rising';
@@ -49,9 +49,8 @@ const volumeTrendOf = (volumes: number[]): ChartBar['volumeTrend'] => {
     return 'flat';
 };
 
-/** @param newerVolumes volumes of the candles after this one, newest first. The newest bar has none, so its
- *  volume trend is always 'flat'. */
-export const readBar = (kline: Kline, averageVolume: number, newerVolumes: number[]): ChartBar => {
+/** @param volumes this candle's volume and those before it, newest first. */
+export const readBar = (kline: Kline, averageVolume: number, volumes: number[]): ChartBar => {
     const { open, high, low, close } = kline;
     const height = high - low;
     const shareOfHeight = (size: number): number => (height > 0 ? size / height : 0);
@@ -67,7 +66,7 @@ export const readBar = (kline: Kline, averageVolume: number, newerVolumes: numbe
         upperWickRatio: round2(upperWick),
         lowerWickRatio: round2(lowerWick),
         wickBias: wickBiasOf(upperWick, lowerWick),
-        volumeTrend: volumeTrendOf(newerVolumes),
+        volumeTrend: volumeTrendOf(volumes),
         volumeSpike: averageVolume > 0 && kline.volume / averageVolume > 2,
     };
 };
