@@ -37,7 +37,7 @@ import * as pe from '../src/services/tracking/paperExecution';
 import { caseSimilarity, similarCases } from '../src/services/learning/caseBook/similarCases';
 import { situationTable } from '../src/services/learning/caseBook/situationTable';
 import { coinOf, normaliseRegime } from '../src/services/learning/caseBook/tradeCase';
-import * as dr from '../src/services/learning/deskRules';
+import * as dr from '../src/services/learning/deskReview/gradeDeskRules';
 import * as mem from '../src/services/learning/memoryRecallCore';
 import * as oe from '../src/services/backtesting/outcomeEngine';
 import * as cw from '../src/utils/contextWindow';

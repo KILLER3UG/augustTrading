@@ -105,7 +105,7 @@ const prepare = async (m, s) => {
 const firstCall = async (cfg, dryRun, s, prep, knowledge, m) => {
     if (dryRun) {
         const d = dryFirst(prep.tape, prep.atr);
-        return { decision: knowledge ? m.rb.dryRunWithLessons(d, prep.situation, m.dr.readDeskReview(BENCH_USER).lessons) : d, text: '', tokens: 0 };
+        return { decision: knowledge ? m.rb.dryRunWithLessons(d, prep.situation, m.rr.readDeskReview(BENCH_USER).lessons) : d, text: '', tokens: 0 };
     }
     const prompt = ab.userPrompt(s.symbol, new Date(s.decisionTime).toISOString(), prep.tape, prep.pack.lines);
     const messages = [
@@ -186,7 +186,10 @@ const main = async () => {
     const m = ab.loadModules([
         `export * as rb from './src/services/learning/recallBenchmarkCore';`,
         `export * as rh from './src/services/learning/caseBook/recallHold';`,
-        `export * as dr from './src/services/learning/deskReview';`,
+        `export * as rr from './src/services/learning/deskReview/reviewRecord';`,
+        `export * as rp from './src/services/learning/deskReview/reviewPacket';`,
+        `export * as ar from './src/services/learning/deskReview/applyReview';`,
+        `export * as dk from './src/services/learning/deskReview/deskKnowledge';`,
     ]);
     ab.installStorage();
     const rng = ab.mulberry32(seed);
@@ -232,8 +235,8 @@ const main = async () => {
     // ── REVIEW: the shipped weekly review over that record ──────────────
     const reviewAt = histEnd;
     const reviewCases = m.rb.recordAsOf(history, reviewAt);
-    const env = m.dr.readDeskReview(BENCH_USER);
-    const { packet, table } = m.dr.buildReviewPacket('weekly', reviewCases, env, BENCH_USER, reviewAt);
+    const env = m.rr.readDeskReview(BENCH_USER);
+    const { packet, table } = m.rp.buildReviewPacket('weekly', reviewCases, env, BENCH_USER, reviewAt);
     let review = null;
     let reviewTokens = 0;
     try {
@@ -241,13 +244,13 @@ const main = async () => {
         if (dryRun) {
             parsed = m.rb.dryRunReview(table);
         } else {
-            const r = await ab.callModel(cfg, [{ role: 'system', content: m.dr.REVIEW_SYSTEM }, { role: 'user', content: packet }]);
+            const r = await ab.callModel(cfg, [{ role: 'system', content: m.rp.REVIEW_SYSTEM }, { role: 'user', content: packet }]);
             reviewTokens = r.tokens;
-            parsed = m.dr.parseReviewReply(r.text);
+            parsed = m.ar.parseReviewReply(r.text);
         }
-        if (parsed) review = m.dr.applyReview('weekly', parsed, table, BENCH_USER, reviewAt);
+        if (parsed) review = m.ar.applyReview('weekly', parsed, table, BENCH_USER, reviewAt);
     } catch (e) { console.log(`  ⚠ review call failed (${e.message})`); }
-    const lessons = m.dr.readDeskReview(BENCH_USER).lessons;
+    const lessons = m.rr.readDeskReview(BENCH_USER).lessons;
     console.log(`review: ${table.length} table row(s); ${review ? `${review.lessons} lesson(s), ${review.rules.length} rule(s) staged for a shadow test${review.dropped.length ? `, ${review.dropped.length} dropped by the validator` : ''}` : 'NO REVIEW (unparseable or failed) — the lessons arms equal base'}`);
     for (const l of lessons) console.log(`  lesson "${l.situation}" (${l.worked}/${l.n}): ${l.lesson}`);
 
@@ -258,7 +261,7 @@ const main = async () => {
         const prep = await prepare(m, s);
         if (prep.skip) { skipLog.push({ phase: 'eval', sample: i, symbol: s.symbol, reason: prep.skip }); if (prep.integrity) integrityFailures += 1; return; }
         droppedPostDecision += prep.dropped;
-        const knowledge = m.dr.deskKnowledgeBlock(BENCH_USER, s.decisionTime);
+        const knowledge = m.dk.deskKnowledgeBlock(BENCH_USER, s.decisionTime);
         const call = async (k) => {
             try { return await firstCall(cfg, dryRun, s, prep, k, m); } catch (e) { console.log(`  ⚠ eval ${i}: model call failed (${e.message})`); return { decision: null, text: '', tokens: 0, messages: [] }; }
         };

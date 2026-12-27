@@ -62,8 +62,8 @@ import { skillIndexRows } from '../../learning/skills/skillIndex';
 import type { SkillManageAction } from '../../learning/skills/manageSkill';
 import { writeSkillFile, skillWriteRejection } from '../../learning/skills/writeSkill';
 import { recordUsage } from '../../learning/featureUsage';
-import { readDeskRules, retireDeskRule, deskRuleLine } from '../../learning/deskRules';
-import { readDeskReview } from '../../learning/deskReview';
+import { readDeskRules, retireDeskRule, deskRuleLine } from '../../learning/deskReview/deskRules';
+import { readDeskReview } from '../../learning/deskReview/reviewRecord';
 import { classifyUtcSession } from '../../learning/executionAutopsyCore';
 import { fetchHybridData, generateHybridPromptInjection } from '../HybridIntelligenceService';
 import { fetchKlines, fetchKlinesTagged, spotMirrorSourceNote } from '../KlineService';
@@ -727,9 +727,8 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             }
             case 'desk_rules': {
-                // The desk's self-taught rules (learning/deskRules) and review
-                // record (learning/deskReview). Read, or a veto on the
-                // trader's word — never an adoption: evidence adopts.
+                // The rules and reviews August wrote for itself (learning/deskReview). The model can read them, or
+                // retire a rule when the trader says so. It can't adopt one: only the graded calls do that.
                 const action = asString(call.arguments.action) || 'list';
                 if (action === 'retire') {
                     const id = asString(call.arguments.id);

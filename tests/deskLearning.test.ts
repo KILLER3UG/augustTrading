@@ -8,8 +8,16 @@ import { installStorageShim } from './helpers/testEnvironment';
 
 installStorageShim();
 
-const rules = await import('../src/services/learning/deskRules');
-const review = await import('../src/services/learning/deskReview');
+const rules = {
+    ...await import('../src/services/learning/deskReview/deskRules'),
+    ...await import('../src/services/learning/deskReview/gradeDeskRules'),
+};
+const review = {
+    ...await import('../src/services/learning/deskReview/reviewRecord'),
+    ...await import('../src/services/learning/deskReview/reviewPacket'),
+    ...await import('../src/services/learning/deskReview/runDeskLearning'),
+    ...await import('../src/services/learning/deskReview/deskKnowledge'),
+};
 type TradeCase = import('../src/services/learning/caseBook/tradeCase').TradeCase;
 const H = 3_600_000;
 const D = 24 * H;
