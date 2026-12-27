@@ -16,6 +16,7 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
 ### Fixes
 
+- **Stops and targets at your leverage:** open paper trades and waiting limits show the profit or loss on your margin at each stop and target. Hover to see the price move.
 - August can now propose a change to a session-guard limit you never set yourself. It used to refuse, because it did not count the preset's number as the current value.
 - **Current Claude models work on the Messages connection:** Opus and Sonnet 4.6 and later, Haiku 5 and Fable now get
   adaptive thinking and an effort level instead of the thinking budget and temperature they refuse. The composer's

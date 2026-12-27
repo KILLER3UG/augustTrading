@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PaperPosition, PaperSettledTrade } from '../src/services/paper/paperCore';
 import {
-    closedPaperReadout, openPaperReadout, paperTradeResults, progressToTarget, signedPct, signedR, signedUsd,
+    closedPaperReadout, levelRoePct, openPaperReadout, paperTradeResults, progressToTarget, signedPct, signedR, signedUsd,
 } from '../src/services/paper/paperReadout';
 import { hasPaperStream, paperMark, rememberPaperMark } from '../src/services/paper/paperMarks';
 import { publishPaperMark } from '../src/services/trade/futuresStreams';
@@ -50,6 +50,14 @@ test('progress runs from the entry to the next target ahead', () => {
     assert.equal(progressToTarget(long, 49_800), 0);
     assert.equal(progressToTarget(long, 52_500), null, 'no target is left ahead');
     assert.equal(progressToTarget(short, 49_780), 22);
+});
+
+test('a stop or target shows its result at the leverage used, not the bare price move', () => {
+    const at = (level: number, leverage: number) => signedPct(levelRoePct('short', 0.04886, level, leverage));
+    assert.deepEqual([at(0.04907, 1), at(0.0481, 1), at(0.04762, 1)], ['-0.43%', '+1.56%', '+2.54%'], 'the price move');
+    assert.deepEqual([at(0.04907, 10), at(0.0481, 10), at(0.04762, 10)], ['-4.30%', '+15.55%', '+25.38%']);
+    assert.equal(levelRoePct('long', long.entryPrice, 51_000, long.leverage), openPaperReadout(long, 51_000)!.roePct, 'the same as the live percentage there');
+    for (const bad of [0, Number.NaN]) assert.equal(levelRoePct('long', 50_000, 51_000, bad), null);
 });
 
 test('signs and units read the same everywhere', () => {

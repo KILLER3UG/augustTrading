@@ -81,6 +81,16 @@ export const paperTradeResults = (account: Pick<PaperAccount, 'positions' | 'clo
     });
 };
 
+/**
+ * Profit over the margin, before fees, if price reaches a stop or target. At 10x, a stop 0.43% away is -4.3%.
+ * Null when a price or the leverage is not known.
+ */
+export const levelRoePct = (side: 'long' | 'short', entry: number, level: number, leverage: number): number | null => {
+    if (!isPrice(entry) || !isPrice(level) || !isPrice(leverage)) return null;
+    const dir = side === 'long' ? 1 : -1;
+    return ((level - entry) / entry) * dir * leverage * 100;
+};
+
 /** How far price is from the entry to the next target, 0 to 100. Null without a target or a live price. */
 export const progressToTarget = (position: PaperPosition, mark: number | null | undefined): number | null => {
     if (!isPrice(mark)) return null;
