@@ -32,7 +32,7 @@ import { importSkillFiles, readSkillFiles, fetchSkillFromUrl, type SkillFileRead
 import { subscribeMemoryFilesChanged } from '../../services/learning/notebook/saveNotebook';
 import { rewriteSkillWithModel } from '../../services/learning/SkillFormatService';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
-import { getCachedSkillMetaMap, primeSkillMetaCache, type SkillMeta } from '../../services/learning/skillManage';
+import { getCachedSkillMetaMap, primeSkillMetaCache, type SkillMeta } from '../../services/learning/skills/skillStatus';
 import { humanizeSkillTitle } from '../../utils/uiFormatting';
 import { DONE, TONE } from '../../utils/runStatus';
 

@@ -15,9 +15,7 @@
  *   4. ENFORCE — the 1,500 / 2,500 char caps, by dropping the OLDEST dated
  *      entries (never by silent truncation of a survivor's text).
  *
- * Zero LLM. The consolidation is deterministic text work; the eligibility
- * gate, the concurrency lock and the manual trigger are here too. The whole
- * core is pure over its inputs, so the phases are unit-testable offline.
+ * No model is used. The rule for when it runs, the lock and the manual start are here too.
  */
 
 import { getPreference, setPreference } from '../infrastructure/PreferencesService';
@@ -38,7 +36,8 @@ import {
 import type { SignalRow } from '../../types/signal';
 import type { PaperSettledTrade } from '../paper/paperCore';
 import { isRejectedFingerprint, recordRejectedFingerprint } from './rejectedFingerprints';
-import { demoteSkillToStale, undoSkillMetaSnapshot, type SkillMeta, type SkillStatus } from './skillManage';
+import { undoSkillMetaSnapshot, type SkillMeta, type SkillStatus } from './skills/skillStatus';
+import { demoteSkillToStale } from './skills/skillTrust';
 import { getUserProfile } from '../infrastructure/dbService';
 import { readSignals } from '../signals/signalLedger';
 import { getPaperAccount } from '../paper/PaperBrokerService';

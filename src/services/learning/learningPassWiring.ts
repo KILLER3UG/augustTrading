@@ -111,7 +111,7 @@ const emit = async (emission: BackgroundReviewEmission): Promise<{ ok: boolean; 
         const receipt = await applyCuratedMemoryOps(target, args.operations as Parameters<typeof applyCuratedMemoryOps>[1]);
         return { ok: receipt.ok, undoSnapshot: receipt.undoSnapshot, error: receipt.error ? receipt.message : undefined };
     }
-    const { skillManage } = await import('./skillManage');
+    const { skillManage } = await import('./skills/manageSkill');
     const receipt = await skillManage(
         emission.args as unknown as Parameters<typeof skillManage>[0],
         await knownDeskToolNames(),

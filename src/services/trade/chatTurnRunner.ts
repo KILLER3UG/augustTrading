@@ -19,7 +19,7 @@ import { composeUserTurnMessage } from './tradeChatContext';
 import { DEFAULT_MAX_HISTORY_IMAGES, pruneHistoryImages } from '../providers/contextCompact';
 import { executePanelTool } from './panelToolExecutor';
 import { getSkill, listSkillFiles } from '../learning/skills/skillFiles';
-import { cachedSkillStatusRows, touchSkillUsage } from '../learning/skillManage';
+import { cachedSkillStatusRows, touchSkillUsage } from '../learning/skills/skillStatus';
 import { parseComposerRefs, focusLineForRefs, parseSlashSkillInvocation } from '../../utils/composerRefs';
 import { recordBotTurnOutcome } from '../agents/botLearning';
 import { sanitizeErrorText } from '../../utils/runStatus';

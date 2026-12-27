@@ -8422,7 +8422,7 @@ const checkAgentMemorySkills = async () => {
     ok('session_search: an empty store answers honestly instead of inventing a hit',
         /No matching turns/.test(ss.formatSessionSearchDigest({ hits: [], scannedSessions: 0, scannedEntries: 0 })));
 
-    const sm = loadModule('src/services/learning/skillManage.ts');
+    const sm = Object.assign({}, loadModule('src/services/learning/skills/skillPlaybook.ts'), loadModule('src/services/learning/skills/skillTrust.ts'));
     ok('skill_manage: a backticked tool after call/use is checked against the real registry',
         sm.findUnknownToolReferences('Use `get_chart_view` then invoke `invented_desk_tool`',
             new Set(['get_chart_view', 'memory'])).join(',') === 'invented_desk_tool');
@@ -8434,7 +8434,7 @@ const checkAgentMemorySkills = async () => {
         && sm.missingPlaybookSections(sections.replace('## Procedure', '## Steps')).length === 0
         && sm.missingPlaybookSections('## Procedure\nhow').length === 3);
     ok('skill_manage: O-150 promotion floor and Curator 14d/30d thresholds are pinned',
-        sm.MIN_HOLDOUT_SAMPLE === 6 && sm.CURATOR_STALE_DAYS === 14 && sm.CURATOR_ARCHIVE_DAYS === 30);
+        loadModule('src/services/selfMod/harnessOptimization.ts').MIN_HOLDOUT_SAMPLE === 6 && sm.CURATOR_STALE_DAYS === 14 && sm.CURATOR_ARCHIVE_DAYS === 30);
 
     const br = loadModule('src/services/learning/backgroundReview.ts');
     ok('post-turn review: the only writable tools are memory and skill_manage',
@@ -8554,10 +8554,10 @@ const checkPass2Fixes = () => {
     ok('pass2: Dream eligibility counts canonical Chat conversations, deduped against dock sessions',
         /profile\?\.conversations \?\? \[\]/.test(dream) && /boundIds\.has\(c\.id\)/.test(dream));
 
-    const skills = read('src/services/learning/skillManage.ts');
+    const skills = read('src/services/learning/skills/manageSkill.ts');
     ok('pass2: skill undo restores the prior SKILL.md bytes AND the sidecar',
         /undoSkillManageMutation\s*=/.test(skills)
-        && /priorFileContent: existing\?\.file\.content \?\? null/.test(skills)
+        && /priorFileContent: skill\?\.file\.content \?\? null/.test(skills)
         && /updateMemoryFile\(current\.file\.id/.test(skills)
         && /deleteSkillFile\(snapshot\.slug, username\)/.test(skills)
         && /undoSkillMetaSnapshot\(snapshot\.priorMeta, username\)/.test(skills));
@@ -8630,7 +8630,7 @@ const checkPaperBroker = () => {
     const surface = readChatSurface();
     const tradeLog = read('src/components/journal/TradeLog.tsx');
     const shared = read('src/services/analysis/deskToolShared.ts');
-    const skill = read('src/services/learning/skillManage.ts');
+    const skill = read('src/services/learning/skills/skillPlaybook.ts');
     const rejected = read('src/services/learning/rejectedFingerprints.ts');
 
     // Pure numbers and the six-action vocabulary.
