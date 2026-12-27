@@ -57,7 +57,7 @@
   "src/services/validation/calibrationStore.ts": 456,
   "src/types/analysis.ts": 474,
   "src/types/message.ts": 460,
-  "src/types/trade.ts": 463,
+  "src/types/trade.ts": 461,
   "src/utils/smcStructure.ts": 900,
   "src/utils/toolKinds.ts": 691
 }

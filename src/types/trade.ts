@@ -67,24 +67,20 @@ export interface TradeResolutionRecord {
 
 export interface LoggedTrade {
   id: string;
-  /** Profile that owns this row when aggregated across profiles in the Trade Log. */
+  /** Whose trade this is, set when the Trade Log lists several profiles. */
   profileUsername?: string;
-  /** Provenance of the row. Optional for legacy rows; every reader defaults
-   *  an absent value to 'manual' (see `normalizeTradeSource`). */
+  /** Where the trade came from. A missing value counts as 'manual' (see `normalizeTradeSource`). */
   source?: TradeSource;
   /** The public venue an imported fill came from (CSV import only). */
   venue?: string;
   analysis: TradeAnalysis;
   /** Pattern-memory gate outcome at analysis time (journal badge). */
   patternMemoryGate?: PatternMemoryGateView;
-  /** LEGACY reads only — the A/B lane that stamped these was removed
-   *  (O-140/O-148: the label never changed what a run was sent). Old stored
-   *  rows keep their values; nothing writes either field anymore. */
+  /** Only old rows have these two. Nothing writes them. */
   promptVersion?: string;
   promptLane?: 'live' | 'control';
-  /** RunId of the originating verdict run (runStats.runId). Skill
-   *  evidence attribution joins the injection log on THIS — exact — instead
-   *  of a time window around the log click. Absent on legacy trades. */
+  /** The run (runStats.runId) that gave the verdict. It finds the exact skills that run was shown. Old rows
+   *  don't have it. */
   sourceRunId?: string;
   tradeType?: 'scalp' | 'swing';  // Denormalized for filtering/stats
   outcome: TradeOutcome;
