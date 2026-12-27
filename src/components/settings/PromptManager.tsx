@@ -19,10 +19,7 @@ interface PromptManagerProps {
     username?: string;
 }
 
-/**
- * Prompt categories — derived from the id prefix, so the sidebar groups
- * prompts the way the Trader Notebook groups md files into folders.
- */
+/** Grouped by the start of their id. */
 const GROUP_ORDER = ['analysis', 'learning', 'strategy', 'notebook'];
 const GROUP_LABELS: Record<string, string> = {
     analysis: 'Analysis',
@@ -35,12 +32,8 @@ const groupKeyOf = (id: string): string => id.split('.')[0] || 'other';
 const groupLabel = (key: string): string => GROUP_LABELS[key] ?? 'Other';
 
 /**
- * Settings → Prompts: browse every prompt the app sends to models, see where
- * it is used, and edit it. Mirrors the Memory (Trader Notebook) layout:
- * categories on the left, the prompt list on the right, and clicking a prompt
- * opens its rendered markdown (Write switches to the raw editor).
- * Edits are stored per-user in Preferences and applied at call time
- * (getPrompt), so they take effect on the very next analysis — no restart.
+ * Settings > Prompts: all prompts, where they are used, and their text. Changes are stored per profile and used from
+ * the next request on.
  */
 const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
     const toast = useToastActions();
@@ -74,11 +67,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
         [selectedId]
     );
     const isModified = selectedId ? overrides[selectedId] !== undefined : false;
-    // Only edits that name a prompt the app can still SEND. An override left
-    // behind by a deleted prompt used to inflate this count, so the button
-    // offered to reset N prompts while some of them exist nowhere — and the
-    // number was the same one the A/B fingerprint had already stopped trusting.
-    // Built from the registry this tab already renders, so the two cannot disagree.
+    // Only changes to prompts that still exist, so that the button shows the right number.
     const registeredIds = useMemo(() => new Set(PROMPT_REGISTRY.map(e => e.id)), []);
     const modifiedCount = Object.keys(overrides)
         .filter(id => registeredIds.has(id) && (overrides[id] || '').trim()).length;
@@ -115,8 +104,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
         );
     }, [searchQuery]);
 
-    // Right-list entries: a search query overrides category scoping and
-    // returns matches from every category (a "results" view).
+    // A search looks in all groups.
     const visibleEntries = useMemo(() => {
         if (searchFiltered) return searchFiltered;
         if (!selectedGroupKey) return [];
@@ -167,7 +155,6 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
         setSearchQuery('');
         setIsDirty(false);
     }, [ensureNotDirty]);
-
 
     const handleResetOne = useCallback(async () => {
         if (!selectedEntry) return;
@@ -255,11 +242,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                             >
                                 {isPreview ? 'Source' : 'Preview'}
                             </button>
-                            {/* Phase 4 (4.7): the trader no longer hand-edits
-                                prompts — read-only view + revert, and the Tell
-                                August bar at the modal's foot is the route to a
-                                change (the desk's gated self-mod ladder does
-                                the writing). */}
+                            {/* Only to read and reset. To change a prompt, the trader asks August in the field below. */}
                             {isModified && (
                                 <button
                                     onClick={handleResetOne}
@@ -395,8 +378,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
     );
 };
 
-// ─── Prompt diff viewer ─────────────────────────────────────────────────────
-// Side-by-side built-in default vs current text with changed lines marked.
+// The original and the current text side by side, with the changed lines marked
 
 const PromptDiffView: React.FC<{ baseText: string; currentText: string }> = ({ baseText, currentText }) => {
     const diff = useMemo(() => computeLineDiff(baseText, currentText), [baseText, currentText]);

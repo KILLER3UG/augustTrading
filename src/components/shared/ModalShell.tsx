@@ -1,11 +1,6 @@
 /**
- * ModalShell — the shared backdrop, panel, header close button and Cancel
- * footer of a blocking dialog. The dialog owns its content: `header` (title +
- * description), `children` (body) and `actions` (the primary button beside
- * Cancel). Escape, the focus trap and the backdrop/panel classes live here so
- * every dialog that uses it behaves the same. The trap matters: a blocking
- * overlay that lets Tab walk onto the page behind it strands focus there
- * (O-66).
+ * The frame of a window that blocks the page: background, close button and Cancel. `header`, `children` and `actions`
+ * are the content. It handles Escape and keeps the focus inside.
  */
 
 import React from 'react';

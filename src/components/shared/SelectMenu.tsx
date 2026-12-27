@@ -1,13 +1,6 @@
 /**
- * SelectMenu — the reference-styled dropdown:
- * a bare trigger (label + chevron, no boxed chrome) opening a flat list
- * of rows — 13px text, py-2 px-3, selection by background fill (no border,
- * no accent color), a check glyph on the current row, optional right-aligned
- * muted meta, and optional section dividers. Keyboard: arrows move the
- * active row, Enter/Space selects, Escape closes, focus wraps.
- *
- * Replaces native <select> elements whose popup chrome (OS-white option
- * lists, ─── separator hacks) breaks the dark theme.
+ * A list to choose from, used instead of the browser's own, which doesn't fit the dark design. Arrow keys move, Enter
+ * or Space chooses, Escape closes.
  */
 
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -44,8 +37,7 @@ interface SelectMenuProps {
     drop?: 'auto' | 'up' | 'down';
     className?: string;
     disabled?: boolean;
-    /** Replace the pill trigger styling (e.g. a boxed full-width control
-     *  inside a form). Pass the classes that should style the trigger. */
+    /** Other classes for the button, for example in a form. */
     triggerClassName?: string;
 }
 
@@ -54,8 +46,7 @@ const isSections = (
 ): opts is SelectSection[] =>
     opts.length > 0 && Array.isArray((opts[0] as SelectSection).options);
 
-// Shared: see flyoutLayout.ts. Two dropdowns at different distances from
-// the screen edge is a visible inconsistency, not just a duplicated number.
+// The same distance for all menus.
 const VIEWPORT_MARGIN = FLYOUT_VIEWPORT_MARGIN;
 const GAP = 4;
 
@@ -79,9 +70,7 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
     const [open, setOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
     const [anchor, setAnchor] = useState<DOMRect | null>(null);
-    // Focus stays on the trigger while the list is open, so the trigger is a
-    // combobox and names the active row through aria-activedescendant — the
-    // highlight a sighted user follows is what a screen reader announces.
+    // The focus stays on the button; `aria-activedescendant` tells screen readers which row is marked.
     const listId = useId();
     const optionId = (idx: number): string => `${listId}-opt-${idx}`;
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -108,19 +97,15 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
         close();
     };
 
-    // While open this flyout owns Escape GLOBALLY: the marker makes
-    // useEscapeClose stand down (its document-capture listener otherwise
-    // closed the whole host modal under a dropdown dismiss). Cleanup clears
-    // it so the next Escape reaches the host.
+    // While open, Escape belongs to this list. The mark tells useEscapeClose to do nothing, or the window behind would
+    // close too.
     useEffect(() => {
         if (!open) return;
         document.body.setAttribute('data-menu-open', '1');
         return () => { document.body.removeAttribute('data-menu-open'); };
     }, [open]);
 
-    // Outside click + Escape + focusout + scroll/resize — native selects
-    // close on all of these; a portaled list that stays open either blocks
-    // the screen (outside-click only) or detaches from its trigger (scroll).
+    // Closes on a click outside, Escape, losing the focus, scrolling and a change of size, like the browser's own list.
     useEffect(() => {
         if (!open) return;
         const owns = (t: Node | null): boolean =>
@@ -152,9 +137,7 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
         };
     }, [open, close]);
 
-    // Keyboard navigation while open. Typeahead mirrors the native select:
-    // printable characters accumulate for 500ms and jump to the first
-    // non-disabled option whose label starts with the buffer.
+    // Arrow keys and typing: letters typed within 500 ms jump to the first row that starts with them.
     const typeaheadRef = useRef<{ buffer: string; at: number }>({ buffer: '', at: 0 });
     const typeaheadMove = (ch: string): void => {
         const now = Date.now();
@@ -250,9 +233,7 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
             </button>
 
             {open && pos && createPortal(
-                // z-flyout, not z-confirm: this list portals to <body>, so
-                // against an un-trapped z-modal overlay (Settings) the confirm
-                // rung paints it UNDER the modal. See index.css --z-flyout.
+                // The list hangs on <body>, so it needs z-flyout to be above a window such as Settings.
                 <div
                     ref={listRef}
                     id={listId}

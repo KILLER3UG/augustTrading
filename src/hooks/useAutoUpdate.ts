@@ -3,19 +3,7 @@ import type { ElectronUpdateStatus as UpdateStatus } from '../types/electron';
 import { APP_VERSION } from '../constants/version';
 import { shouldShowUpdateButton } from '../utils/updateAvailability';
 
-/**
- * Hook for managing app auto-updates in Electron.
- *
- * In the browser (non-Electron), all operations are no-ops and
- * `isUpdateAvailable` is always false.
- *
- * The `window.electronAPI` surface is typed by the ambient global declared
- * next to GenericProviderService's bridge (so no `(window as any)` here); its
- * members are optional (absent on web), hence the `?.` calls.
- *
- * Usage:
- *   const { isElectron, appVersion, updateStatus, checkForUpdates, downloadUpdate, installUpdate } = useAutoUpdate();
- */
+/** Updates of the desktop app. In a browser it does nothing. */
 const IDLE_STATUS: UpdateStatus = {
     status: 'idle',
     progress: 0,
@@ -73,8 +61,7 @@ export function useAutoUpdate() {
         await electronAPI.downloadUpdate?.();
     }, []);
 
-    /** Tell main the restart animation is done — quit & install now. Safe to
-     *  call repeatedly; main ignores it outside an install. */
+    /** Restarts and installs. Safe to call more than once. */
     const quitNow = useCallback(() => {
         const electronAPI = window.electronAPI;
         if (!electronAPI) return;

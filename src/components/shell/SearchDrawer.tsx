@@ -8,13 +8,7 @@ interface SearchDrawerProps {
     onOpenTurn: (citation: TurnCitation) => void;
 }
 
-/**
- * The rail's Search row publishes `august:open-search`; this drawer is the
- * one listener and calls the app's one unified session search (Chat
- * conversations + Desk transcripts). No second index, no second search
- * surface: a hit opens through the same route the rail's Recent rows use.
- * Lifted out of `App` (O-105) unchanged; it mounts OUTSIDE `<main>`.
- */
+/** The search over all conversations, opened by `august:open-search`. It must be outside `<main>`. */
 const SearchDrawer: React.FC<SearchDrawerProps> = ({ activeUsername, onOpenTurn }) => {
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');

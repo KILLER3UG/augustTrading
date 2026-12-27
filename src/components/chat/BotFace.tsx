@@ -1,9 +1,4 @@
-/**
- * BotFace — geometric avatar faces: a colored
- * shape with two eyes that follow a deterministic (shape × color)
- * grid. This is the identity mark for named bots: 7 shapes × 10 colors,
- * "face follows the name" when Auto, eyes blink while the bot is working.
- */
+/** The built-in faces: 7 shapes in 10 colours with two eyes, which blink while the bot works. */
 
 import React from 'react';
 
@@ -58,8 +53,7 @@ export const BUILTIN_FACES: BotFaceSpec[] = FACE_HUES.map((hue, i) => ({
     hue,
 }));
 
-/** Uploadable container shapes for a custom image avatar (the reference's
- *  Upload tab): the image is clipped into one of these silhouettes. */
+/** The shapes an uploaded image can be cut to. */
 export const UPLOADABLE_FACES: BotFaceSpec[] = [
     { shape: 'circle', hue: FACE_HUES[0] },
     { shape: 'square', hue: FACE_HUES[0] },
@@ -83,8 +77,7 @@ interface BotFaceProps {
     size?: number;
     /** Blink the eyes while the bot works. */
     working?: boolean;
-    /** A custom uploaded image — clipped to the face's shape. When set,
-     *  `face.shape` picks the silhouette and the hue is unused. */
+    /** An uploaded image. `face.shape` gives its outline; the colour isn't used. */
     uploadSrc?: string;
     className?: string;
 }

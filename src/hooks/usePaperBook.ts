@@ -1,10 +1,6 @@
 /**
- * usePaperBook — the one live view of the paper account for the UI: the
- * account, a live price per held coin, and the close action. The positions
- * panel and the utility rail both read it, so they cannot disagree.
- *
- * The desk streams prices only for the coin on screen; every other held coin is
- * asked for every few seconds, and only while `live` is true.
+ * The paper account with current prices, and closing a position. All parts of the page use this. The chart's coin has
+ * live prices; others are asked for every few seconds while `live` is true.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getPaperAccount, submitPaperOrder, subscribePaperAccount } from '../services/paper/PaperBrokerService';

@@ -1,11 +1,4 @@
-/**
- * ChatFailureRow — a failed turn, drawn as a failure in BOTH conversation homes.
- *
- * The error text is the provider's own words (the status, the message and the
- * cause underneath), never a canned sentence and never written into the answer
- * field. The dock and the Agents surface render the same row so a failure cannot
- * be visible in one home and silently disappear in the other.
- */
+/** A failed turn, with the provider's own message. The same for all chats. */
 import React from 'react';
 
 import { TONE } from '../../utils/runStatus';

@@ -1,10 +1,6 @@
 /**
- * modelListRequest — how a provider is asked for its model list, and whether
- * its answer is the whole list. One source for the renderer and the Vite dev
- * proxy; the desktop shell's port is `august-runtime` › provider.rs.
- *
- * Only a whole list may remove a saved model: on one page of several, a model
- * that is merely on the next page looks exactly like one that is gone.
+ * How to ask a provider for its models, and whether the answer is complete. Only a complete list may remove a stored
+ * model. Rust has its own version in `august-runtime`, provider.rs.
  */
 
 import { isLocalBaseUrl, OLLAMA_TAGS_PATH } from '../../shared/providerRequestPolicy.cjs';
@@ -14,9 +10,7 @@ const isAnthropicHost = (baseUrl: string): boolean => {
     try { return new URL(baseUrl).hostname === 'api.anthropic.com'; } catch { return false; }
 };
 
-/** The addresses to try for a provider's list, in order; a 404 moves to the
- *  next. Anthropic answers 20 models a page unless asked for more (1000 is its
- *  ceiling); no other host is sent the parameter. */
+/** The addresses to try; after a 404 the next. Only Anthropic is asked for 1000 at once, because it sends 20 otherwise. */
 export const modelListUrls = (baseUrl: string, isGemini: boolean, apiKey: string): string[] => {
     if (isGemini) return [googleModelsUrl(baseUrl, apiKey)];
     const withoutV1 = baseUrl.endsWith('/v1') ? baseUrl.slice(0, -3) : null;
@@ -28,10 +22,10 @@ export const modelListUrls = (baseUrl: string, isGemini: boolean, apiKey: string
     return [...new Set(urls)];
 };
 
-/** Whether a list answer says there is more of it. Gateways spell that many
- *  ways (`has_more`, `nextPageToken`, `next_cursor`, `links.next`), so any
- *  filled "more" or "next" field counts, beside the list or one level down. A
- *  wrong yes only keeps an old model; a wrong no would delete a good one. */
+/**
+ * Is there more? Services name it differently, so any filled field like "more" or "next" counts. A wrong yes only keeps
+ * an old model; a wrong no would delete a good one.
+ */
 export const isPartOfAList = (answer: unknown): boolean => {
     const saysMore = (part: unknown): boolean => Boolean(part) && typeof part === 'object' && !Array.isArray(part)
         && Object.entries(part as object).some(([key, value]) => /^(has_?more|next.*)$/i.test(key) && Boolean(value));

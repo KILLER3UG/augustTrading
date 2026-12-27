@@ -1,8 +1,6 @@
 import { useReducer, useMemo } from 'react';
 
-// =============================================================================
-// STATE SHAPE
-// =============================================================================
+// The state
 
 interface UIStateShape {
     // Modal / Panel Visibility
@@ -32,9 +30,7 @@ const initialState: UIStateShape = {
     isRateLimited: false,
 };
 
-// =============================================================================
-// ACTIONS
-// =============================================================================
+// The actions
 
 type UIAction =
     | { type: 'SET'; key: keyof UIStateShape; value: boolean }
@@ -57,27 +53,14 @@ function uiReducer(state: UIStateShape, action: UIAction): UIStateShape {
     }
 }
 
-// =============================================================================
-// HOOK
-// =============================================================================
+// The hook
 
-/**
- * Custom hook that encapsulates all UI visibility and progress state.
- * Uses a single useReducer for predictable, auditable transitions.
- *
- * Backward-compatible: returns the same { isX, setIsX } shape as before.
- */
+/** Which windows are open, and the progress of longer work. Returns { isX, setIsX } for each. */
 export function useUIState() {
     const [state, dispatch] = useReducer(uiReducer, initialState);
 
-    // Generate setter functions that match the old useState API.
-    // Built once via useMemo (the setters depend only on the stable
-    // dispatch) — a useCallback-per-key loop would call a hook inside a
-    // loop, which only works while initialState stays a compile-time
-    // constant and trips react-hooks linting.
-    // Functional updates dispatch SET_FUNCTIONAL so the reducer computes
-    // the new value from its OWN latest state — avoiding the stale closure
-    // bug where render-time `state[key]` was used instead.
+    // A setter for each field. Built in one useMemo, because hooks can't run in a loop. The reducer works out the new
+    // value, so it is never based on an old one.
     const setters = useMemo(() => {
         const map = {} as { [K in keyof UIStateShape as `set${Capitalize<string & K>}`]: (value: boolean | ((prev: boolean) => boolean)) => void };
         for (const key of Object.keys(initialState) as (keyof UIStateShape)[]) {

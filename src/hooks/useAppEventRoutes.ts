@@ -5,13 +5,9 @@ import { FORGED_PROPOSAL_EVENT } from '../services/tools/toolForge';
 import { AMENDMENT_EVENT } from '../services/learning/memoryAmendments';
 
 /**
- * The app-level window events that are not owned by one surface, and where
- * each one lands. (The Settings doors — `august:open-skill` and
- * `august:open-settings` — live with the modal's route in
- * `components/settings/useSettingsModalRoute.ts`; `august:open-search` with
- * the drawer in `components/shell/SearchDrawer.tsx`; `OPEN_TURN_EVENT` with
- * the desk openers in `hooks/useDeskNavigation.ts`.) Lifted out of `App`
- * (O-105) unchanged.
+ * What happens on events that belong to the whole app. Those for Settings are in
+ * `components/settings/useSettingsModalRoute.ts`, for the search in `components/shell/SearchDrawer.tsx`, and
+ * `OPEN_TURN_EVENT` is in `hooks/useDeskNavigation.ts`.
  */
 export function useAppEventRoutes({
     toast, handleJournalAutoRefresh, setIsSettingsMenuVisible, setSurface,
@@ -21,9 +17,7 @@ export function useAppEventRoutes({
     setIsSettingsMenuVisible: (visible: boolean) => void;
     setSurface: (s: AppSurface) => void;
 }): void {
-    // ToolForge + memory amendments: models can PROPOSE mid-debate; the
-    // user only sees them in Settings, so surface each arrival as a toast
-    // (the tool result already tells the model it landed as a candidate).
+    // A model proposed a tool or a correction. Show a message, because it waits in Settings.
     useEffect(() => {
         const onForged = (e: Event): void => {
             const d = (e as CustomEvent<{ id?: string; name?: string }>).detail;
@@ -33,8 +27,7 @@ export function useAppEventRoutes({
             const d = (e as CustomEvent<{ id?: string; fileName?: string }>).detail;
             toast.warning('Memory correction', `${d?.fileName ?? 'A file'} has a model-written correction — the before/after log and Undo are in Settings → Memory.`);
         };
-        // GAP-b: the refresh_journal_review desk tool reaches this through the
-        // event — the SAME debounced regeneration a logged trade triggers.
+        // The tool refresh_journal_review. The same as after a logged trade.
         const onJournalRefreshRequest = (): void => handleJournalAutoRefresh();
         window.addEventListener('august:journal-refresh', onJournalRefreshRequest);
         window.addEventListener(FORGED_PROPOSAL_EVENT, onForged);
@@ -47,9 +40,8 @@ export function useAppEventRoutes({
     // handleJournalAutoRefresh is stable (useJournalAutoRefresh), as in App.
     }, [toast, handleJournalAutoRefresh]);
 
-    // The record surfaces' desk doors (P-5/P-6): a tap anywhere switches the
-    // shell to the workspace first — the dock only mounts there — and the
-    // delayed second event (utils/askDesk) reaches the mounted panel.
+    // Another page sends something to the chat. First open the chat page; the text follows in a second event
+    // (utils/askDesk).
     useEffect(() => {
         const onGotoWorkspace = (): void => {
             setIsSettingsMenuVisible(false);

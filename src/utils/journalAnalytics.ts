@@ -1,12 +1,7 @@
 import { LoggedTrade, TradeOutcome } from '../types';
 import { countedOutcome, countedR, isPartlyClosed } from './countedResult';
 
-/**
- * When the DECISION behind a trade was made — the one clock time-bucketed
- * analytics must use. New rows stamp `decidedAt`; legacy rows carry the same
- * fact on the embedded analysis; a row with neither falls back to its log
- * time, because it still has to sort somewhere.
- */
+/** When the trade was decided: `decidedAt`, else the time of its analysis, else when it was logged. */
 export const decidedAtOf = (t: LoggedTrade): string =>
   t.decidedAt || t.analysis?.createdAt || t.timestamp;
 
@@ -36,15 +31,11 @@ interface JournalStats {
   perSymbol: JournalGroupStats[];
 }
 
-// Percent-only: manual captures store dollars (pnlAmount) while autopilot
-// stores percents (pnlPercent). Averaging the two would mix units — a $150
-// manual win would count as 150R. Dollar-only trades are excluded from the
-// R-based stats (they still count toward win rate/streaks).
+// Only the percentage. Trades with only a dollar amount are left out here, because the two can't be averaged.
 const pnlOf = (t: LoggedTrade): number =>
   typeof t.pnlPercent === 'number' && Number.isFinite(t.pnlPercent) ? t.pnlPercent : NaN;
 
-// Prefer realized R (or rMultiple) for R-based expectancy so leveraged ROE%
-// never masquerades as R; fall back to pnlPercent only on legacy autopilot rows.
+// The result in R. Older trades have only a percentage.
 const rOf = (t: LoggedTrade): number => {
   const r = countedR(t);
   if (r !== undefined) return r;
@@ -83,8 +74,8 @@ const groupBy = (
 };
 
 /**
- * Pure journal analytics — win rate, expectancy, streaks and per-strategy /
- * per-symbol breakdowns. A partly closed trade counts with its result so far. Kept dependency-free for unit testing.
+ * Win rate, expectancy, streaks, and results per strategy and coin. A trade that is partly closed counts with its
+ * result so far.
  */
 export const computeJournalStats = (trades: LoggedTrade[]): JournalStats => {
   const decided = trades.filter(t => {

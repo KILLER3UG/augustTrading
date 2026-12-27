@@ -1,9 +1,4 @@
-// TAB: Journal — hub & quick launcher (SettingsMenu "TAB 0").
-//
-// Moved verbatim from the inline IIFE body in SettingsMenu.tsx when the tab
-// bodies became lazily-loaded components. The component binds its single
-// `tab` props object to the name `props`, so the body's `props.` references
-// are the same keys the IIFE closed over — no renames.
+// Settings > Journal: opens the journal and its parts.
 import React from 'react';
 import { Activity, ArrowUpRight, Brain, BrainCircuit, FileText } from '../../shared/Icons';
 import { ToggleSwitch } from '../../shared/ToggleSwitch';
@@ -47,12 +42,9 @@ const JournalTab: React.FC<{ tab: JournalTabProps }> = ({ tab: props }) => {
                 </button>
             </div>
 
-            {/* Stage 3: the four stat tiles are gone — Profile owns the
-                identical numbers, and this tab is a launcher. */}
+            {/* The numbers are in the profile. */}
 
-            {/* Quick navigation cards. The Model Performance card died with
-                the Journal's Models tab (2026-10-07) — there is nothing left
-                for it to open. */}
+            {/* Where to go */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                     type="button"
@@ -85,9 +77,7 @@ const JournalTab: React.FC<{ tab: JournalTabProps }> = ({ tab: props }) => {
                 </button>
             </div>
 
-            {/* The approvals inbox's standing Always/Never rules: created
-                by one click, enforced on every pinned setup — and with this
-                card, listable and revocable for the first time. */}
+            {/* The rules "always" and "never journal", to see and remove */}
             <AutoJournalRulesCard username={username} />
 
             {/* Journal Configuration */}

@@ -1,7 +1,6 @@
 /**
- * useSymbolState — state that belongs to one coin. It reads null in the very
- * render that switches coins. Clearing it in an effect is one render too late:
- * the effects of that render (the alert checks) still see the previous coin.
+ * State that belongs to one coin. It is null at once when the coin changes; cleared in an effect, the alerts would
+ * still see the last coin's value.
  */
 import { useCallback, useEffect, useState } from 'react';
 

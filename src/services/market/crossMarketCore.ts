@@ -1,13 +1,7 @@
 /**
- * crossMarketCore — the alt-vs-majors reads, pure math over aligned close
- * series. This family works for the assets WITHOUT derivatives data (the
- * tools-upgrade plan's E group): a coin the derivatives endpoints do not
- * cover still has a BTC/ETH-relative story.
- *
- * All series are closed candles the caller has already as-of filtered and
- * length-aligned. Correlation and beta run on RETURNS (Δclose/close), not
- * prices — correlating prices is how two uptrending coins read as "related"
- * while their day-to-day moves disagree.
+ * Compares a coin with BTC and ETH, from closed candles of the same times. Also works for coins without futures data.
+ * Correlation and beta use the changes from candle to candle, not the prices, because two rising prices look related
+ * even when they aren't.
  */
 
 interface CrossMarketRead {
@@ -74,10 +68,8 @@ export const beta = (altReturns: number[], majorReturns: number[]): number | nul
 };
 
 /**
- * The BTC-relative read over the window (tail-aligned; ETH optional).
- * The z-score answers "is this alt stretched vs BTC relative to its own
- * recent relationship" — the mean-reversion framing a relative-value trader
- * actually uses.
+ * Against BTC, and ETH if given. The z-score says whether the coin is unusually far from its own recent relation to
+ * BTC.
  */
 export const btcRelative = (
     altCloses: number[],
@@ -125,11 +117,7 @@ interface StrengthRank {
     setSize: number;
 }
 
-/**
- * Relative-strength rank within a declared peer set: each member's window
- * return, ranked. Ties share the better rank (deterministic: first in the
- * input order wins it).
- */
+/** Ranks the coins by their gain over the window. With equal gains, the first in the list wins. */
 export const relativeStrengthRank = (
     symbol: string,
     symbolReturnPct: number,

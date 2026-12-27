@@ -1,17 +1,6 @@
 /**
- * learningRuleFormat — the one shape of a journal rule, and the migration from
- * the old one.
- *
- * A rule used to be stored as `{ ifCondition, thenAction }` — the same pair the
- * skills dropped on 2026-10-30. A rule is a single journal lesson, so it now
- * carries `when` (the trigger) and `action` (what to do), which is also what
- * the prompt line prints.
- *
- * Stored rows, profile snapshots and backups all predate this shape, so the
- * normalizer is applied on READ (StorageService.loadLearningRules) and on WRITE
- * (saveLearningRules). It is pure and idempotent: a row that already carries
- * `when`/`action` is returned untouched, so re-running it can never churn the
- * store. A row with no trigger, or no action, cannot be printed and is dropped.
+ * A rule from the journal has `when` and `action`. Older ones have `ifCondition` and `thenAction`, so they are changed
+ * when read and when written. Rules without one of the two are dropped.
  */
 
 import type { LearningRule } from '../types/learning';

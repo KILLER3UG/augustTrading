@@ -1,10 +1,7 @@
 /**
- * DemoSampleChart — what the public web demo shows when Binance cannot be
- * reached: a hand-made sample chart under a label that says so.
- *
- * It is its own chart, laid over the empty one, so no sample candle enters the
- * series that August, the alerts and the paper trades read. The real chart
- * keeps retrying underneath and takes over as soon as live prices arrive.
+ * The sample chart of the public web demo, when Binance can't be reached, with a label that says so. It lies over the
+ * real chart, so that its candles never reach August, alerts or paper trades. When live prices arrive, the real one
+ * shows.
  */
 import React, { useEffect, useRef } from 'react';
 import { CandlestickSeries, createChart, LineStyle, type UTCTimestamp } from 'lightweight-charts';

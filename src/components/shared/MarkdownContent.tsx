@@ -10,15 +10,8 @@ interface MarkdownContentProps {
 }
 
 /**
- * Shared markdown renderer for AI text. Thin lazy boundary: the heavy
- * react-markdown chunk is only fetched when the first AI message renders
- * (then cached), keeping ~300KB out of the startup bundle. While the chunk
- * loads, the raw text is shown pre-wrapped in the same layout so there is
- * no visual shift.
- *
- * Memoized: streamed AI messages re-render constantly (each chunk, each
- * chatContext change). With identical props, memo skips both the Suspense
- * wrapper and the markdown re-parse entirely.
+ * Shows text with its formatting. That part is large and loads with the first answer; until then the plain text shows.
+ * With the same text nothing is drawn again.
  */
 const MarkdownRenderer = lazy(() => import('./MarkdownRenderer'));
 

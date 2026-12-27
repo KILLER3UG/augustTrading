@@ -1,12 +1,5 @@
-// =============================================================================
-// Analysis constants — frameworks, pattern-family UI data, ensemble roles.
-//
-// Provider/model definitions used to live here as hardcoded per-provider
-// arrays (GEMINI_MODELS, OCR_MODELS, modelIdToName, ACCURACY_MODE_DEFAULTS…).
-// They were removed in the dynamic-provider migration: providers and their
-// models are now user-configured (see services/infrastructure/ProviderConfigService.ts
-// and utils/providerUtils.ts for display-name helpers).
-// =============================================================================
+// The names of analysis methods and pattern families. Models and providers are set by the trader; see
+// ProviderConfigService.
 
 export const DEFAULT_FRAMEWORKS = [
    'Gap Trading',

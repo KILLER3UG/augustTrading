@@ -1,11 +1,5 @@
-// TAB: Analysis — hybrid mode, stillness and the advanced harness dials
-// (SettingsMenu "TAB 2").
-//
-// Moved verbatim from the inline body. `deskToolsEnabled`, `idleMotionEnabled`
-// and `isAdvancedOpen` are the parent's state, passed under their local names —
-// they must stay in SettingsMenu so a choice survives leaving and re-entering
-// the tab. The service setter `setIdleMotionEnabled` is imported here because
-// only this body writes through it.
+// Settings > Analysis. SettingsMenu keeps `deskToolsEnabled`, `idleMotionEnabled` and `isAdvancedOpen`, so that they
+// stay when the tab changes.
 import React, { useState, useSyncExternalStore } from 'react';
 import { Activity, ChevronDown, Layers, Server, Target, Wrench } from '../../shared/Icons';
 import { ToggleSwitch } from '../../shared/ToggleSwitch';
@@ -120,8 +114,7 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                         />
                     }
                 />
-                {/* Read-only paper desk status: only while the quant engine is on and a
-                    status file exists (the card itself returns null otherwise). */}
+                {/* The status of the paper desk, only when the switch is on and there is one */}
                 {harness.quantEngineEnabled && <PaperDeskCard enabled={harness.quantEngineEnabled} framed={false} />}
                 <SettingsRow
                     icon={<Server className="h-4 w-4" aria-hidden="true" />}
@@ -210,16 +203,13 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                 />
             </SettingsGroup>
 
-            {/* What the switch above turns ON. Six of the forty tools were
-                named; the rest were not, and the ones nobody names are
-                exactly the ones that write. */}
+            {/* All tools that the switch above turns on, also those that write */}
             <DeskToolCatalogue />
 
             <McpServersCard />
 
             {/* ADVANCED — fine-tuning; most users never touch these. */}
-            {/* The shared disclosure, like every other expander in the app: one
-                mechanism, one keyboard behaviour, one look. */}
+            {/* More settings */}
             <Disclosure
                 testId="settings-advanced"
                 label="Advanced"
@@ -238,11 +228,7 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                 bodyClassName="mt-3 space-y-3 animate-fade-in"
             >
 
-                        {/* The harness's model-behavior dials — effort, the session
-                            guard, the edge floor, default leverage, settlement —
-                            moved here from the Data tab (stage 3): they are analysis
-                            behavior. The cost cap that used to be in this list went
-                            with the debate engine. */}
+                        {/* How models work: thinking effort, session guard, limits, leverage, results */}
                         <SettingsGroup title="Harness dials" description="Model effort, the session guard, the edge floor, the default leverage and the trader's Risk Constitution.">
                             <HarnessControls />
                         </SettingsGroup>

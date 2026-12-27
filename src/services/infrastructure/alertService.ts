@@ -1,9 +1,6 @@
 /**
- * alertService — the one door for "tell the trader now": a fired watch, a plan
- * level, a standing trigger or a market scan. Where the trader is decides how:
- * August in front shows a banner inside the window and plays a chime; anywhere
- * else it is a Windows notification with Windows' own alert sound (`notify`).
- * Settings › Analysis › Alerts switches the banner and the sound.
+ * Tells the trader something now. With August in front, a banner and a sound; otherwise a notification of Windows.
+ * Banner and sound can be turned off in Settings > Analysis > Alerts.
  */
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { createEmitter } from '../../utils/emitter';
@@ -53,8 +50,7 @@ export const raiseAlert = async (alert: AlertInput): Promise<'app' | 'system' | 
     return alertBanners || alertSound ? 'app' : 'none';
 };
 
-/** Settings' test button: both kinds at once, whichever window is in front.
- *  Returns whether Windows took the notification. */
+/** The test button in Settings: shows both. Returns whether Windows took it. */
 export const testAlert = async (): Promise<boolean> => {
     const { alertSound } = getHarnessSettings();
     const alert = { title: 'August alert test', body: 'This is how August tells you about a setup or a price.' };

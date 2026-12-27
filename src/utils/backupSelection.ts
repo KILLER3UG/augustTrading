@@ -1,12 +1,6 @@
 /**
- * backupSelection — which backup, if any, is worth offering after the profile's
- * trade count drops.
- *
- * The integrity check used to suggest the NEWEST backup. Startup takes a
- * backup before the check, so the newest is usually the one that captured the
- * loss — literally "a backup with 0 trades is available". The only useful
- * offer is the backup holding the most trades, and only when that is more than
- * the profile still has.
+ * Which backup to offer when trades are missing: the one with the most trades, if it has more than there are now. Not
+ * the newest, which is often made after the loss.
  */
 
 interface BackupCandidate {

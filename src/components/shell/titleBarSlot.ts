@@ -1,19 +1,7 @@
 /**
- * The desktop title bar's content slot: ONE element in `TitleBar` that a
- * surface can render its own header row into (through a portal), so the
- * window has one 36px bar instead of a title bar with the surface's header
- * band stacked under it, as in Claude and Codex desktop.
- *
- * The slot exists only in the desktop shell (`TitleBar` returns null in a
- * browser), so `useTitleBarSlot()` returning null is the signal to render the
- * row in place. `TitleBar` registers the element with a callback ref; a
- * surface claims the slot while its row is there, and `useTitleBarSlotClaimed`
- * lets the bar drop its brand text so the row gets the room.
- *
- * Drag rule (Tauri 2): a mousedown starts a window drag only when its TARGET
- * element carries `data-tauri-drag-region`. A row rendered here puts that
- * attribute on its own empty containers and never on a control, so gaps drag
- * the window and every button stays a button.
+ * Lets a page put its own header into the title bar of the desktop app, so that there is only one bar. In a browser
+ * there is no title bar, and `useTitleBarSlot()` gives null; the page then draws the header itself. While it is used,
+ * the bar hides its name. To move the window by it, put `data-tauri-drag-region` on empty areas, never on a button.
  */
 import { useEffect, useSyncExternalStore } from 'react';
 

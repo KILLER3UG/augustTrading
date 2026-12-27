@@ -1,7 +1,4 @@
-/**
- * SessionService - Trading Session Detection and Context
- * Provides awareness of trading sessions, kill zones, and timing filters
- */
+/** Which trading session is running, and the times with the most movement (kill zones). */
 
 export type TradingSession = 'asian' | 'london' | 'new_york' | 'overlap' | 'off_hours';
 
@@ -32,10 +29,8 @@ export interface SessionContext {
     volatilityExpectation: 'high' | 'medium' | 'low';
 }
 
-// Session times in UTC — the BASELINE is summer time (BST for London,
-// EDT for New York, when both regions are on daylight saving). Winter
-// boundaries shift +1h via getEffectiveSessions() below; Asia (Tokyo)
-// has no DST and stays fixed year-round.
+// In UTC, for summer time. In winter London and New York are an hour later, see getEffectiveSessions(). Tokyo never
+// changes.
 const SESSIONS = {
     asian: {
         start: 0,   // 00:00 UTC (Tokyo open)
@@ -54,10 +49,8 @@ const SESSIONS = {
     }
 };
 
-// Kill zones (high volatility windows) — DERIVED from the effective
-// session boundaries (see getEffectiveSessions) so they stay aligned
-// with the DST-shifted opens: London open, NY open, the London/NY
-// overlap and the Asia close.
+// The kill zones follow from the sessions, so they shift with summer time too: the opens of London and New York, their
+// overlap, and the close of Asia.
 
 /** Last Sunday of a UTC month (day-of-month). */
 const lastSundayOf = (year: number, month: number): number => {
@@ -78,8 +71,7 @@ const isBritishSummerTime = (now: Date): boolean => {
     return now.getTime() >= start && now.getTime() < end;
 };
 
-/** New York is on EDT (UTC-4) from the 2nd Sunday of March 07:00Z (2am EST)
- *  to the 1st Sunday of November 06:00Z (2am EDT). */
+/** Summer time in New York: from the 2nd Sunday of March 07:00 UTC to the 1st Sunday of November 06:00 UTC. */
 const isEasternDaylightTime = (now: Date): boolean => {
     const y = now.getUTCFullYear();
     const start = Date.UTC(y, 2, nthSundayOf(y, 2, 2), 7);
@@ -87,12 +79,7 @@ const isEasternDaylightTime = (now: Date): boolean => {
     return now.getTime() >= start && now.getTime() < end;
 };
 
-/**
- * Effective session boundaries for a given moment (default: now): London
- * and New York shift +1h in their respective winter (GMT/EST); Asia never
- * moves. Exported so other session bucketers (confidence calibration) stay
- * aligned with these same DST-aware edges instead of a fixed UTC table.
- */
+/** The session times on a certain day, with summer time. All parts of the app should use these. */
 export const getEffectiveSessions = (now: Date = new Date()): typeof SESSIONS => {
     const ldnShift = isBritishSummerTime(now) ? 0 : 1;
     const nyShift = isEasternDaylightTime(now) ? 0 : 1;
@@ -117,10 +104,7 @@ const getCurrentUTCMinute = (): number => {
     return new Date().getUTCMinutes();
 };
 
-/**
- * Determine which session is currently active (against the DST-shifted
- * boundaries; the London/NY overlap outranks the individual sessions).
- */
+/** The running session. The overlap of London and New York goes before each of them. */
 const determineCurrentSession = (hour: number, sessions: typeof SESSIONS): TradingSession => {
     try {
         // Check for London-NY overlap first (highest priority)
@@ -148,10 +132,7 @@ const determineCurrentSession = (hour: number, sessions: typeof SESSIONS): Tradi
     }
 };
 
-/**
- * Check if currently in a kill zone — the windows derive from the effective
- * session opens so they shift with DST alongside the sessions themselves.
- */
+/** The kill zone, from the times of that day. */
 const checkKillZone = (hour: number, sessions: typeof SESSIONS): { isKillZone: boolean; type?: SessionContext['killZoneType'] } => {
     try {
         const inWindow = (zone: { start: number; end: number }): boolean =>

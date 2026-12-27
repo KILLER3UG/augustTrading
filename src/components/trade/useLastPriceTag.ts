@@ -1,16 +1,7 @@
 /**
- * useLastPriceTag — keeps the axis tag at the height of the price it prints.
- *
- * lightweight-charts applies a new autoscale inside its OWN animation frame, so
- * a coordinate read right after a tick, a resize or a data load is the OLD
- * scale's answer. `syncLastTag` therefore places the tag twice: at once (a pan
- * stays glued to the pointer) and again two frames later, when the library's
- * draw has run. Reading once left the tag hundreds of dollars from its own
- * price until the trader happened to pan.
- *
- * A change of the PRICE scale alone (log, percent, auto, reset, a drag on the
- * axis) fires no range or resize event, so `lastTagWatcher` is attached to the
- * series as a primitive: the library calls it on every viewport change.
+ * Keeps the price label at the height of its price. The chart changes its scale only in its next frame, so
+ * `syncLastTag` sets the label at once and again two frames later. Some changes of the scale send no event;
+ * `lastTagWatcher` hangs on the series and is told of all of them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
@@ -19,8 +10,7 @@ import { nextLastPriceTag, type LastPriceBar, type LastPriceTag } from '../../ut
 
 interface LastPriceTagApi {
     lastTag: LastPriceTag | null;
-    /** The right price-axis gutter in px, MEASURED: the axis is content-sized,
-     *  so a hardcoded width put the tags under the axis labels. */
+    /** The width of the price axis, measured, because it depends on the numbers. */
     axisW: number;
     measureAxis: () => void;
     syncLastTag: () => void;
@@ -70,8 +60,7 @@ export const useLastPriceTag = (
         frameRef.current = null;
     }, []);
 
-    /** Coalesced, never restarted: a continuous drag draws every frame, and a
-     *  restarted timer would hold the tag still until the drag ended. */
+    /** Doesn't start the wait over, or the label would stand still during a long drag. */
     const settle = useCallback((): void => {
         if (frameRef.current !== null) return;
         frameRef.current = window.requestAnimationFrame(() => {

@@ -1,8 +1,6 @@
 /**
- * StopLossOptimizerService
- * Records how a closed trade's stop behaved (`trackSLOutcome`): whether the stop
- * was touched, whether a 150% stop would have survived, and whether the loss was
- * a "missed win" that a slightly wider stop would have kept alive to the target.
+ * How good the stops of closed trades were: was it reached, would one half as wide again have held, and would the trade
+ * then have won? Also compares stops and exits over many trades.
  */
 
 import { LoggedTrade, TradeOutcome } from '../../types';
@@ -11,9 +9,7 @@ import type { TradeIndicatorSnapshot } from '../../types/paper';
 import { parsePrice } from '../../utils/analysisUtils';
 import { nearestTargetPrice } from '../../utils/riskReward';
 
-// ============================================================================
-// TYPES
-// ============================================================================
+// Types
 
 export interface SLOptimization {
     // Overall recommendation
@@ -101,8 +97,7 @@ export const trackSLOutcome = (
         ? priceData.minPrice <= extendedSL
         : priceData.maxPrice >= extendedSL;
 
-    // Determine if this was a missed win. The first target the trader would
-    // have taken is the NEAREST one; array order can put it second.
+    // Would it have won? The nearest target counts, which isn't always the first in the list.
     const takeProfit1 = nearestTargetPrice(
         entry,
         (trade.analysis.takeProfit ?? []).map(tp => parsePrice(tp?.price ?? '')),
@@ -135,9 +130,7 @@ export const trackSLOutcome = (
     };
 };
 
-// ============================================================================
-// PHASE 3: ATR STOP SWEEP, TP1-SCALE + BE-TRAIL & CHRONOLOGICAL OOS SPLIT
-// ============================================================================
+// Stops by ATR, exits, and the test on later trades
 
 export type ExitPolicyId = 'hold_to_target' | 'tp1_scale_50_be_trail';
 
@@ -225,16 +218,9 @@ export const extractStopSweepSamples = (records: readonly UnifiedTrainingRecord[
 };
 
 /**
- * Deterministic what-if R for one trade under a candidate ATR stop multiplier
- * and exit policy (`hold_to_target` vs `tp1_scale_50_be_trail`).
- *
- * CONSERVATIVE BOUNDS:
- *  - Stop-first: if `hitNewStop` is true, returns `-1.0R` even when `mfeR >= 1.0`
- *    (MFE/MAE summary lacks bar-level ordering, so TP1 is never assumed first).
- *  - Right-censored stop-outs: when testing a WIDER stop (`widthRatio > 1`) on
- *    a trade that originally stopped out, we check `postStopAdverseR` from
- *    `outcome.aftermath`. If aftermath is absent, we do NOT artificially halve
- *    a censored `-1R` loss — it remains `-1.0R` conservatively.
+ * The result in R with another stop and exit. Careful on purpose:
+ * - If the new stop was reached, it is −1R, because the order of prices isn't known.
+ * - For a wider stop on a lost trade, `outcome.aftermath` must show that it would have held. Without that it stays −1R.
  */
 const simulateSampleR = (s: StopSweepSample, atrMult: number, policy: ExitPolicyId): number => {
     const baseAtr = s.stopInAtr ?? 1.0;
@@ -283,10 +269,7 @@ const simulateSampleR = (s: StopSweepSample, atrMult: number, policy: ExitPolicy
 const mean = (vals: readonly number[]): number | null =>
     vals.length === 0 ? null : round3(vals.reduce((a, b) => a + b, 0) / vals.length);
 
-/**
- * Sweep ATR stop multiples (`1.0x`, `1.5x`, `2.0x`) and exit policies with a
- * strict chronological 70/30 out-of-sample split (zero timestamp overlap).
- */
+/** Tries stops of 1, 1.5 and 2 ATR with each exit. Chosen on the first 70% of the trades, checked on the last 30%. */
 export const evaluateStopAndTrailSweep = (
     records: readonly UnifiedTrainingRecord[],
     opts: { multipliers?: readonly number[]; trainRatio?: number } = {},
@@ -349,9 +332,7 @@ export const evaluateStopAndTrailSweep = (
     };
 };
 
-// ============================================================================
-// PAPER-VS-REAL FILL & COST CALIBRATION
-// ============================================================================
+// Paper against real: fills and costs
 
 export interface PaperVsRealCalibration {
     status: 'insufficient' | 'calibrated';

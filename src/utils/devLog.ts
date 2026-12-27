@@ -1,15 +1,6 @@
 /**
- * devLog — the one dev-only console line.
- *
- * A trace line is useful while building and noise in the installed app, so a
- * `console.log` in `src/` goes through here and prints only under the Vite dev
- * server. `console.warn` / `console.error` are NOT routed here: a genuine
- * fault must surface in every build. `eslint.config.js` bans a raw
- * `console.log` in `src/` so a new one cannot bypass this.
- *
- * `import.meta.env?.DEV` keeps the optional chain on purpose: the contract
- * suite and the benches load this code under Node, where `import.meta.env`
- * is undefined — there the line is silent instead of a crash.
+ * Logs only during development. Use it instead of `console.log`, which eslint forbids here; warnings and errors go to
+ * the console directly. The `?.` is needed because tests run without `import.meta.env`.
  */
 export const devLog = (...args: unknown[]): void => {
     // eslint-disable-next-line no-console -- the single sanctioned console.log

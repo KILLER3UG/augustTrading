@@ -1,12 +1,4 @@
-/**
- * seatPersonas — the system directive a bot/seat receives.
- *
- * The built-in Macro / Technical / Risk analysts were removed by owner ruling
- * (2026-10-19): a seat now carries only the trader's own instructions. With
- * none, it gets the general-analyst default below. There is no role to inherit
- * and no per-seat dimension rotation — a seat is a chat partner the trader
- * configured, not a slot in a debate.
- */
+/** What a bot is told about its role: the trader's instructions, or the general text below when there are none. */
 
 /** Default mandate when a bot has no instructions of its own. */
 const GENERAL_ANALYST_DEFAULT_PROMPT = [

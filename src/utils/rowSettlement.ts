@@ -1,14 +1,6 @@
 /**
- * rowSettlement — the ONE rule for what a streaming row becomes when its run
- * ends.
- *
- * A conversation has two homes with different field names (`Message.isStreaming`
- * vs the dock entry's `streaming`), and every owner used to restate the same
- * branch: a stopped row is interrupted, a failed row without prose is a
- * failure, a failed row WITH prose is interrupted so the partial answer keeps
- * its place, and a completed row simply stops streaming. Three owners drifted
- * once already (the 2026-10-27 audit L-4); this module is the rule they all call, with
- * one adapter per shape and nothing else.
+ * What becomes of an answer that was arriving when its turn ends: stopped or failed with text is `interrupted`, failed
+ * without text is an error, finished just ends. For both kinds of rows, `Message` and those of the dock.
  */
 
 type RowSettleReason = 'completed' | 'stopped' | 'superseded' | 'interrupted' | 'failed';
@@ -16,9 +8,7 @@ type RowSettleReason = 'completed' | 'stopped' | 'superseded' | 'interrupted' | 
 interface SettleOptions {
     /** The failure reason, when there is one. */
     error?: string;
-    /** Whether the row already carries prose. A failed row with prose is an
-     *  interrupted answer (the reason rides inside the stopped card); without
-     *  prose it is the failure row. */
+    /** Is there text already? */
     hasText?: boolean;
 }
 

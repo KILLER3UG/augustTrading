@@ -24,19 +24,16 @@ interface EmptyStateProps {
 }
 
 /**
- * Standardized empty state for lists, panels, and dashboards.
- *
- * Usage:
- *   <EmptyState
- *     icon={<BookmarkIcon className="w-8 h-8" aria-hidden="true" />}
- *     title="No saved analyses"
- *     description="Analyses you bookmark will appear here."
- *     action={<button>Run an Analysis</button>}
- *     secondaryAction={<button>Learn more</button>}
- *     iconVariant="subtle"
- *     align="start"
- *     compact
- *   />
+ * What a list or page shows when it is empty:
+ * <EmptyState
+ * icon={<BookmarkIcon className="w-8 h-8" aria-hidden="true" />}
+ * title="No saved analyses"
+ * description="Analyses you bookmark will appear here."
+ * action={<button>Run an Analysis</button>}
+ * iconVariant="subtle"
+ * align="start"
+ * compact
+ * />
  */
 export const EmptyState: React.FC<EmptyStateProps> = ({
   icon,

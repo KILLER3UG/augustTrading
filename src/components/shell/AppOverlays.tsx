@@ -1,8 +1,7 @@
 import React from 'react';
 import { LoadingFallback } from '../shared/LoadingFallback';
 
-// Lazy-load heavy, conditionally-rendered overlays so the initial bundle
-// stays small. Each lazy() call produces a separate chunk loaded on demand.
+// Windows that aren't always needed. Each loads only when it is used.
 const UserProfileManager = React.lazy(() => import('../settings/UserProfileManager'));
 const WatchListPanel = React.lazy(() => import('../analysis/WatchListPanel'));
 const JobsDrawer = React.lazy(() => import('../settings/JobsDrawer'));
@@ -14,13 +13,8 @@ const NewBotDialog = React.lazy(() => import('../chat/NewBotDialog'));
 const NewGroupDialog = React.lazy(() => import('../chat/NewGroupDialog'));
 
 /**
- * O-71: every lazy overlay has its own boundary, and a boundary whose content
- * is on screen shows the shared skeleton (`LoadingFallback` variant `dialog`)
- * while its chunk loads. `null` is kept only where the content is invisible
- * when idle: a closed modal mounted at boot (its chunk preloads during
- * startup, and a visible fallback there caused a triple overlay flash on
- * every launch), and `UpdateOverlay`, which renders nothing unless an update
- * is in progress and owns that decision itself.
+ * While a visible window loads, a placeholder shows. Closed windows and `UpdateOverlay` show nothing, or something
+ * would flash at every start.
  */
 const whenOpen = (open: boolean): React.ReactNode => (open ? <LoadingFallback variant="dialog" /> : null);
 
@@ -30,15 +24,11 @@ interface AppOverlaysProps {
     watchList: React.ComponentProps<typeof WatchListPanel>;
     jobs: React.ComponentProps<typeof JobsDrawer>;
     commandBar: React.ComponentProps<typeof CommandBarModal>;
-    /** The Settings modal, rendered between the result dialog and the watch
-     *  list — the same DOM (and so stacking) order the overlays always had. */
+    /** The Settings window. Its place here decides what lies over it. */
     children?: React.ReactNode;
 }
 
-/**
- * The app's lazy overlays, mounted OUTSIDE `<main>` (render-probe's rule).
- * Lifted out of `App` (O-105); every prop is the overlay's own, passed whole.
- */
+/** All windows of the app. They must be outside `<main>`. */
 export const AppOverlays: React.FC<AppOverlaysProps> = ({
     userProfile, dataCapture, watchList, jobs, commandBar, children,
 }) => (
@@ -61,9 +51,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
         <React.Suspense fallback={whenOpen(watchList.isVisible)}>
             <WatchListPanel {...watchList} />
         </React.Suspense>
-        {/* Activity drawer — the app's autonomous work that still exists:
-            each skill's latest detached-eval verdict. Scheduled automations
-            were removed on 2026-10-24. */}
+        {/* What August did in the background: the last test of each skill */}
         <React.Suspense fallback={whenOpen(jobs.open)}>
             <JobsDrawer {...jobs} />
         </React.Suspense>
@@ -79,9 +67,7 @@ interface RosterDialogsProps {
     newGroup: React.ComponentProps<typeof NewGroupDialog> | null;
 }
 
-/** New Bot / New Group Chat dialogs, mounted only while open, so their chunk
- *  loads on the click — the skeleton answers it. (TeamDialog was removed —
- *  teams merged into groups; roles/instructions live on the member bots.) */
+/** The windows for a new bot or group. They load on the click. */
 export const RosterDialogs: React.FC<RosterDialogsProps> = ({ newBot, newGroup }) => (
     <>
         {newBot && (

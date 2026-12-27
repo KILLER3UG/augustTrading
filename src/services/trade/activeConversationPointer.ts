@@ -1,14 +1,7 @@
 /**
- * activeConversationPointer — the ONE module that names the two keys behind
- * "which conversation is active".
- *
- * The durable owner is `profile.lastActiveConversationId` (written by the
- * profile save). `trade_chat_active_v1_<user>` is the dock's last-shown
- * session id: a restore CACHE, read here and nowhere else, and consulted only
- * when the durable pointer cannot resolve (cold migration from an old backup).
- * chatStore writes the cache through this module, and the profile loader
- * resolves its boot conversation through it, so the two ids cannot drift into
- * two independent sources again.
+ * Reads and writes which conversation is open. `profile.lastActiveConversationId` decides;
+ * `trade_chat_active_v1_<user>`, the last session of the dock, is only for when that one can't be found. Only this file
+ * may touch both.
  */
 import { getActiveUsername } from '../../utils/activeUser';
 import { loadSessions } from './chatSessions';
@@ -28,8 +21,7 @@ export const writeActiveSessionCache = (id: string, user: string = getActiveUser
     try { localStorage.setItem(activeSessionKey(user), id); } catch { /* private mode */ }
 };
 
-/** session id -> bound conversation id, from the PERSISTED dock sessions
- *  (this runs at boot, before the live store has loaded). */
+/** Which conversation each stored session belongs to. Read from the store, because this runs at start. */
 export const storedSessionBindings = (): Record<string, string | undefined> => {
     const out: Record<string, string | undefined> = {};
     try {
@@ -40,11 +32,7 @@ export const storedSessionBindings = (): Record<string, string | undefined> => {
     return out;
 };
 
-/**
- * The conversation a boot should open. `profilePointer` is the durable answer;
- * the legacy session cache is READ only when that answer does not resolve, so
- * a healthy profile never depends on the old key.
- */
+/** The conversation to open at start. The dock's session is read only when `profilePointer` leads nowhere. */
 export const resolveBootActiveConversation = (
     profilePointer: string | null | undefined,
     knownConversationIds: readonly string[],

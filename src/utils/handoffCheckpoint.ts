@@ -1,12 +1,6 @@
 /**
- * handoffCheckpoint — the deterministic `/handoff` checkpoint: a compact,
- * model-free summary of what the desk is looking at RIGHT NOW, minted as the
- * first entry of a fresh session so a new thread starts warm.
- *
- * DETERMINISTIC on purpose: every line comes from the snapshot, the armed
- * plans and the store — never from the outgoing model's own prose, because a
- * checkpoint that trusts the leaving thread's self-summary is how a handoff
- * inherits the last thread's hallucinations.
+ * `/handoff`: a short summary with which a new chat starts. It is built from the chart, the open plans and the store,
+ * never from what the model said, so that its mistakes aren't carried over.
  */
 
 export interface HandoffInput {

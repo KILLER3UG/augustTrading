@@ -1,13 +1,8 @@
 /**
- * askDesk — the ONE door the record surfaces use to reach the dock (Phase 4
- * P-5/P-6): switch the shell to the workspace (the dock only mounts there),
- * then hand the desk the request once the panel is up. The dock's listeners
- * own the wording; this helper owns the DELIVERY.
+ * Sends a request to the chat from another page. First the chat page opens, then the text follows, because only then
+ * someone listens.
  */
-/**
- * The empty-state door: open the desk with a starter in the composer — a
- * DRAFT, never a send, so the trader reads it before anything runs.
- */
+/** Puts a text into the composer without sending it. */
 export const askDeskDraft = (text: string): void => {
     window.dispatchEvent(new CustomEvent('august:goto-workspace'));
     window.setTimeout(() => {

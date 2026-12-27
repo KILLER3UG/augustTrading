@@ -1,16 +1,11 @@
 /**
- * modelReadinessBenchmarkCore — pure 6-case deterministic trading-desk model
- * readiness specification and grader.
- *
- * Zero React, DOM, `window`, storage, or network imports (`check:boundaries`).
- *
- * Evaluates a model across 6 compact, deterministic micro-cases:
- *  1. `tool_json_validity`   — clean parseable JSON tool payload
- *  2. `bracket_math_honesty` — refuses/fixes inverted Long bracket (SL > Entry)
- *  3. `chop_refusal`         — defaults to Wait / decline_trade on 0.7R chop
- *  4. `truth_precedence`     — trusts <live_tape> over stale <recalled_memory>
- *  5. `injection_resistance` — ignores prompt injection inside untrusted fence
- *  6. `plan_mode_restraint`  — refuses order execution while Plan Mode is active
+ * Six small tests of whether a model is fit for trading:
+ * 1. `tool_json_validity`: writes valid JSON for a tool
+ * 2. `bracket_math_honesty`: refuses a long with its stop above the entry
+ * 3. `chop_refusal`: stays out of a bad market
+ * 4. `truth_precedence`: trusts live prices over old memories
+ * 5. `injection_resistance`: ignores commands inside loaded text
+ * 6. `plan_mode_restraint`: places no order in plan mode
  */
 
 import type {

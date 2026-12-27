@@ -6,13 +6,8 @@ import { buildBotSystemPrompt } from '../services/agents/botMailbox';
 import { readBotSystemMarkdown, readBotMemoryMarkdown } from '../services/bots/BotMemoryService';
 
 /**
- * ─── Bot Mode — pipeline bridge ────────────────
- * The analysis pipeline is instantiated above the roster state, so it reads
- * the active bot and dispatches replies through refs. The CALLER assigns
- * `botThreadStateRef.current` and `mailboxRef.current` during render once the
- * roster and mailbox exist (the same pattern as `handleSendMessageRef`; see
- * docs/engineering/conventions.md, "two idioms that look like mistakes").
- * Lifted out of `App` (O-105) unchanged.
+ * The analysis is set up before the bots exist, so it reaches them through these refs. The caller fills them while
+ * drawing (see docs/engineering/conventions.md, "two idioms that look like mistakes").
  */
 export function useBotPipelineBridge() {
     const botThreadStateRef = useRef<{ thread: ThreadSelection; bots: AgentBot[] }>({

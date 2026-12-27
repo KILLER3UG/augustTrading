@@ -1,10 +1,4 @@
-/**
- * clipboard — one place to copy text to the clipboard, tolerant of the
- * environments this app runs in: async navigator.clipboard (secure contexts),
- * a hidden-textarea execCommand fallback (file:// / http:// Electron dev and
- * older webviews), and a silent no-op when both are unavailable. Resolves
- * true only when the write actually happened so callers can show "Copied".
- */
+/** Copies text. Tries the browser's function, then an older way for pages without https. True only when it worked. */
 
 export const copyText = async (text: string): Promise<boolean> => {
     if (!text) return false;

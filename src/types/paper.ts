@@ -1,10 +1,4 @@
-/**
- * Deterministic technical, volume/orderflow, structure, and derivatives
- * indicator snapshot captured at a single point in time (either at entry/fill
- * for model inputs X, or at exit/settlement for post-entry outcome analysis y).
- *
- * Every absent measurement stays omitted (`undefined`), never zero-filled.
- */
+/** The indicators at one moment, at the entry or the exit. What wasn't measured is left out, never 0. */
 export interface TradeIndicatorSnapshot {
   interval: '15m' | '1h' | '4h';
   capturedAt: number;
@@ -99,11 +93,7 @@ export interface TradeOutcomeAttribution {
   summary: string;
 }
 
-/**
- * Entry-time market, sizing, and microstructure snapshot for a paper trade.
- * Strictly knowable AT DECISION / FILL TIME — zero post-entry or outcome fields
- * belong here so ML/fine-tuning pipelines never suffer label leakage.
- */
+/** The market and the size at the entry of a paper trade. Only what was known then, because models may be trained on it. */
 export interface PaperEntryContext {
   orderType: 'market' | 'limit';
   entryFillSource?: 'order_book' | 'spread_fallback' | 'price_fallback' | 'limit_maker';

@@ -1,10 +1,6 @@
 /**
- * A message sent while the workspace is still loading waits for it.
- *
- * The app is on screen a second or more before the workspace is read. A turn
- * sent in between was wiped by the load, or left in a conversation the load
- * replaced while the chat jumped to an empty one. It also ran before the
- * model's memory was there.
+ * A message sent while the app is still loading waits until it is done. Otherwise loading would wipe it, and the model
+ * would have no memory yet.
  */
 const GIVE_UP_WAITING_MS = 30_000;
 
@@ -16,8 +12,7 @@ const lastIn = new Map<string, Promise<unknown>>();
 /** The chat each surface's first held message went to. */
 const home = new Map<string, string>();
 
-/** Where messages go: the chat on screen, and what to do with a later message
- *  when that is no longer the chat it was written in. */
+/** The open chat, and what to do with a message whose chat is no longer open. */
 interface HeldHome<T> {
     where: () => string;
     keep: (home: string) => T;
@@ -33,8 +28,7 @@ export const workspaceOpened = (): void => {
     open();
 };
 
-/** True while the load may still switch the chat by itself: what the trader has
- *  typed or attached by then is theirs, not left over from another chat. */
+/** True while loading can still change the chat. What was typed until then belongs to the trader and stays. */
 export const isWorkspaceOpening = (): boolean => opening !== null;
 
 /** Called once, before the app mounts. A load that never ends must not keep a
@@ -44,11 +38,10 @@ export const workspaceOpening = (limitMs = GIVE_UP_WAITING_MS): void => {
     giveUp = setTimeout(workspaceOpened, limitMs);
 };
 
-/** The pending send, or null when nothing is loading and it can go now. The same
- *  text waits once (Enter pressed twice). Different texts in one chat go in
- *  order, each after the turn before it: a chat refuses a send while it answers.
- *  The turn before can take a minute. If the trader opened another chat by then,
- *  `keep` gets the rest: they never land in a chat they were not written for. */
+/**
+ * The waiting message, or null when it can go now. The same text waits only once. Several in a chat go one after
+ * another. If the trader has opened another chat by then, `keep` gets the rest, so that nothing goes to the wrong chat.
+ */
 export const holdUntilOpen = <T>(chat: string, text: string, send: () => T | Promise<T>, at?: HeldHome<T>): Promise<T> | null => {
     if (!opening) return null;
     const key = `${chat}:${text}`;

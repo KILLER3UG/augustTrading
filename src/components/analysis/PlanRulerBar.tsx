@@ -1,10 +1,6 @@
 /**
- * PlanRulerBar — the plan drawn to scale, low price on the left.
- *
- * The bar's two parts ARE the risk and the reward, so their lengths can be
- * compared before a number is read. Each tick on the reward side is one R. The
- * entry is August's proposal and wears August's colour; risk and reward are the
- * market's, and wear the market's.
+ * The plan as a bar, the low price on the left. Its two parts are risk and profit, in their true lengths, and each mark
+ * on the profit side is 1R.
  */
 import React from 'react';
 import type { PlanRuler } from '../../utils/planRuler';

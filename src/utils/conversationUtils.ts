@@ -1,9 +1,7 @@
 import { Conversation, MessageRole } from '../types';
 import { getHarnessSettings } from './harnessSettings';
 
-/** The leverage a row was recorded under before the default became a setting.
- *  Only historical fallbacks may use it: stamping it on a NEW ticket would
- *  re-introduce the 100× default this change removes. */
+/** The leverage of old trades that didn't store it. Never use it for a new one. */
 export const LEGACY_LEVERAGE = 100;
 
 /** The trader's leverage for a NEW session or ticket. */
@@ -13,8 +11,7 @@ export const createNewConversation = (): Conversation => {
   return {
     id: `conv-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
     timestamp: Date.now(),
-    // Fresh sessions start empty — the chat shows a centered input (no
-    // hardcoded welcome bubble) and fills as messages are sent.
+    // A new conversation is empty.
     messages: [],
     ocrModel: '',               // Set once a vision provider is configured
     moderatorProviderId: '',     // Set once providers are configured (defaults to first ready provider)
@@ -28,11 +25,8 @@ export const isEmptyConversation = (conv: Conversation): boolean =>
   (conv.messages ?? []).length === 0;
 
 /**
- * A FAILED thread is a throwaway: it holds user prompts and — at most — AI
- * rows that carry an error and never became an answer. Nothing in it taught
- * the trader anything, so the next send may reuse it instead of minting a
- * twin (the starter-chip + failed-turn spam, owner 1.3.2). One real answer,
- * or any row still streaming, makes the thread real.
+ * Did nothing here get an answer? Then the next message can reuse the conversation. One real answer, or one still
+ * arriving, makes it count.
  */
 const isFailedOnlyConversation = (conv: Conversation): boolean => {
   const msgs = conv.messages ?? [];
@@ -46,11 +40,7 @@ const isFailedOnlyConversation = (conv: Conversation): boolean => {
 export const isThrowawayConversation = (conv: Conversation): boolean =>
   isEmptyConversation(conv) || isFailedOnlyConversation(conv);
 
-/**
- * Prefer an existing blank session over creating another one.
- * Returns the active session if it is already blank, otherwise the most
- * recent other blank session (history is newest-first), otherwise null.
- */
+/** An empty conversation to use instead of a new one: the open one if it is empty, else the newest, else null. */
 export const findReusableEmptyConversation = (
   conversations: Conversation[],
   activeId: string | null | undefined,
@@ -60,13 +50,7 @@ export const findReusableEmptyConversation = (
   return conversations.find(c => c.id !== activeId && isEmptyConversation(c)) ?? null;
 };
 
-/**
- * The SEND path's reuse: blank OR failed-only threads are reusable, because
- * a retry or a starter-chip click into a thread whose turn never landed is
- * the same turn again — not a new thread. Ctrl+N keeps the blank-only rule
- * (findReusableEmptyConversation): "New" from a failed thread should give a
- * clean one, not redress the failure as new.
- */
+/** The same for sending, where one with only failed answers can be reused too. Ctrl+N uses only empty ones. */
 export const findReusableThrowawayConversation = (
   conversations: Conversation[],
   activeId: string | null | undefined,

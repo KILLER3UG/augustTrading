@@ -1,10 +1,6 @@
 /**
- * scoutMarket — isolated, bounded read-only multi-symbol tape scout subagent.
- *
- * Scans up to `SCOUT_MAX_SYMBOLS` (6) symbols across up to `SCOUT_MAX_INTERVALS`
- * (2) intervals in parallel with a per-symbol timeout guard. Combines regime,
- * non-repainting divergences, funding/OI, and `spot_vs_perp` CVD/basis with ZERO
- * main-thread state mutation, returning a compact ranked brief (<= 1,200 chars).
+ * A quick look at up to 6 coins on up to 2 timeframes: market type, divergences, funding, open interest, and spot
+ * against futures. It only reads. Returns a short ranked text.
  */
 
 import type { Kline } from '../../types/message';
@@ -172,10 +168,7 @@ const clipBrief = (lines: string[], maxChars: number): string => {
     return joined.length > cap ? joined.slice(0, cap) : joined;
 };
 
-/**
- * Run bounded read-only multi-symbol reconnaissance. Does not touch any global
- * UI/chat/broker state and guarantees `brief.length <= SCOUT_MAX_BRIEF_CHARS` (1200).
- */
+/** Runs it. The text has at most 1200 letters. */
 export const runMarketScout = async (input: MarketScoutInput = {}): Promise<MarketScoutResult> => {
     const rawSyms = Array.isArray(input.symbols) && input.symbols.length > 0
         ? input.symbols
@@ -297,11 +290,7 @@ export const runMarketScout = async (input: MarketScoutInput = {}): Promise<Mark
 
 export const SCOUT_TOOL_PAYLOAD_MAX_CHARS = 1800;
 
-/**
- * Format `runMarketScout` output as compact single-line JSON with `brief` FIRST
- * and omitting the verbose `ranked` array so 6-symbol scans stay strictly
- * `<= 1800` chars (`TOOL_RESULT_CAPS.scout_market`) and never clip mid-JSON.
- */
+/** The result as JSON with the text first and without the long list, so that it is never cut in the middle. */
 export const formatScoutToolPayload = (
     res: MarketScoutResult,
     maxChars = SCOUT_TOOL_PAYLOAD_MAX_CHARS,

@@ -1,25 +1,13 @@
-/**
- * trustSurface — rendered-side trust helpers.
- *
- * Pure functions, no side effects: the deterministic math the trust research
- * says a human-command harness must show (funding carry relative to the
- * verdict, and the standing advice framing on share/export copy).
- */
+/** What funding costs, as text. */
 
-// ─── Funding carry-cost ──────────────────────────────────────────────
-
+// The cost of funding
 
 /**
- * Verdict-relative funding framing. Binance funding is the rate paid at each
- * settlement (every 8, 4 or 1 hours, by coin), where a
- * POSITIVE value means longs pay shorts; the carry flips with the position.
- * The panel already shows the raw rate — what was missing is "what does
- * holding THIS direction cost me", which changes the target horizon.
+ * What holding this direction costs. Funding is paid every 8, 4 or 1 hours, by coin; when it is above zero, longs pay
+ * shorts.
  */
 
-/** Direction-agnostic carry note for the debate snapshot (the verdict isn't
- *  known yet, so both sides are stated). `null`/undefined (fetch outage)
- *  yields '' — the snapshot's funding table cell already discloses the gap. */
+/** For both directions, when none is chosen yet. '' when funding isn't known. */
 export const fundingCarrySnapshotLine = (fundingRate: number | null | undefined): string => {
     if (typeof fundingRate !== 'number' || !Number.isFinite(fundingRate)) return '';
     const pct = fundingRate * 100;

@@ -1,17 +1,7 @@
 /**
- * demoWorkspace — the sample workspace of the PUBLIC WEB DEMO, and nothing else.
- *
- * A visitor has no model key, so the AI dock and the journal would open empty.
- * A build made with `VITE_DEMO_WORKSPACE=1` seeds one workspace that shows what
- * a turn and its settled rows look like. The desktop and Android builds never
- * set the flag, and `src/index.tsx` drops the import from them.
- *
- * NOTHING HERE MAY PASS FOR A RECORD. The text was written by hand, not by a
- * model, and the levels are round illustrative numbers. So the workspace, the
- * chat title, the answer's first line and every journal row say "Sample", and
- * every row is `simulated`, which keeps it out of the real performance stats.
- * No row is PENDING: a pending plan would arm the outcome autopilot against
- * the live tape.
+ * The sample chat and journal of the public web demo (`VITE_DEMO_WORKSPACE=1`), where a visitor has no AI key. The
+ * desktop and Android apps don't contain it. It must not look real: every title and row says "Sample", all trades are
+ * marked simulated, and none is open, or August would start to follow it.
  */
 import { MessageRole, TradeOutcome, type Conversation, type LoggedTrade, type Message, type UserProfile } from '../../types';
 import { defaultLeverage } from '../../utils/conversationUtils';
@@ -111,8 +101,7 @@ const sampleTrade = (p: SamplePlan, now: number): LoggedTrade => {
     };
 };
 
-/** Short on purpose. A chat opens at its END, so on a small screen the first
- *  line can be scrolled away: the last paragraph repeats the label. */
+/** Short, and the last paragraph says "Sample" again, because a chat opens at its end. */
 const SAMPLE_ANSWER = ((): string => {
     const plan = PLANS[0];
     return [
@@ -169,16 +158,14 @@ export const buildDemoProfile = (now: number): UserProfile => {
     };
 };
 
-/** Seed a first-time visitor. A browser that already holds a workspace is left
- *  exactly as it is, so a visitor's own work is never overwritten. */
+/** Only in a browser without data, so that nothing of the visitor's is overwritten. */
 export const seedDemoWorkspace = async (): Promise<void> => {
     try {
         if ((await getAllUsernames()).length > 0) return;
         await overwriteUserProfile(buildDemoProfile(Date.now()));
         // Before the dock's own row: both chat keys are per active user.
         localStorage.setItem('last_active_user', DEMO_WORKSPACE_NAME);
-        // The dock shows the conversation its active session is bound to. With
-        // no session it opens a blank chat beside the sample.
+        // The dock shows the conversation of its session, so the sample needs one.
         const session = {
             ...createSession(), title: DEMO_CHAT_TITLE, titleSource: 'user' as const,
             conversationId: DEMO_CONVERSATION_ID, symbol: PLANS[0].coin, interval: '15m',

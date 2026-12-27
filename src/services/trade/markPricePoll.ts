@@ -1,15 +1,7 @@
 /**
- * markPricePoll — the tiny Binance futures mark-price fetch shared by the two
- * harness watchers (watchService's price watches, levelWatchService's armed
- * plans). Both REST-poll off-view symbols every ~5s (Tier-0 #6: a watch armed
- * while the chart points at another coin used to never see a tick); this is
- * the only piece with identical semantics, so it lives here once.
- *
- * Deliberately tiny — importing MarketDataService would drag the whole
- * multi-provider market layer into every harness consumer bundle. The ~4s
- * abort keeps a stalled endpoint from piling up requests behind the 5s
- * throttle (and from hanging test workers). Returns null on any failure
- * (geo-block/offline); callers retry after their throttle.
+ * Loads the current futures price of a coin, for price alerts and plans on coins that aren't on the chart. In a small
+ * file of its own, because MarketDataService would bring much more with it. Ends after about 4 seconds; null when it
+ * fails, and the caller tries again.
  */
 import { BINANCE_FUTURES_REST_BASES } from '../../config/exchangeEndpoints';
 

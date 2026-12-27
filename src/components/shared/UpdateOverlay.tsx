@@ -3,14 +3,8 @@ import { useAutoUpdate } from '../../hooks/useAutoUpdate';
 
 import { SurfaceTitle } from '../ui/SurfaceTitle';
 /**
- * Full-screen restart curtain shown ONLY during `installing`, after the
- * user explicitly clicks "Restart to update".
- *
- * Background checks, downloads, and the ready-to-restart prompt stay
- * non-intrusive inside `UpdateButton` and Settings → Profile (`Updates`), so
- * background downloads never hijack the active chart or chat session.
- *
- * In the browser (non-Electron) this renders nothing.
+ * Covers the window while an update is installed, after the trader clicked "Restart to update". Everything before that
+ * is in `UpdateButton` and in Settings.
  */
 
 const prefersReducedMotion = (): boolean => {
@@ -32,9 +26,7 @@ const UpdateOverlay: React.FC = () => {
     const { isElectron, updateStatus, quitNow } = useAutoUpdate();
     const { status, version } = updateStatus;
 
-    // Restart screen: let the animation breathe, then tell main to quit.
-    // Reduced motion (or a hidden overlay) → ack almost immediately; main's
-    // own timeout covers the case where this component never mounts.
+    // Shows the animation, then lets the app quit. Without animations almost at once.
     React.useEffect(() => {
         if (!isElectron || status !== 'installing') return;
         const holdMs = prefersReducedMotion() ? 300 : 1900;

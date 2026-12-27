@@ -1,11 +1,7 @@
 /**
- * compactCore — deterministic in-place `/compact [focus]` compressor.
- *
- * Pure TypeScript: ZERO React, DOM, `window`, `localStorage`, or network
- * imports (`check:boundaries` enforces this). Compresses older conversation
- * entries into one structured `[COMPACTED CONTEXT]` checkpoint while preserving
- * key levels, drawings, open paper positions, armed watches, and the latest
- * `keepRecentTurns` user turns verbatim.
+ * `/compact`: replaces older messages with one `[COMPACTED CONTEXT]` block that keeps levels, drawings, open paper
+ * positions and alerts. The last `keepRecentTurns` messages of the trader and what follows them stay. No model is
+ * asked.
  */
 
 import { estimateTokens } from '../../utils/tokenEstimate';
@@ -190,11 +186,7 @@ const formatWatchesSummary = (watches: readonly CompactWatchInput[] | undefined)
     }).join(' | ');
 };
 
-/**
- * Deterministically compact older conversation entries into a single
- * `[COMPACTED CONTEXT]` checkpoint while keeping the latest `keepRecentTurns`
- * verbatim. Returns a clean no-op when no older turns exist.
- */
+/** Changes nothing when there are no older messages. */
 export const compactConversationEntries = <T extends CompactEntryInput>(
     input: CompactConversationInput<T>,
 ): CompactConversationResult<T> => {

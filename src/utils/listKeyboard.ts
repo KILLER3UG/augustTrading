@@ -1,11 +1,6 @@
 /**
- * listKeyboard — the ONE cursor rule for keyboard-driven picker lists, the
- * contract `ModelMenu` set: ArrowDown / ArrowUp step (clamped, no wrap),
- * Home / End jump to the ends. Anything else returns null so the caller
- * keeps its own handling (Enter selects, Escape closes with
- * `stopPropagation()` so a picker never aborts the turn or closes a parent).
- *
- * Pure: no React, no DOM.
+ * Which row the arrow keys, Home and End move to in a list. It stops at the ends. Null for other keys, which the caller
+ * handles.
  */
 export const listCursorFor = (key: string, cursor: number, length: number): number | null => {
     if (length <= 0) return null;

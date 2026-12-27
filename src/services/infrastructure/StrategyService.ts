@@ -1,12 +1,6 @@
 /**
- * StrategyService — user-uploaded trading strategies (summarized from PDFs).
- *
- * The Settings → Strategies tab uploads PDF books, extracts the text, and
- * has a model summarize them into concise strategies. The summaries are
- * stored per-user in Preferences (`strategy_docs_v1_<user>`) and mirrored in
- * a synchronous module cache so analysis-prompt assembly (which runs at call
- * time, not render time) can read them without awaiting storage — same
- * pattern as PromptOverrideService.
+ * Strategies from the trader's own PDF books (Settings > Strategies). The text is read, a model summarizes it, and the
+ * summaries are stored per profile. A copy is kept in memory, because prompts need them without waiting.
  */
 
 import { getPreferenceObject, setPreferenceObject, removePreference } from './PreferencesService';
@@ -26,12 +20,7 @@ export interface StrategyDoc {
     updatedAt: number;
     /** The AI-summarized strategy list (user-editable in Settings). */
     summary: string;
-    /**
-     * The raw extracted PDF text (capped by pdfTextExtractor). Kept so
-     * "Re-summarize" can re-run against the BOOK, not the previous summary
-     * (which made the button echo the existing list). Optional for docs
-     * saved before this field existed.
-     */
+    /** The text of the book, for "Re-summarize". Missing in older entries. */
     sourceText?: string;
     /** Whether this doc's strategies are injected into analysis prompts. */
     enabled: boolean;
@@ -62,10 +51,10 @@ export const initStrategyDocs = async (username: string): Promise<void> => {
 /** Current docs (for the Settings UI and analysis injection). */
 export const getStrategyDocs = (): StrategyDoc[] => strategyCache.docs;
 
-/** Persist the cache for the active user (empty list clears the key).
- *  Rethrows: a failed write must surface to the UI — the old catch left the
- *  in-memory cache optimistic (the doc looked "saved") while storage never
- *  persisted it, and the doc vanished on the next reload. */
+/**
+ * Stores the list. Throws when that fails, so that the page can say so; otherwise the entry would be gone after a
+ * reload.
+ */
 const persist = async (username: string): Promise<void> => {
     if (strategyCache.docs.length === 0) {
         await removePreference(`${STRATEGY_KEY_PREFIX}${username}`);
@@ -98,10 +87,7 @@ export const deleteStrategyDoc = async (id: string, username: string): Promise<v
     await persist(username);
 };
 
-/**
- * Concatenated summaries of all enabled docs, for prompt injection.
- * Returns '' when nothing is enabled — callers skip the block entirely.
- */
+/** The summaries of all books that are on, for the prompt. '' when there are none. */
 export const getEnabledStrategiesText = (): string => {
     const enabled = strategyCache.docs.filter(d => d.enabled && d.summary.trim());
     if (enabled.length === 0) return '';

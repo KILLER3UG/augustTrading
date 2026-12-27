@@ -1,11 +1,6 @@
 /**
- * lastPriceTagCore — the state step behind the chart's last-price tag.
- *
- * Pure, so the rule can be tested without a canvas: the tag is redrawn when
- * anything it SHOWS changed (price, height, colour, the bar its countdown
- * runs on), and it is dropped rather than left behind when the chart cannot
- * place the price. The previous state is returned by identity when nothing
- * changed, so a pan within a pixel never re-renders the chart.
+ * When the price label on the chart must be drawn again: when its price, height, colour or candle changed. It goes away
+ * when the chart can't place it. Without a change the same object is returned, so nothing is drawn.
  */
 
 export interface LastPriceTag {

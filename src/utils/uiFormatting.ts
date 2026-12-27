@@ -1,10 +1,4 @@
-/**
- * uiFormatting — pure, single-source display formatters for Wave 4 UI clarity.
- *
- * Keeps beginner-friendly titles, storage environment labels, thread symbol
- * badges, folder grouping, and deduplicated assistant footer lines in ONE
- * testable pure utility module (zero React/DOM/service runtime dependencies).
- */
+/** Small texts for the pages: titles, where data is stored, coin labels, folders, and the line below an answer. */
 
 import { formatModelDisplayName } from './providerUtils';
 import { ageMinutes, roundAgoHoursLabel } from './relativeTime';
@@ -79,9 +73,8 @@ const EFFORT_LABELS: Record<string, string> = {
 };
 
 /**
- * Format assistant message footer metadata into a single deduplicated monochrome line
- * (e.g. `Ernie 5.5 Flash · Max · 5h ago`), omitting raw internal provider prefixes
- * and never repeating the thinking tier.
+ * The line below an answer, such as `Ernie 5.5 Flash · Max · 5h ago`. Without the provider's internal name, and the
+ * effort only once.
  */
 export const formatAssistantFooterMeta = (
     input: { speaker?: string; effort?: string; effortLabel?: string; at?: number },
@@ -125,11 +118,7 @@ const hasLevelPrice = (v: string | number | null | undefined): boolean => {
     return s !== '' && s !== '—' && s !== '-' && s !== 'n/a' && s !== 'na';
 };
 
-/**
- * Suppress the 3-level Entry/Stop/Target UNCITED grid when a stand-aside verdict
- * (`WAIT`, `NO_TRADE`, `Neutral`, `No trade`, `Hold`, `Avoid`, etc.) has all
- * three level prices empty so beginners do not read an intentional pass as an error.
- */
+/** When the advice is to stay out and there are no levels, don't show empty ones. It would look like an error. */
 export const shouldSuppressStandAsideLevels = (analysis: {
     direction?: string;
     entryPoints?: Array<{ price?: string | number | null }>;

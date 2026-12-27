@@ -1,18 +1,6 @@
 /**
- * localModelServers — find the trader's local model servers and manage their
- * models from inside August (O-161).
- *
- * AUGUST IS THE CLIENT. LM Studio and Ollama own the weights, the GPU and the
- * downloads; August finds a running server, adds it as a keyless provider in
- * one click, and (for Ollama, which has a pull API) pulls a new model by name
- * with live progress. LM Studio downloads stay in LM Studio's own Discover
- * tab; they show up here on the next refresh.
- *
- * The servers it looks for are the keyless local presets in
- * `modelCatalogCore` › `PROVIDER_PRESETS` — one list, so adding a preset
- * there makes it detectable here. Detection reuses the shipped discovery path
- * (`discoverProviderModelCatalog`: Electron main on desktop, the dev proxy in
- * the browser), so it obeys the same wire policy as every other provider call.
+ * Finds LM Studio and Ollama on this computer or in the home network and adds them as providers. For Ollama it can also
+ * download models; LM Studio does that itself. It looks for the local entries in `PROVIDER_PRESETS`.
  */
 import { isLocalBaseUrl } from '../../../shared/providerRequestPolicy.cjs';
 import { discoverProviderModelCatalog } from '../infrastructure/ProviderConfigService';
@@ -46,9 +34,10 @@ const sameServer = (a: string, b: string): boolean => {
 export const providerForServer = (configs: readonly ProviderConfig[], baseUrl: string): ProviderConfig | undefined =>
     configs.find(c => sameServer(c.baseUrl, baseUrl));
 
-/** A typed address → the base URL the server answers on, or null when it is
- *  not a local one. "localhost:1235" and "127.0.0.1:1235/v1" both read as
- *  http://…:1235/v1; anything off this machine or the LAN is refused. */
+/**
+ * Turns "localhost:1235" into its full address, http://…:1235/v1. Null for one outside this computer and the home
+ * network.
+ */
 export const normaliseLocalAddress = (raw: string): string | null => {
     let t = raw.trim();
     if (!t) return null;
@@ -63,9 +52,7 @@ export const normaliseLocalAddress = (raw: string): string | null => {
     }
 };
 
-/** Where to look for a preset's server: the address of a provider the trader
- *  already added for it (they may run LM Studio on another port), else the
- *  preset's default. */
+/** Where to look: the address of the provider if it was added already, else the usual one. */
 export const serverAddressFor = (preset: ProviderPresetDef, configs: readonly ProviderConfig[]): string =>
     configs.find(c => c.providerPreset === preset.id)?.baseUrl ?? preset.baseUrl;
 
@@ -92,7 +79,7 @@ export const detectLocalServer = async (preset: ProviderPresetDef, baseUrl: stri
 export const detectLocalServers = (addresses: Readonly<Record<string, string>> = {}): Promise<LocalServerState[]> =>
     Promise.all(localServerPresets().map(p => detectLocalServer(p, addresses[p.id] ?? p.baseUrl)));
 
-// ── pull (Ollama) ────────────────────────────────────────────────────────
+// Downloads (Ollama)
 
 export interface PullProgress {
     status: string;

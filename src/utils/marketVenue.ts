@@ -1,13 +1,6 @@
 /**
- * marketVenue — which public tape the desk reads, as a preference.
- *
- * Lives in `utils` (not the adapter service) because the market-data choke
- * points (`MarketDataService`, `KlineService`) must be able to ask the
- * question WITHOUT importing the adapter that answers it — the adapter calls
- * those same services for Binance, and a static cycle between them is exactly
- * the kind of edge `check:boundaries` exists to refuse.
- *
- * A leaf: no network, no DOM, nothing but the stored string.
+ * Which exchange the market data comes from, as the trader chose. In a file without imports, because both the data
+ * services and the exchange adapter need it.
  */
 
 import { getActiveUsername } from './activeUser';
@@ -32,9 +25,7 @@ const marketVenueStorageKey = (username?: string): string => {
     return `${MARKET_VENUE_KEY_PREFIX}${user.toLowerCase()}`;
 };
 
-/** The trader's chosen public feed. Defaults to Binance — the venue every
- *  existing analysis path already reads, so nothing changes for anyone who
- *  never picks one. */
+/** Binance when nothing was chosen. */
 export const getSelectedMarketVenue = (username?: string): MarketVenue => {
     try {
         const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(marketVenueStorageKey(username)) : null;

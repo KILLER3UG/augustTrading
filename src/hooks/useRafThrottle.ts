@@ -1,13 +1,8 @@
 import { useRef, useCallback, useEffect } from 'react';
 
 /**
- * `keyOf` coalesces PER KEY instead of per throttle.
- *
- * One pending slot for the whole app meant two conversations streaming at once
- * overwrote each other's paint: only the last call's arguments survived to the
- * next frame, so the other row skipped a frame of text (and could miss its final
- * one) — the global-writer defect in the 2026-10-27 audit L-7. Each key now keeps its
- * own latest arguments and one frame flushes them all.
+ * At most once per frame for each key of `keyOf`, always with the newest values. Without keys, two chats that receive
+ * text at once would take each other's turn.
  */
 const COALESCE_MS = 24;
 

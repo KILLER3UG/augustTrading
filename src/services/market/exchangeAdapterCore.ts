@@ -1,16 +1,10 @@
 /**
- * exchangeAdapterCore — pure venue symbol/interval translation and payload
- * normalizers for the public market feeds.
- *
- * No network, DOM or storage. A missing field becomes `null`; an unreadable
- * payload is `available: false`. The adapter never substitutes a last price
- * for a mark, a 0 for an unknown OI, or a neutral 50 for a missing ratio.
+ * Turns the names, timeframes and answers of the exchanges into August's. What is missing is `null`, and an answer that
+ * can't be read is `available: false`. Nothing is replaced by another number.
  */
 
 import type { Kline } from '../../types/message';
-// The venue vocabulary lives in `utils/marketVenue` so the fetch choke points
-// (MarketDataService, KlineService) can read the preference without importing
-// this adapter — the adapter already calls them for Binance.
+// From `utils/marketVenue`, which others can import without this file.
 import type { MarketVenue } from '../../utils/marketVenue';
 
 export type { MarketVenue } from '../../utils/marketVenue';
@@ -72,8 +66,7 @@ const rowKline = (time: unknown, open: unknown, high: unknown, low: unknown, clo
     const c = positive(close);
     const v = finite(volume);
     if (t === null || o === null || h === null || l === null || c === null) return null;
-    // A row without a readable volume is incomplete, not a zero-volume bar —
-    // dropping it keeps "no fabricated fallback" true for the candle too.
+    // A candle without volume is left out, not taken as 0.
     if (v === null || v < 0) return null;
     return { time: t, open: o, high: h, low: l, close: c, volume: v };
 };
@@ -121,8 +114,7 @@ export const normalizeHyperliquidCandles = (payload: unknown): Kline[] => {
         .sort(byTime);
 };
 
-/** Hyperliquid `metaAndAssetCtxs` → one snapshot. `openInterest` is base units,
- *  so it is NOT relabelled as a USD value. */
+/** `openInterest` is in coins, not dollars. */
 export const normalizeHyperliquidMetaCtx = (payload: unknown, coin?: string): VenueSnapshot => {
     const tuple = Array.isArray(payload) ? payload : null;
     const meta = tuple?.[0] as { universe?: Array<{ name?: string }> } | undefined;
@@ -171,8 +163,7 @@ export const normalizeOkxFundingAndOi = (fundingPayload: unknown, oiPayload?: un
         ? oi[0] as Record<string, unknown>
         : null;
     const fundingRate = fundingRow ? finite(fundingRow.fundingRate) : null;
-    // `oiUsd` is a USD notional; `oiCcy` is base-coin contracts. Reading the
-    // latter as USD would misprice open interest by the coin's price.
+    // `oiUsd` is in dollars, `oiCcy` in coins. Don't mix them up.
     const openInterestValue = oiRow ? positive(oiRow.oiUsd) : null;
     return {
         venue: 'okx',

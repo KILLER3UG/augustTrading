@@ -1,16 +1,6 @@
 /**
- * convictionScale — the ONE written rubric for the model's self-reported
- * conviction, and the one parser for it.
- *
- * A free-form confidence percentage measures how sure the model SOUNDS. These
- * four levels measure what the EVIDENCE reached, and the wording is part of
- * the contract: the same text lives in the `emit_signal` tool description, so
- * a number arriving here was produced against the levels defined here. A
- * conviction outside the rubric is refused, never clamped — a clamped 5 would
- * silently grade as a 4 and the calibration ledger would believe it.
- *
- * A conviction is a SELF-REPORT: it gates nothing, caps nothing, and never
- * reaches enforcement (the same boundary tentative skills obey).
+ * How sure a model is, in four levels that say what evidence there is. The same text is in the tool `emit_signal`.
+ * Another number is refused, not moved to the nearest, or the record would be wrong. It allows and blocks nothing.
  */
 
 export type Conviction = 1 | 2 | 3 | 4;

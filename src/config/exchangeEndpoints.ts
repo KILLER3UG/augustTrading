@@ -1,18 +1,7 @@
 /**
- * exchangeEndpoints — the ONE registry of exchange REST/WS endpoints.
- *
- * Every market-data service reads its hosts from here. A service that mints
- * its own `https://fapi.binance.com` literal is how one exchange ended up
- * spelled five ways across the codebase, with failover chains that drifted
- * apart. The chains keep their exact order (first entry = primary), and the
- * PRIMARY of each chain can be repointed by an env var (Vite
- * `import.meta.env`) so a self-hosted or proxied deployment can reroute the
- * app without a code edit; the failover mirrors stay the real exchange hosts.
- *
- * SECURITY/BEHAVIOUR PINS that live here on purpose:
- *  - The futures chain is PROD-ONLY. A testnet host must never re-enter it:
- *    on a geo-block the prod hosts 451 while a testnet happily answers 200
- *    with SYNTHETIC prices that would then be cached and served as "live".
+ * The addresses of all exchanges, each list with the main one first and the others for when it fails. The first can be
+ * changed by an environment variable. Never add a testnet to the futures list: where the real ones are blocked, it
+ * would answer with made-up prices that look live.
  */
 
 type Env = Record<string, string | undefined>;

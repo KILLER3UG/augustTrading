@@ -1,11 +1,6 @@
 /**
- * paperTradesPrimitive — the trader's paper trades, drawn on the candles they
- * happened on, the way OKX and Binance mark fills: a B or S dot where a trade
- * was opened and closed, a dashed line between the two, a Win or Loss tag with
- * the money and the ROE, and the live profit on the entry line while it is open.
- *
- * It listens to the one paper account itself, so the chart only attaches it and
- * tells it which coin is on screen. Read-only: it draws, it never trades.
+ * Draws the paper trades on the chart: B and S where they were opened and closed, a dashed line between, the result,
+ * and the current profit while open. It listens to the paper account itself; the chart only says which coin it shows.
  */
 import {
     MismatchDirection,
@@ -152,9 +147,8 @@ class PaperTradesRenderer implements IPrimitivePaneRenderer {
                 ctx.fillText(f.action, at.x, y + 0.5);
                 taken.push(box);
             }
-            // Newest first. A crowded tag moves away from the candles until it is
-            // clear, or past the mark's other side when the pane ends first; one
-            // with no room at all is left out and the panel still lists it.
+            // The newest first. A label moves away until it is clear. If there is no room, it is left out; the list
+            // below still has it.
             for (const r of s.marks.results) {
                 const dot = dotOf.get(r.exit.key);
                 if (!dot) continue;

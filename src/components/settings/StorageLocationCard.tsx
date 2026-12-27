@@ -1,16 +1,6 @@
 /**
- * Where the journal actually lives (2026-09-22).
- *
- * `dbService.getStorageInfo()` — platform, storage backend, profile count — was
- * written, exported and never called by anything, while `BackupService`'s own
- * header records the reason it matters: on native, backups go to a
- * non-evictable directory "because WebView IndexedDB can be cleared by the OS
- * under storage pressure". So the app knew its journal could be evicted on
- * exactly the store it might be using, and told the user nothing about which
- * store that was. `DiagnosticsPanel` shows runtime errors and no storage state.
- *
- * This is the card for that, placed on the same Data tab as export/import so the
- * fact and the remedy sit together.
+ * Shows where the journal is stored. In a browser it can be deleted when space runs out, so the trader should know. On
+ * the same page as export and import.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -25,18 +15,13 @@ interface StorageInfo {
     userCount: number;
 }
 
-/** Deliberately conservative: the eviction risk is about browser/webview
- *  storage, and only that. Claiming more than `storageType` supports would be
- *  the same kind of overreach this card exists to prevent. */
+/** Only browser storage can be cleared like that. */
 const evictable = (info: StorageInfo): boolean => info.storageType === 'indexeddb';
 
 export const StorageLocationCard: React.FC = () => {
     const [info, setInfo] = useState<StorageInfo | null>(null);
     const [failed, setFailed] = useState(false);
-    // The big stores' own backend: chat transcripts and the notebook live in
-    // files on desktop and in localStorage on web. This card is where the trader
-    // finds out which — and where a write that did NOT land is reported, because
-    // the alternative is a console line nobody reads.
+    // Chats and the notebook are files on the desktop. A write that failed is reported here too.
     const [filesLocation, setFilesLocation] = useState<string | null>(null);
     const [storeFailure, setStoreFailure] = useState<StoreFailure | null>(null);
     const backend = storeBackendKind();

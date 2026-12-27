@@ -1,11 +1,5 @@
-// TAB: AI setup — provider CRUD (SettingsMenu "TAB 1").
-//
-// The ONE home for provider keys, base URLs and model lists. There are NO
-// per-feature model pickers here (2026-11-23, single-active-model ruling):
-// the composer's Model Selector is the one model decision, and every
-// feature — vision, memory synthesis, skill formatting, background helpers —
-// reads that pick. Legacy stored per-feature prefs stay readable as
-// invisible fallbacks in their services.
+// Settings > AI setup: the providers with their keys, addresses and models. Which model is used is chosen only in the
+// composer.
 import React from 'react';
 import ProviderManager from '../ProviderManager';
 import { SettingsPageHeader } from './shared';

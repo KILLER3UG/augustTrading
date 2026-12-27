@@ -1,14 +1,6 @@
 /**
- * pdfTextExtractor — extracts raw text from an uploaded PDF using pdfjs-dist.
- *
- * The worker is bundled by Vite as an asset (`?url`), so it works on the
- * web build, the Electron shell (app:// protocol) and Capacitor alike.
- * Output is capped because books can be enormous — the summarizer is fed
- * the first MAX_CHARS of text with page markers preserved.
- *
- * Scanned books have no embedded text layer: pages that yield almost no
- * text are rendered to PNGs (`pagesNeedingOcr`) so the vision model can
- * transcribe them (see services/learning/pdfOcrService.ts).
+ * Reads the text of a PDF (pdfjs-dist), up to MAX_CHARS, with page marks. Pages without text are scans; they become
+ * images (`pagesNeedingOcr`) that a model reads (services/learning/pdfOcrService.ts).
  */
 
 import * as pdfjsLib from 'pdfjs-dist';

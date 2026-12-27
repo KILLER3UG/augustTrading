@@ -1,11 +1,6 @@
 /**
- * Structural harness-echo guard for model responses.
- *
- * Fast/preview models occasionally autocomplete or echo internal harness
- * framing markers (e.g. `[CODE EXECUTION`, `execution.dev`, `vouches only for
- * the code`, `HARNESS NOTE (this app, not the trader):`, `<<<AUGUST-UNTRUSTED`)
- * instead of answering the trader's question. This module detects those leaks
- * deterministically without hardcoding any model name.
+ * Recognizes when a model repeats August's internal marks instead of answering, such as `[CODE EXECUTION` or
+ * `<<<AUGUST-UNTRUSTED`.
  */
 
 interface HarnessEchoMatch {

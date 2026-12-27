@@ -15,12 +15,7 @@ interface SurfaceTitleProps extends React.HTMLAttributes<HTMLHeadingElement> {
     size?: TitleSize;
 }
 
-/**
- * The one title treatment. Every surface used to pick its own size and weight
- * (`text-2xl font-semibold`, `text-ui-lg sm:text-lg font-bold`, `font-serif
- * text-ui-xl`), so two panels side by side disagreed about which was the page.
- * Spacing and truncation stay the caller's `className`.
- */
+/** The title of a page. The caller sets spacing and cutting with `className`. */
 export const SurfaceTitle: React.FC<SurfaceTitleProps> = ({ as: Tag = 'h2', size = 'surface', className = '', children, ...rest }) => (
     <Tag className={`${TITLE_SIZE[size]} ${className}`.trim()} {...rest}>
         {children}

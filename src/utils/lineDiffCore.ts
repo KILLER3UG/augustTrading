@@ -1,9 +1,4 @@
-/**
- * lineDiffCore — pure, DOM-free line-by-line diff utility for Memory, Skill,
- * and Dream write receipts in `ChatWorkTimeline`.
- *
- * Zero React, DOM, `window`, `localStorage`, or network imports (`check:boundaries`).
- */
+/** Compares two texts line by line, to show what changed in a memory or skill. */
 
 type LineDiffKind = 'context' | 'removed' | 'added';
 
@@ -29,12 +24,7 @@ const normalizeLines = (text: string): string[] => {
     return normalized.split('\n');
 };
 
-/**
- * Compute a deterministic line-by-line diff between `beforeText` and `afterText`.
- * Uses exact LCS dynamic programming up to `maxMatrixCells` (400×400) and falls
- * back to prefix/suffix trimming + block replacement for very large files so it
- * never stalls the UI thread.
- */
+/** Exact up to `maxMatrixCells` (400×400 lines). Larger texts are compared roughly, so that the page doesn't freeze. */
 export const computeLineDiff = (
     beforeText: string,
     afterText: string,
@@ -145,10 +135,7 @@ export const computeLineDiff = (
     };
 };
 
-/**
- * Extract `{ before, after }` text pairs from a stored Memory, Skill, or Dream
- * write receipt so `WriteReceiptRows` can display a clean line diff.
- */
+/** The text before and after, from the stored result of a change. */
 export const extractReceiptBeforeAfter = (
     kind: 'memory' | 'skill' | 'skill_manage' | 'memory_dream',
     receipt: unknown,

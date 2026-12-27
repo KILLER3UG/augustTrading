@@ -1,10 +1,4 @@
-// TABS: Prompts AND Instructions — one body with a conditional inside (the
-// CustomInstructionsEditor when the Instructions nav entry is active,
-// PromptManager otherwise), so it stays ONE component serving both nav entries
-// rather than being split in two. `activeTab` and `activeInstructionTab` are
-// the parent's state passed under their local names.
-//
-// Moved verbatim from the inline body in SettingsMenu.tsx.
+// Settings > Prompts, and also Instructions. SettingsMenu says which one is open.
 import React from 'react';
 import CustomInstructionsEditor from '../CustomInstructionsEditor';
 import PromptManager from '../PromptManager';

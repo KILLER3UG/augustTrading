@@ -1,12 +1,6 @@
 /**
- * scopedRules — lazy, condition-triggered trading guardrails (pure TypeScript).
- *
- * Modeled on Claude Code's path-scoped rules: zero token overhead in normal
- * market/account states; injects concise behavioral guardrails ONLY when
- * specific risk or market-structure conditions hold, strictly at the dynamic
- * prompt tail so the frozen KV-cache prefix stays byte-identical.
- *
- * Pure: zero React, DOM, window, storage, or network imports.
+ * Short rules for the model that are added only when they apply, for example when much is at risk. They go at the end
+ * of the prompt, so that the part the provider caches stays the same.
  */
 
 import { formatEquityBasisCaption, type EquityBasis } from './equityBaseCore';
@@ -49,10 +43,7 @@ const normalizeRegimeDirection = (raw: string | null | undefined): string => {
     return trimmed.split(':')[0]?.trim() ?? '';
 };
 
-/**
- * Evaluate condition-scoped trading rules over in-memory session state.
- * Gracefully omits any rule whose input is null, undefined, or non-finite.
- */
+/** The rules that apply now. One whose data is missing is left out. */
 export const evaluateScopedRules = (input: ScopedRulesInput): ScopedRulesResult => {
     const activeRules: ScopedRule[] = [];
 
@@ -156,11 +147,7 @@ const fmtTapePrice = (p: number): string => {
     return p.toPrecision(5);
 };
 
-/**
- * Format a compact (~120-200 token) deterministic `<live_tape>` header from
- * already-cached in-memory facts. Rides strictly in the ephemeral dynamic tail
- * (never in the frozen static system prefix) so KV-cache prefixes stay intact.
- */
+/** The current state as a short `<live_tape>` block, also only at the end of the prompt. */
 export const formatLiveTapeHeader = (input: LiveTapeHeaderInput): string => {
     const sym = (input.symbol ?? '').trim().toUpperCase();
     if (!sym) return '';

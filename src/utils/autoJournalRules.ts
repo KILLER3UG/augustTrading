@@ -1,12 +1,4 @@
-/**
- * autoJournalRules — the per-coin "log this setup for me" policy.
- *
- * The Approvals inbox that once collected these decisions is gone (owner
- * ruling 2026-11-03), but the RULE it wrote is still what the autopilot obeys,
- * so the store and its one reader stay. Renamed from `approvalInbox` when the
- * inbox half was deleted: a module named for an inbox it no longer has is the
- * stale name that sends the next reader looking for a deleted surface.
- */
+/** The trader's rules per coin: always, never, or ask before a setup is logged. */
 
 export type AutoJournalPolicy = 'ask' | 'always' | 'deny';
 

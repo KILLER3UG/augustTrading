@@ -1,8 +1,6 @@
 /**
- * marketWatchScan — one scan of every USDT perpetual per closed candle, for
- * the `market_scan` standing trigger. The trigger clock ticks every 15s and
- * must not wait two minutes for a scan, so `latestMarketScan` starts one in
- * the background and answers with it only once it is finished.
+ * Scans all futures coins once per closed candle, for the rule `market_scan`. That can take two minutes, so
+ * `latestMarketScan` starts it in the background and gives the result when it is there.
  */
 import { fetchAllFuturesSymbols } from '../analysis/MarketDataService';
 import { measureRow } from './screener';

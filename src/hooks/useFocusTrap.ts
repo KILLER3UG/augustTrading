@@ -1,12 +1,9 @@
 import { useEffect, useRef, useCallback } from 'react';
 
 /**
- * Traps keyboard focus within a container element while active.
- * Restores focus to the previously focused element on cleanup.
- *
- * Usage:
- *   const containerRef = useFocusTrap(isOpen);
- *   return <div ref={containerRef}>...</div>;
+ * Keeps the keyboard focus inside an element, and gives it back afterwards:
+ * const containerRef = useFocusTrap(isOpen);
+ * return <div ref={containerRef}>...</div>;
  */
 export function useFocusTrap<T extends HTMLElement>(active: boolean) {
   const containerRef = useRef<T>(null);
@@ -30,9 +27,7 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
   useEffect(() => {
     if (!active) return;
 
-    // If the container ref was never attached, an unattached trap is worse
-    // than no trap: the keydown handler would preventDefault Tab with zero
-    // focusables and freeze the keyboard document-wide. Stay inert.
+    // Without an element, do nothing. Otherwise Tab would be dead everywhere.
     if (!containerRef.current) return;
 
     // Save the currently focused element to restore later

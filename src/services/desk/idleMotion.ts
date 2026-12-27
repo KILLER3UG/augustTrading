@@ -1,14 +1,7 @@
 /**
- * idleMotion — per-user "keep the screen still" preference.
- *
- * Persists to localStorage under `desk_idle_motion_v1_<user>` (the key predates
- * the 2D desk view that is now gone; renaming it would orphan the stored choice)
- * and exposes a React-friendly pub/sub so the Settings menu toggle and the
- * body class stay in sync.
- *
- * The CSS gates the infinite indicators on this pref via the `motion-reduced`
- * body class. prefers-reduced-motion is a separate, OS-level signal; this is
- * the user-tunable equivalent.
+ * The setting to keep the screen still, per profile. The styles look for `motion-reduced` on the body. The system's own
+ * setting for less motion counts separately. The key has an old name (`desk_idle_motion_v1_<user>`); changing it would
+ * lose the choice.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -49,8 +42,7 @@ applyToBody(DEFAULT_VALUE);
 /** Read the current setting for the active (or specified) user. */
 export const getIdleMotionEnabled = (username?: string): boolean => read(username);
 
-/** Set the setting for the active (or specified) user. Applies the body class
- *  and notifies subscribers when targeting the active user. */
+/** Stores it. For the open profile it also takes effect at once. */
 export const setIdleMotionEnabled = (enabled: boolean, username?: string): void => {
     write(enabled, username);
     if (!username || username.toLowerCase() === getActiveUsername().toLowerCase()) {
@@ -62,9 +54,7 @@ export const setIdleMotionEnabled = (enabled: boolean, username?: string): void 
 /** Subscribe to setting changes. Returns an unsubscribe fn. */
 export const subscribeIdleMotion = motionChanges.subscribe;
 
-/** Apply the active user's stored preference to the body class.
- *  Call on app startup so the body class reflects the persisted
- *  value before the first running indicator paints. */
+/** Call it at start, before anything moves. */
 export const reapplyIdleMotionClass = (): void => {
     applyToBody(read());
 };

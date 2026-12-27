@@ -2,26 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import type { JournalUIState } from '../../hooks/useJournalUI';
 import { isSettingsSection, type SettingsTab } from './settingsSections';
 
-/**
- * Where the Settings modal opens to. The four former surfaces (Journal,
- * Learning, Skills, Memory) are sections of the modal now, so every "open X"
- * door in the app — the skill-citation chip, an empty state's
- * `openSettingsSection`, the journal deep link, the Learn launcher — lands
- * through here. Lifted out of `App` (O-105) unchanged.
- */
+/** Opens Settings at a certain section, from anywhere in the app. */
 export function useSettingsModalRoute(
     setIsSettingsMenuVisible: (visible: boolean) => void,
     openJournal: (tab: JournalUIState['tab']) => void,
 ) {
     /** The Settings modal's active section. */
     const [settingsSection, setSettingsSection] = useState<SettingsTab>('general');
-    /** Which view the Learning section shows: the accuracy dashboard or the
-     *  notebook browser (the folder cards' Open lands here). */
+    /** What the learning section shows: the accuracy or the notebook. */
     const [learnViewTab, setLearnViewTab] = useState<'health' | 'memory'>('health');
 
-    /** The skill library, which is its own surface (2026-11-08). Alt+3 and the
-     *  Settings → Skills launcher still route through here, so the chord keeps
-     *  its meaning: "my skill library". */
+    /** Opens the skill library, also by Alt+3. */
     const openSkills = useCallback((): void => {
         setSettingsSection('skills');
         setIsSettingsMenuVisible(true);
@@ -33,9 +24,7 @@ export function useSettingsModalRoute(
         setIsSettingsMenuVisible(true);
     }, [setIsSettingsMenuVisible]);
 
-    /** The Settings launcher's Learn door: the notebook and the library are
-     *  SECTIONS of the modal now, so it opens the modal at the section (the
-     *  notebook for folder cards). */
+    /** Opens the learning section, or the notebook. */
     const openLearn = useCallback((tab?: string): void => {
         setLearnViewTab(tab === 'memory' ? 'memory' : 'health');
         setSettingsSection(tab === 'skills' ? 'skills' : 'learn');
@@ -44,29 +33,21 @@ export function useSettingsModalRoute(
 
     const handleOpenJournal = useCallback((tab: JournalUIState['tab'] = 'log') => {
         openJournal(tab);
-        // openJournal routes to the modal's journal section (the router
-        // calls back into openSettingsSection); the flag keeps the modal
-        // open, which is the whole destination now.
+        // The journal is a section of Settings, so Settings must be open.
         setIsSettingsMenuVisible(true);
     }, [openJournal, setIsSettingsMenuVisible]);
 
-    // Skill-citation chip tap: open the skill library so it mounts and
-    // consumes the pending slug (the library listens for the same event when
-    // it is already open).
+    // A click on a skill opens the library, which then shows that skill.
     useEffect(() => {
         const onOpenSkill = (): void => {
-            // The library is the Learning surface's Skills tab, so this lands
-            // there — the same destination as the rail's Skills row and Alt+3,
-            // not a third one.
+            // The same page as Alt+3.
             openSkills();
         };
         window.addEventListener('august:open-skill', onOpenSkill);
         return () => window.removeEventListener('august:open-skill', onOpenSkill);
     }, [openSkills]);
 
-    // `openSettingsSection` (utils/askDesk): an empty state's "Import exchange
-    // fills CSV" lands on Settings → Data, where the CSV importer lives. Only a
-    // known section is honoured; anything else opens Settings where it was.
+    // Opens a section by its name; an unknown one opens Settings where it was.
     useEffect(() => {
         const onOpenSettings = (ev: Event): void => {
             const section = (ev as CustomEvent<{ section?: string }>).detail?.section;

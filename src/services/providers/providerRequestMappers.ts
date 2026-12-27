@@ -1,10 +1,6 @@
 /**
- * Per-provider request mappers: the app-level `ChatMessage` shape → the wire
- * shape each provider's request body expects. The Google mapper lives in
- * `utils/googleGeminiFormat` (`chatMessagesToGemini`) and the Anthropic one in
- * `shared/anthropicMessages.cjs`; this module owns the OpenAI `responses` shape
- * plus the system-message join. Moved verbatim out of GenericProviderService, which
- * re-exports them so its public surface is unchanged.
+ * Turns the app's messages into the form of OpenAI's `responses`, and joins the system messages. Google's is in
+ * `utils/googleGeminiFormat`, Anthropic's in `shared/anthropicMessages.cjs`.
  */
 
 import type { ChatMessage, ContentPart } from './GenericProviderService';
@@ -15,10 +11,7 @@ export interface ResponsesInputItem {
     content: string | Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string }>;
 }
 
-/** Every system message, in order, joined ONCE. The messages and responses
- *  transports used to keep only the FIRST system row, silently dropping any
- *  later one — the 90% compaction digest or a quick-response prefix rides a
- *  second system message, so it never reached the model. */
+/** All system messages, in order. Later ones matter too, such as the summary of a long conversation. */
 export function joinSystemMessages(messages: ChatMessage[]): string {
     return messages
         .filter(m => m.role === 'system')
@@ -32,9 +25,7 @@ export function joinSystemMessages(messages: ChatMessage[]): string {
 }
 
 export function toResponsesInput(messages: ChatMessage[]): ResponsesInputItem[] {
-    // The Responses API only accepts user/assistant roles in `input` — system
-    // content belongs in the top-level `instructions` field (see responsesCall).
-    // Passing role:'system' here gets a 400-class rejection.
+    // This API takes no system messages here; they go into `instructions`.
     return messages.filter(m => m.role !== 'system').map((m): ResponsesInputItem => ({
         role: m.role,
         content: m.content == null

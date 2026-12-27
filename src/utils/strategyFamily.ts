@@ -1,25 +1,11 @@
 /**
- * Deterministic keyword classifier: free text → StrategyFamily.
- *
- * This is the bridge that lets the controlled vocabulary work on LEGACY
- * data and on models that ignore the enum: every free-text `strategy`
- * string (old logged trades, verdict prose, plan lines) is scored against
- * per-family keyword lists and assigned the best-matching family — or
- * undefined when nothing matches, so unknown stays unknown.
- *
- * Pure and synchronous by design: it runs inside schema coercion (every
- * parseTradeAnalysis) and inside retrieval ranking, so it must never throw,
- * never await, and never hallucinate a family for empty input.
+ * Finds the strategy family of a free text by its words, for old trades and models that don't use the fixed list.
+ * Undefined when no word fits. Never throws.
  */
 
 import { StrategyFamily, STRATEGY_FAMILIES } from '../types/strategy';
 
-/**
- * Keyword lists per family. Multi-word phrases are matched as substrings of
- * the lowercased, separator-normalized text. Order of STRATEGY_FAMILIES is
- * the tie-break priority (earlier wins) — trend_following first because
- * crypto verdict prose leans directional and over-claims momentum.
- */
+/** The words of each family. When two families have the same score, the one earlier in STRATEGY_FAMILIES wins. */
 const FAMILY_KEYWORDS: Record<StrategyFamily, string[]> = {
   trend_following: [
     'trend', 'momentum', 'continuation', 'pullback', 'higher high', 'higher low',
@@ -63,12 +49,7 @@ const FAMILY_KEYWORDS: Record<StrategyFamily, string[]> = {
 const normalizeText = (text: string): string =>
   ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
 
-/**
- * Score every family by keyword hits in `text` and return the best, or
- * undefined when no keyword matches. Longer phrases score more (a hit on
- * "mean reversion" outweighs a stray "reversion"), and a family only wins
- * if it has at least one hit.
- */
+/** The family with the best score. Longer phrases count more. */
 export const classifyStrategyFamily = (text: string | undefined | null): StrategyFamily | undefined => {
   if (!text || typeof text !== 'string') return undefined;
   const hay = normalizeText(text);
@@ -79,8 +60,7 @@ export const classifyStrategyFamily = (text: string | undefined | null): Strateg
     let score = 0;
     for (const kw of FAMILY_KEYWORDS[family]) {
       const needle = ` ${kw.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
-      // Substring match with padded boundaries so "range" does not match
-      // inside "exchange"; count each distinct keyword at most once.
+      // With spaces around, so that "range" isn't found in "exchange". Each word counts once.
       if (hay.includes(needle)) score += kw.includes(' ') ? 2 : 1;
     }
     if (score > bestScore) {

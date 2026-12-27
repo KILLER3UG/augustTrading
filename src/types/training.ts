@@ -1,13 +1,6 @@
 /**
- * training — shared vocabulary for the unified ML training corpus, post-exit
- * aftermath readings, and append-only training archive.
- *
- * STRICT LEAKAGE CONTRACT:
- *  - `decision` holds ONLY information knowable AT DECISION / ENTRY time (X).
- *  - `outcome` holds ONLY post-decision resolution, execution, exit indicators,
- *    and post-exit aftermath (y).
- *  - `lesson` holds ONLY post-hoc review notes.
- *  - Absent measurements stay `null` or omitted — never zero-filled.
+ * The types for training data. What was known at the decision (`decision`), what came after (`outcome`), and later
+ * remarks (`lesson`) are strictly apart. What is missing is `null` or left out, never 0.
  */
 
 export type TradeAftermathHorizon = '1h' | '4h' | '12h' | '24h';

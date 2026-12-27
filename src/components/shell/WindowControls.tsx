@@ -3,15 +3,9 @@ import { TAURI_INTERNALS_KEY } from '../../bridge/tauriBridge';
 import { TONE } from '../../utils/runStatus';
 
 /**
- * The window's own caption buttons, drawn in the title bar.
- *
- * The Tauri window runs without native decorations (`decorations: false`),
- * so the app row IS the title bar, as in Claude and Codex desktop: one 36px
- * row, no second native strip above it. These buttons replace the native
- * ones. Close goes through `close()`, which raises the same close-requested
- * event the native button did, so "hide to tray while Agent access is on"
- * still applies. The Tauri window API is loaded on first use, never in the
- * entry chunk, and the component renders nothing outside the desktop shell.
+ * The buttons to minimize, maximize and close, because the desktop window has no system frame. Close works like the
+ * system's, so August still goes to the tray while agent access is on. Only in the desktop app, where Tauri's code is
+ * loaded on first use.
  */
 const isTauri = (): boolean => typeof window !== 'undefined' && TAURI_INTERNALS_KEY in window;
 

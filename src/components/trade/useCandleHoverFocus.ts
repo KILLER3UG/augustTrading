@@ -1,11 +1,6 @@
 /**
- * useCandleHoverFocus — the candle hover focus animation state.
- *
- * Lifted out of `TradingChart` as a pure move: the animation runs entirely on
- * the overlay canvas via rAF, so hovering never causes per-frame React
- * renders or 1000-bar series rewrites, and the loop stops completely once the
- * active enter/leave transitions settle. The chart still owns the repaint
- * path and passes it in.
+ * Highlights the candle under the mouse. It is animated only on the canvas, so React draws nothing, and it stops when
+ * the animation is over.
  */
 import { useCallback, useEffect, useRef } from 'react';
 import { stepCandleHoverMap } from './candleHoverAnimation';
@@ -82,8 +77,7 @@ export const useCandleHoverFocus = ({
         hoverRafRef.current = window.requestAnimationFrame(tick);
     }, [scheduleRepaint, stopHoverAnimation, repaintRef]);
 
-    // Clear candle hover highlight whenever the instrument, interval, or active
-    // drawing tool changes so a stale bar from another series never lingers.
+    // Another coin, timeframe or tool ends it.
     useEffect(() => {
         hoveredCandleTimeRef.current = null;
         hoverAnimsRef.current.clear();

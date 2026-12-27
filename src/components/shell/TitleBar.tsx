@@ -14,18 +14,9 @@ interface TitleBarProps {
 }
 
 /**
- * The desktop title bar: ONE 36px row, as in Claude and Codex desktop. The
- * Tauri window has no native decorations (`decorations: false` in
- * tauri.conf.json), so this row hosts the sidebar toggle, the `[D | C]`
- * layout switch, the brand mark, the update button and the window's own
- * caption buttons (`WindowControls`). Empty space drags the window
- * (`data-tauri-drag-region`), and double-clicking it maximizes.
- *
- * The middle is a slot (`titleBarSlot`): Analyze renders its ticker row into
- * it, so the desk has one bar, not a title bar with a header band under it.
- * While a surface holds the slot, the brand text steps aside for it.
- *
- * Returns `null` in standard browser/web mode.
+ * The title bar of the desktop app, which has no system frame: the button for the left column, the layout switch, the
+ * name, updates, and the window's buttons. Empty areas move the window, a double click maximizes it. A page can put its
+ * own header into the middle (`titleBarSlot`); the name is hidden then. Nothing in a browser.
  */
 const TitleBar: React.FC<TitleBarProps> = ({
     surface,
@@ -52,10 +43,7 @@ const TitleBar: React.FC<TitleBarProps> = ({
                     </span>
                 )}
             </div>
-            {/* The slot: empty, it is the bar's drag space; filled, the row
-                inside marks its own gaps as drag space. A fixed min-width
-                (not `auto`) lets a wide row shrink instead of pushing the
-                window controls off. */}
+            {/* The middle. The fixed minimum width lets a long header shrink instead of pushing the window's buttons out. */}
             <div
                 ref={registerTitleBarSlot}
                 data-testid="titlebar-slot"

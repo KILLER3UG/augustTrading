@@ -1,15 +1,7 @@
 /**
- * trainingRecord — builds one leak-free ML/fine-tuning JSON record per logged
- * trade (`schemaVersion: 2`).
- *
- * STRICT LEAKAGE SEPARATION:
- *  - `decision`: ONLY facts knowable AT ENTRY TIME (model inputs X).
- *  - `outcome`:  ONLY post-entry execution, price path, and profit metrics (labels/rewards y).
- *  - `lesson`:   ONLY post-hoc review annotations.
- *  - `provenance`: model/run/broker metadata for joining external tape or traces.
- *
- * Every absent measurement stays `null` (never zero-filled), and unresolved /
- * incomplete rows are preserved with explicit `incomplete` and `missing[]` flags.
+ * One training record per logged trade. What was known at the entry (`decision`), what came after (`outcome`), later
+ * remarks (`lesson`) and where it is from (`provenance`) are strictly apart. What is missing stays `null` and is listed
+ * in `missing[]`; unfinished trades are marked `incomplete`.
  */
 
 import { LoggedTrade, TradeOutcome } from '../types';

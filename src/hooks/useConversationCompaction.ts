@@ -25,12 +25,8 @@ export interface ConversationCompactionInput {
 }
 
 /**
- * Background compaction lives at App level, not on one surface: the
- * conversation store is global, and the dock (Analyze) and the Chat surface
- * both read `threadSummary` on their next send. A hook mounted only in
- * AgentsView never wrote a digest for a trader who only used the dock. The
- * window is the selected model's resolved window, so a 128k model compacts at
- * 80% of 128k — not 80% of the 1M default. Lifted out of `App` (O-105).
+ * Summarizes long conversations. Here and not on one page, because all chats use the summary. The limit is 80% of the
+ * model's own window.
  */
 export function useConversationCompaction({
     activeConversationId, messages, existingSummary, setThreadSummary, busy,
@@ -42,9 +38,7 @@ export function useConversationCompaction({
         if (!fn) throw new Error('No ready provider for background compaction.');
         return fn(prompt);
     }, [complete]);
-    // The hook reports (summary, conversationId); the store writes
-    // (conversationId, summary). Handing the store's writer straight over —
-    // as App once did — keyed every digest by its own text, so none was saved.
+    // The hook gives (summary, id), the store wants (id, summary).
     const onSummary = useCallback((summary: string, conversationId: string): void => {
         setThreadSummary(conversationId, summary);
         resetStableSystemPrompt(surfacePrefixKey(conversationId));

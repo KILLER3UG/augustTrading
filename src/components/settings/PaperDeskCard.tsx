@@ -1,13 +1,7 @@
 /**
- * PaperDeskCard — the read-only "Paper desk" card in Settings → Analysis,
- * rendered directly under the Quant engine toggle, only while that toggle is
- * ON and a status file exists.
- *
- * It never runs Python and has no controls to run anything: `quant/paper_desk.py`
- * › `write_status_file` writes `quant/state/paper_desk_status.json` atomically,
- * the Tauri command `paper_desk_status` (`src-tauri/src/commands/paper_desk.rs`)
- * reads it, `src/services/trade/paperDeskCore.ts` parses it, and this card
- * shows it. A missing number stays "—", never 0.
+ * The status of the paper trading desk, in Settings > Analysis, when its switch is on and there is a status file. Only
+ * to read: `quant/paper_desk.py` writes the file, `src-tauri/src/commands/paper_desk.rs` loads it, `paperDeskCore.ts`
+ * reads it. Missing numbers show as "—".
  */
 import React, { useEffect, useState } from 'react';
 import { fmtPercent } from '../../utils/formatters';
@@ -26,8 +20,7 @@ interface PaperDeskBridge {
     status: () => Promise<unknown>;
 }
 
-/** `window.electronAPI.paperDesk` (installed by `src/bridge/tauriBridge.ts` in
- *  the desktop shell); absent in a browser or a plain test process. */
+/** Only in the desktop app. */
 const readPaperDeskBridge = (): PaperDeskBridge | undefined => {
     if (typeof window === 'undefined') return undefined;
     try {
@@ -221,12 +214,7 @@ export const PaperDeskCardView: React.FC<{ model: PaperDeskModel; framed?: boole
     );
 };
 
-/**
- * The mounted card: reads the status file only while `enabled`, and renders
- * nothing until a parsed status exists (so the settings page changes by
- * nothing when either is missing). `framed={false}` fits it inside a settings
- * group's row rhythm without a second border.
- */
+/** Shows nothing until there is a status. `framed={false}` leaves out the border. */
 export const PaperDeskCard: React.FC<{ enabled: boolean; framed?: boolean }> = ({ enabled, framed = true }) => {
     const [model, setModel] = useState<PaperDeskModel | null>(null);
 

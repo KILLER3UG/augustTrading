@@ -1,10 +1,6 @@
 /**
- * Group room rounds — the pure half of
- * group-rounds semantics: bounded round-robin where the NEXT speakers are
- * chosen by a deterministic @mention parse (no LLM router), "(pass)" is a
- * first-class outcome, an all-pass round settles the room, and each turn
- * is fed only the room messages it hasn't seen yet (what makes
- * multi-round cheap).
+ * The rules of a group chat with several bots. @names in the text decide who speaks next. A bot may answer "(pass)",
+ * and a round where all pass ends it. Each bot gets only what it hasn't seen yet.
  */
 
 import type { AgentBot } from './agentRoster';
@@ -17,10 +13,7 @@ export const ROOM_ROUND_CAP = 3;
 /** Max model turns per send — the storm budget. */
 export const ROOM_TURN_CAP = 12;
 
-/** One thing said in the room (user prompt or a member's reply). The
- *  human's speaker label is 'Trader' — never 'You', because renderRoomTurn
- *  reserves 'You' for the CURRENT speaker's own lines (a collision here
- *  would make the model think the human's prompt was its own speech). */
+/** The trader's name in the room. Never 'You', because that marks a bot's own lines. */
 export const ROOM_HUMAN_LABEL = 'Trader';
 export interface RoomEntry {
     speaker: string;
@@ -35,17 +28,11 @@ export const isPassReply = (text: string): boolean => {
     return t === '' || t === PASS_TOKEN;
 };
 
-/** True while accumulated stream text could still turn into a pure pass —
- *  the bubble stays un-appended until we know the member actually spoke. */
+/** True while the text so far could still become "(pass)". Until then nothing is shown. */
 export const couldStillBePass = (accumulated: string): boolean =>
     PASS_TOKEN.startsWith(accumulated.trim().toLowerCase());
 
-/**
- * Deterministic mention parse: every @token resolved against the member
- * roster (exact handle, no-space collapse, title — same rules as DM
- * handles). @everyone addresses all members. Returns unique bots in first
- * mention order; a bot not in the room is ignored (no ghost routing).
- */
+/** The bots named with @, each once, in order. @everyone is all of them. Names not in the room are ignored. */
 export const parseRoomMentions = (text: string, members: AgentBot[]): AgentBot[] => {
     if (/@everyone\b/i.test(text)) return [...members];
     const out: AgentBot[] = [];
@@ -63,9 +50,8 @@ export const parseRoomMentions = (text: string, members: AgentBot[]): AgentBot[]
 };
 
 /**
- * The room protocol section — replaces the 1:1 teammate-DM protocol for
- * group turns (byte-stable for a given member set so caching survives).
- * DM markers are explicitly OFF here: the room routes by @mention.
+ * The rules of the room for the prompt. Always the same text for the same members, so that the provider's cache works.
+ * Private messages are off here.
  */
 const buildRoomProtocolSection = (bot: AgentBot, members: AgentBot[]): string => {
     const others = members.filter(b => b.id !== bot.id);
@@ -82,11 +68,7 @@ const buildRoomProtocolSection = (bot: AgentBot, members: AgentBot[]): string =>
     ].join('\n');
 };
 
-/** Persona (system.md) + debate role (seatPersonaPrompt) + notes + room
- *  protocol. A bot with a role or trader instructions carries that persona
- *  into every room turn (Group Settings edits it); an unroled bot keeps the
- *  plain identity line — the room protocol, not the general-analyst desk
- *  mandate, is its default voice. */
+/** A bot's prompt in a room: who it is, its role and instructions, its notes, and the rules of the room. */
 export const buildRoomSystemPrompt = (
     bot: AgentBot,
     opts: { persona?: string | null; notes?: string | null; members: AgentBot[] },
@@ -102,10 +84,7 @@ export const buildRoomSystemPrompt = (
     return parts.join('\n\n');
 };
 
-/**
- * Render a member's turn: only the room entries newer than what they last
- * saw. Their own lines render as "You" so the model keeps perspective.
- */
+/** What a bot hasn't seen yet. Its own lines are marked "You". */
 export const renderRoomTurn = (botName: string, unseen: RoomEntry[]): string => {
     const lines = unseen.map(e => `${e.speaker === botName ? 'You' : e.speaker}: ${e.text}`);
     return `Messages in the room since you last spoke:\n${lines.join('\n')}\n\nYour turn, ${botName}:`;

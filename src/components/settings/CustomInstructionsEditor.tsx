@@ -1,12 +1,6 @@
 /**
- * CustomInstructionsEditor - CRUD UI for custom instruction sets.
- *
- * Extracted from SettingsMenu.tsx (Custom Instructions view).
- * Manages the Standard / Strict Mode / Pure AI instruction tabs,
- * the token-usage meter and the expandable instruction cards.
- *
- * Note: the active tab state is owned by the parent (SettingsMenu) so the
- * selected tab persists while navigating between settings views.
+ * The trader's own instructions, in the tabs Standard, Strict Mode and Pure AI, with how much space they take.
+ * SettingsMenu keeps the open tab.
  */
 
 import React, { useState, useMemo } from 'react';
@@ -171,8 +165,7 @@ const CustomInstructionsEditor: React.FC<CustomInstructionsEditorProps> = ({
                 </div>
                 <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
                     <div
-                        // Data-value motion: this animates the token-usage bar's width,
-                        // so the 500ms stays (ui-doctrine "Motion and density" exception).
+                        // Slower than usual on purpose, because it shows a value changing.
                         className={`h-full rounded-full transition-[width,background-color] duration-500 ease-[var(--ease-snappy)] ${totalWordCount > MAX_WORD_COUNT ? `${TONE.negative.solid}` : 'bg-accent'}`}
                         style={{ width: `${Math.min(100, (totalWordCount / MAX_WORD_COUNT) * 100)}%` }}
                     ></div>

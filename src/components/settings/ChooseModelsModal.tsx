@@ -1,10 +1,6 @@
 /**
- * ChooseModelsModal — the ONE floating modal over the in-pane Provider Editor.
- *
- * Shows every model discovered from a provider's `/models` endpoint with
- * instant search, filtered `Select all (N)` toggle, capability filter pills
- * (`All · Checked · Free · Vision · Tools`), monochrome capability tags, and
- * non-destructive `Update list` merge.
+ * Chooses from all models a provider offers, with search and filters. `Update list` keeps the settings of models that
+ * stay.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -33,7 +29,6 @@ const FILTER_TABS: ReadonlyArray<{ id: CatalogModalFilter; label: string }> = [
     { id: 'vision', label: 'Vision' },
     { id: 'tools', label: 'Tools' },
 ];
-
 
 export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
     providerName,

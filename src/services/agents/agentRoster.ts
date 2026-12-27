@@ -1,12 +1,6 @@
 /**
- * agentRoster — named bots and group chats.
- * A bot is a named teammate bound to one provider model ("select a
- * model in a provider"); it has its own face, title, description and
- * 1:1 chat. A group binds several bots into a room where one prompt
- * fans out to the members serially with an activity feed.
- *
- * Persistence: per-user localStorage keys + a tiny pub/sub so open
- * surfaces refresh on edits without a reload.
+ * The bots and group chats. A bot has a model, a face, a name, a description and a chat of its own. In a group, one
+ * message goes to all members, one after another. Stored per profile; open pages are told of changes.
  */
 
 import type { RolePreset } from '../../components/chat/pixelAvatars';
@@ -14,8 +8,7 @@ import type { BotFaceSpec } from '../../components/chat/BotFace';
 import { getActiveUsername } from '../../utils/activeUser';
 import { createEmitter } from '../../utils/emitter';
 
-/** Whose notebook a bot reads. Moved here with the bot type: it is the roster's
- *  field, and the legacy Preferences store that also declared it is gone. */
+/** Whose notes a bot reads. */
 export type BotMemoryScope = 'global' | 'personal' | 'isolated';
 
 export interface AgentBot {
@@ -27,16 +20,11 @@ export interface AgentBot {
     providerId: string;
     /** The model this bot thinks with (within providerId). */
     modelId: string;
-    /** Whose notebook this bot thinks with (WS-3.1). Absent/'global' reads the
-     *  shared book; 'isolated' keeps to its own notes, and nothing it learns
-     *  is retrieved by others. Carried over from the legacy HermesBot field —
-     *  without it the roster's scope contract was unimplementable, since the
-     *  turn sites had no field to read and hardcoded 'global'. */
+    /** 'global' or nothing: the shared notebook. 'isolated': only its own notes, which nobody else sees. */
     memoryScope?: BotMemoryScope;
     /** Free-text trader instructions. Absent = the general-analyst default. */
     customPrompt?: string;
-    /** Avatar: a built-in geometric face, our pixel roles, 'auto', or an
-     *  uploaded image clipped to a container shape (data URL). */
+    /** A built-in face, a pixel face, 'auto', or an uploaded image. */
     avatar:
         | { kind: 'face'; spec: BotFaceSpec }
         | { kind: 'pixel'; role: RolePreset }
@@ -86,9 +74,7 @@ const write = <T,>(prefix: string, items: T[], username?: string): void => {
     if (owner.toLowerCase() === getActiveUsername().toLowerCase()) rosterChanges.emit();
 };
 
-/** Raw localStorage is an unvalidated boundary: a corrupted or foreign backup
- *  can hold null/array rows. Both roster reads drop them rather than throwing
- *  from a useState initializer and taking the Agents surface down. */
+/** Stored data can be damaged. Broken rows are left out, or the page wouldn't open. */
 const isStoredRow = (row: unknown): row is Record<string, unknown> =>
     !!row && typeof row === 'object' && !Array.isArray(row);
 

@@ -1,8 +1,6 @@
 /**
- * useTradeRecords — the trader's trade records, live. It also completes legacy
- * rows that predate live tick tracking by reading public candles once and
- * saving them with the trade. Profile switches and slow initial reads are
- * isolated by username and generation so another profile's account never bleeds.
+ * The trader's trade records, always current. Older trades without best and worst price get them once from candles. A
+ * slow answer for another profile is dropped.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LoggedTrade } from '../types/trade';

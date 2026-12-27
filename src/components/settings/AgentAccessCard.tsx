@@ -1,9 +1,6 @@
 /**
- * Agent access — the trader's switch for the AGENT BRIDGE
- * (services/infrastructure/agentBridgeCore explains it). An agent on this
- * computer (Claude Code, Codex, Gemini CLI, any MCP client or a script) can use
- * the desk while this is on; what it may do is the scope chosen here, never
- * the agent's. Off by default; desktop only.
+ * The switch that lets agents on this computer, such as Claude Code or Codex, use August, and how much they may do. Off
+ * by default; only in the desktop app. See services/infrastructure/agentBridgeCore.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {

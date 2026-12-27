@@ -4,10 +4,7 @@ import { offlineQueue } from '../services/infrastructure/OfflineQueueService';
 import { devLog } from '../utils/devLog';
 import { isRecord } from '../utils/isRecord';
 
-/**
- * Rebuilds a File from a data URL so persisted chart images can be
- * re-dispatched through the vision pipeline (F4 re-run).
- */
+/** Turns a stored image back into a file, so that it can be sent again. */
 const dataUrlToFile = (dataUrl: string, filename: string): File => {
     const commaIdx = dataUrl.indexOf(',');
     const meta = commaIdx >= 0 ? dataUrl.slice(0, commaIdx) : '';
@@ -28,8 +25,7 @@ export function useOfflineQueueReplay(
     wasOffline: boolean,
     handleSendMessage: ReturnType<typeof useAnalysisPipeline>['handleSendMessage'],
 ): void {
-    // The queue's count lost its last reader with the content bar (1.3.1);
-    // the setter stays — the offline queue still reports its drain.
+    // Only the setter is used; the count isn't shown.
     const [, setPendingQueueCount] = useState<number>(0);
 
     useEffect(() => {
@@ -50,21 +46,9 @@ export function useOfflineQueueReplay(
             devLog('[OfflineQueue] Back online, processing queued requests...');
             offlineQueue.process({
                 onAnalysis: async (payload) => {
-                    // Re-dispatch queued analyses with their original charts
-                    // (dataURLs persisted at enqueue time). AWAIT the run's
-                    // promise: processQueue awaits this callback before it
-                    // removes the item, so the queued analysis is only
-                    // dropped once the pipeline run actually ENDS — previously
-                    // the fire-and-forget call resolved at the first internal
-                    // await and the item vanished the moment a run merely
-                    // STARTED (audit §2.3).
-                    //
-                    // Resolving is NOT the same as succeeding. handleSendMessage
-                    // catches a failing analysis internally (error bubble / rate
-                    // / quota) and resolves with { ok:false }; a bare await
-                    // would still dequeue that dead run. Throw on ok:false so
-                    // the existing retryCount / exponential-backoff / MAX_RETRIES
-                    // path applies instead of silently losing the work.
+                    // Sends a waiting analysis with its images. Wait for its end, because the queue removes it after
+                    // this. `ok: false` means it failed, so throw; then the queue tries again later instead of losing
+                    // it.
                     const queued = isRecord(payload) ? payload : {};
                     const urls = Array.isArray(queued.images)
                         ? queued.images.filter((url): url is string => typeof url === 'string')

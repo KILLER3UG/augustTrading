@@ -1,10 +1,6 @@
 /**
- * cliProviderBridge — lazy Tauri command client for read-only Local CLI
- * Subscription detection (`src-tauri/src/commands/cli_provider.rs`).
- *
- * Chat requests & cancellation for `apiFormat: 'local_cli'` flow directly
- * through `window.electronAPI.providerChat` / `cancelProviderChat` so they
- * share live `provider:chunk` streaming and Stop-button abort handling.
+ * Asks the desktop app which AI command lines are installed (`src-tauri/src/commands/cli_provider.rs`). Requests to
+ * them go through `window.electronAPI.providerChat`, like all others.
  */
 
 import { isTauriRuntime } from './tauriBridge';

@@ -1,16 +1,4 @@
-/**
- * CommandBarModal — the unified Ctrl+K command palette (v1.8.1).
- *
- * Strictly matte per DESIGN.md: `rounded-xl` on the deepest surface
- * (`bg-surface-page`), 1px hairlines, zero glassmorphism (no backdrop blur), rows
- * at the >= 28px hit-target floor, right-aligned monospace hotkey hints, and
- * GPU-only motion (`motion-popover-in`: opacity + translate3d).
- *
- * It is an UPGRADE of the old Ctrl+K = New chat chord, not a second listener:
- * App's one Ctrl+K handler opens this bar, and New Chat lives inside it as a
- * command. Data (the command list + ranking) lives in `utils/commandBarCore`;
- * execution stays with App, which holds each command's target.
- */
+/** The command bar on Ctrl+K. `utils/commandBarCore` has the list and the search, and the app carries the commands out. */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -36,8 +24,7 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
 
     const ranked = useMemo(() => filterAndRankCommands(items, query), [items, query]);
 
-    // A fresh snapshot per open: the query and the cursor start clean, and the
-    // input owns focus immediately (keyboard-first by contract).
+    // Starts empty each time, with the focus in the field.
     useEffect(() => {
         if (!open) return;
         setQuery('');
@@ -83,9 +70,7 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
         }
     };
 
-    // Group headers re-render wherever the ranked order crosses a group
-    // boundary — grouped as-built for an empty query, relevance-ordered (with
-    // their origin named) under a query.
+    // A heading wherever the group changes.
     let lastGroup: string | null = null;
 
     return (

@@ -1,17 +1,8 @@
-/**
- * Trade provenance — where a journal row came from.
- *
- * Staged on purpose (owner ruling 2026-10-29): the field lands now, and the
- * signal fold will be the first reader that acts on it. `imported` history is
- * user behaviour and must never confirm a playbook; `signal` is reserved for
- * the tape-resolved ledger. Nothing filters on it yet — that is the point of
- * this step, so the field exists before the behavior that needs it.
- */
+/** Where a trade in the journal came from: by hand, imported, or from a signal. */
 
 import type { TradeSource } from '../types/trade';
 
-/** A legacy row (no field) is a manual row: that is what every pre-field row
- *  was, and inventing a different default would relabel history. */
+/** Without a source it was made by hand. */
 export const normalizeTradeSource = (trade: { source?: TradeSource }): TradeSource =>
     trade.source ?? 'manual';
 
