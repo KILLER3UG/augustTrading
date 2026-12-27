@@ -1,18 +1,6 @@
 /**
- * journalOutcomeBridge — the tracker's one way to read and settle a journal
- * row without importing React.
- *
- * The journal's settlement funnel (`useTradeLogging.logTradeWithFeedback`)
- * owns the row update and every downstream side effect. The tracker runs
- * outside React, so the hook registers a bridge here for its lifetime:
- *
- *  · read  — what the journal currently says about a trade id (sync, ref-backed);
- *  · settle — hand the tracker's exit to the existing funnel, which merges it
- *             over the PENDING row and runs the notebook/calibration/insight
- *             legs exactly once.
- *
- * A missing bridge is NOT a settlement. The tracker keeps the closed position
- * and retries; the diagnosis queue waits for `journalSettledAt`.
+ * Lets the tracker read and settle journal rows. The rows are owned by React (`useTradeLogging`), so the app
+ * registers these functions while it is mounted. Without them nothing is settled, and the tracker tries again.
  */
 
 import type { LoggedTrade } from '../../types/trade';
@@ -24,19 +12,16 @@ import type {
 
 interface JournalOutcomeBridge {
     read: (tradeId: string) => JournalOutcomeSnapshot | null;
-    /** The full row, for the diagnosis packet (benchmark, regime, gate,
-     *  plan adherence, the model's own stated size). */
+    /** The full row, for the post-mortem's facts. */
     readTrade: (tradeId: string) => LoggedTrade | null;
     settle: (tradeId: string, settlement: JournalSettlement) => Promise<{ ok: boolean; error?: string }>;
-    /** Write the diagnosis's post-mortem onto the row and run the notebook
-     *  sync. A trader-authored note is preserved (`preserved: true`). */
+    /** Write the post-mortem on the row and update the notebook. A note the trader wrote is kept (`preserved`). */
     applyDiagnosis: (
         tradeId: string,
         diagnosis: TrackedDiagnosis,
         postMortem: string,
     ) => Promise<{ ok: boolean; error?: string; preserved?: boolean }>;
-    /** Record the closed trade in the notebook WITHOUT a lesson (a refusal, or
-     *  a diagnosis the row could not carry). */
+    /** Add the closed trade to the notebook without a lesson. */
     recordSettlement: (tradeId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
@@ -52,8 +37,7 @@ export const registerJournalOutcomeBridge = (next: JournalOutcomeBridge): (() =>
 export const readJournalOutcome = (tradeId: string): JournalOutcomeSnapshot | null =>
     bridge ? bridge.read(tradeId) : null;
 
-/** Distinguishes "no bridge yet" from "the bridge says the row is gone". A
- *  missing row may be cancelled as orphaned; a missing bridge must retry. */
+/** False means try again later. When it is true and a row is missing, that row was deleted. */
 export const hasJournalOutcomeBridge = (): boolean => bridge !== null;
 
 export const settleJournalTrade = async (

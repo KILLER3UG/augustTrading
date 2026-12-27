@@ -2388,6 +2388,9 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 // ─── 30. the tracked position — exit order, gaps, excursions, independence ───
 (() => {
     const pt = loadModule('src/services/tracking/positionTracker.ts');
+    const outcomes = loadModule('src/services/tracking/outcomeIndependence.ts');
+    const queueRules = loadModule('src/services/tracking/diagnosisQueue.ts');
+    const trackingTypes = loadModule('src/types/tracking.ts');
     const schema = loadModule('src/schemas/tracking.ts');
     const STEP = 5 * 60_000;
     const T0 = STEP * 100;
@@ -2502,7 +2505,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // The path is capped; decisive points survive and the loss is recorded.
     const longRun = Array.from({ length: 500 }, (_, i) => bar(i, 100, 101, 99, 100));
     const capped = run(base({ expiresAt: T0 + 1000 * STEP }), longRun, T0 + 501 * STEP);
-    ok('tracker: the timeline is capped hard', capped.position.timeline.length <= pt.TRACKED_TIMELINE_MAX_POINTS
+    ok('tracker: the timeline is capped hard', capped.position.timeline.length <= trackingTypes.TRACKED_TIMELINE_MAX_POINTS
         && capped.position.timelineDownsampled === true
         && capped.position.timelinePointsDropped > 0,
         JSON.stringify({ n: capped.position.timeline.length, dropped: capped.position.timelinePointsDropped }));
@@ -2603,44 +2606,44 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     const day2 = Date.UTC(2026, 0, 2, 0, 0);
     const w = (id, setup, openedAt, closedAt) => ({ id, setupKey: setup, openedAt, closedAt });
     ok('independence: same setup on the same day is not independent',
-        !pt.areIndependentOutcomes(w('a', 'breakout', day1, day1 + 3600_000), w('b', 'breakout', day1 + 7200_000, day1 + 10800_000)));
+        !outcomes.areIndependentOutcomes(w('a', 'breakout', day1, day1 + 3600_000), w('b', 'breakout', day1 + 7200_000, day1 + 10800_000)));
     ok('independence: the same setup on a different day is independent',
-        pt.areIndependentOutcomes(w('a', 'breakout', day1, day1 + 3600_000), w('b', 'breakout', day2, day2 + 3600_000)));
+        outcomes.areIndependentOutcomes(w('a', 'breakout', day1, day1 + 3600_000), w('b', 'breakout', day2, day2 + 3600_000)));
     ok('independence: different setups on the same day are independent',
-        pt.areIndependentOutcomes(w('a', 'breakout', day1, day1 + 3600_000), w('b', 'reversal', day1 + 7200_000, day1 + 10800_000)));
+        outcomes.areIndependentOutcomes(w('a', 'breakout', day1, day1 + 3600_000), w('b', 'reversal', day1 + 7200_000, day1 + 10800_000)));
     ok('independence: overlapping holding windows are never independent',
-        !pt.areIndependentOutcomes(w('a', 'a', day1, day1 + 7200_000), w('b', 'b', day1 + 3600_000, day1 + 10800_000)));
+        !outcomes.areIndependentOutcomes(w('a', 'a', day1, day1 + 7200_000), w('b', 'b', day1 + 3600_000, day1 + 10800_000)));
     // 17:00Z and 01:00Z are the SAME PHT day (UTC+8): the day key is PHT, not UTC.
     ok('independence: the day boundary is PHT, not UTC',
-        !pt.areIndependentOutcomes(
+        !outcomes.areIndependentOutcomes(
             w('a', 'breakout', Date.UTC(2026, 0, 1, 17, 0), Date.UTC(2026, 0, 1, 18, 0)),
             w('b', 'breakout', Date.UTC(2026, 0, 2, 1, 0), Date.UTC(2026, 0, 2, 2, 0)),
         ));
     ok('independence: only a terminal filled outcome has a window',
-        pt.outcomeWindowOf(base({ status: 'open' })) === null
-        && pt.outcomeWindowOf(win.position)?.id === 'pos-1');
+        outcomes.outcomeWindowOf(base({ status: 'open' })) === null
+        && outcomes.outcomeWindowOf(win.position)?.id === 'pos-1');
     ok('independence: the 3-outcome threshold is a greedy independent set',
-        pt.countIndependentOutcomes([
+        outcomes.countIndependentOutcomes([
             w('a', 'breakout', day1, day1 + 3600_000),
             w('b', 'breakout', day2, day2 + 3600_000),
             w('c', 'reversal', Date.UTC(2026, 0, 3), Date.UTC(2026, 0, 3) + 3600_000),
-        ]) === 3 && pt.MIN_INDEPENDENT_OUTCOMES === 3);
+        ]) === 3 && outcomes.MIN_INDEPENDENT_OUTCOMES === 3);
 
     // The diagnosis queue never drops overflow.
     const queue = Array.from({ length: 5 }, (_, i) => ({
         id: `q${i}`, tradeId: `t${i}`, queuedAt: i, attempts: 0, status: 'pending',
     }));
-    const first = pt.selectDiagnosisBatch(queue, 3);
-    const second = pt.selectDiagnosisBatch(first.remaining, 3);
+    const first = queueRules.selectDiagnosisBatch(queue, 3);
+    const second = queueRules.selectDiagnosisBatch(first.remaining, 3);
     ok('queue: the per-pass cap delays, never drops',
         first.batch.length === 3 && first.remaining.length === 2
         && second.batch.length === 2 && second.remaining.length === 0,
         JSON.stringify({ first: first.batch.length, left: first.remaining.length, second: second.batch.length }));
     ok('queue: a done item is not re-diagnosed',
-        pt.selectDiagnosisBatch([...queue, { id: 'done', tradeId: 't9', queuedAt: 9, attempts: 1, status: 'done' }], 9)
+        queueRules.selectDiagnosisBatch([...queue, { id: 'done', tradeId: 't9', queuedAt: 9, attempts: 1, status: 'done' }], 9)
             .batch.every(item => item.status === 'pending'));
     ok('queue: a stale running item is requeued after a restart',
-        pt.requeueStaleDiagnoses([
+        queueRules.requeueStaleDiagnoses([
             { id: 'r1', tradeId: 't1', queuedAt: 0, startedAt: 0, attempts: 1, status: 'running' },
         ], 20 * 60_000).every(item => item.status === 'pending'));
 

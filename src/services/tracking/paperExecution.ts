@@ -1,28 +1,16 @@
 /**
- * paperExecution — explicit simulated fill model and stats-isolation gate for
- * the Paper Execution Lane (Phase 6).
- *
- * August places no real orders, holds no exchange keys, and touches no live
- * account. When a trader approves a trade proposal in the paper lane, the
- * harness tracks it over live market prices using existing `positionTracker`,
- * `journalTracking`, and `journalOutcomeBridge` machinery, stamping
- * `simulated: true` and explicit fill assumptions (`feeBps`, `spreadBps`,
- * `slippageBps`, and `gap_open` fills) onto the proposal, tracked position,
- * and journal row.
- *
- * Simulated rows are strictly isolated from real performance statistics by
- * default (`filterTradesBySimulationMode(trades, 'real')`) so paper experiments
- * never contaminate real win-rate, expectancy, or calibration numbers.
+ * How simulated trades are filled and charged, and how they are kept apart from real ones. No order leaves the
+ * app here. Statistics count real trades only, unless the caller asks for simulated ones.
  */
 
 export interface PaperFillAssumptions {
-    /** Per-side taker/maker fee in basis points (e.g. 5 bps = 0.05% per leg). */
+    /** Fee per side in basis points (5 = 0.05%). */
     feeBps: number;
-    /** Full bid-ask spread in basis points (half-spread crossed on market fills). */
+    /** Full bid-ask spread in basis points. A market fill pays half of it. */
     spreadBps: number;
-    /** Adverse market-impact / execution slippage in basis points. */
+    /** Slippage against the trader, in basis points. */
     slippageBps: number;
-    /** Gap handling: when a candle opens past a stop or trigger, fill at the gap open. */
+    /** A bar that opens past the stop or the entry fills at its open. */
     gapFillMode: 'gap_open';
 }
 
@@ -35,7 +23,7 @@ export const DEFAULT_PAPER_FILL_ASSUMPTIONS: PaperFillAssumptions = {
 
 export type SimulationStatsMode = 'real' | 'simulated' | 'all';
 
-/** The receipt's second half, for a line that already opens with "Simulated". */
+/** For a line that already starts with "Simulated". */
 export const PAPER_EXECUTION_SCOPE = 'nothing executed on any exchange';
 export const PAPER_EXECUTION_RECEIPT = `Simulated — ${PAPER_EXECUTION_SCOPE}.`;
 
@@ -46,7 +34,7 @@ export interface PaperFillResult {
     feeBps: number;
     spreadBps: number;
     slippageBps: number;
-    /** Total one-way friction in bps (half-spread + slippage + fee). */
+    /** Fee, half the spread and slippage for one side, in basis points. */
     costBpsOneWay: number;
     summary: string;
 }
@@ -105,10 +93,7 @@ export const formatPaperFillAssumptions = (
 export const paperStatsExclusionNotice = (simulatedCount: number): string =>
     `Simulated excluded (${Math.max(0, Math.trunc(simulatedCount))})`;
 
-/**
- * Compute the simulated entry fill price, accounting for adverse gap-open,
- * half-spread crossing, and entry slippage.
- */
+/** The simulated entry fill, with half the spread and slippage added against the trader. */
 export const computePaperEntryFill = (input: {
     direction: 'Long' | 'Short';
     referencePrice: number;
@@ -122,7 +107,7 @@ export const computePaperEntryFill = (input: {
         ? input.barOpen
         : undefined;
 
-    // Gap-open: if the bar opens adversely past the trigger/entry, fill from the open.
+    // The bar opened past the entry on the worse side, so the fill is at the open.
     const gapAdjusted = open !== undefined && (isLong ? open > ref : open < ref);
     const base = gapAdjusted && open !== undefined ? open : ref;
     const priceFrictionBps = a.spreadBps / 2 + a.slippageBps;
@@ -144,11 +129,8 @@ export const computePaperEntryFill = (input: {
 };
 
 /**
- * Compute the simulated exit fill price.
- * - Stop (`'sl'`) and manual exits cross the spread, suffer slippage, and fill
- *   at the bar open when the bar gaps adversely through the stop level.
- * - Target (`'tp'`) exits fill at the target (or better gap open) with half-spread
- *   and slippage applied only on market/stop exits.
+ * The simulated exit fill. A stop or manual exit pays half the spread and slippage, and fills at the open when
+ * the bar opens past the level. A target fills at its price, or at a better open.
  */
 export const computePaperExitFill = (input: {
     direction: 'Long' | 'Short';
@@ -196,10 +178,7 @@ export const computePaperExitFill = (input: {
     };
 };
 
-/**
- * Compute gross R, explicit round-trip cost R (2×fee + spread + slippage), and net R
- * for a simulated paper trade.
- */
+/** Gross R, the round-trip cost in R (two fees, spread and slippage) and net R of a simulated trade. */
 export const computePaperNetR = (input: {
     entryPrice: number;
     exitPrice: number;

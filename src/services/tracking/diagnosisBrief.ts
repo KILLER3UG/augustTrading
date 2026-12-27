@@ -1,24 +1,7 @@
 /**
- * diagnosisBrief — the one read that carries a stored post-mortem forward.
- *
- * The tracked-position loop writes a diagnosis on every close
- * (`postMortemDiagnosis.ts`). This module is the OTHER half: the last recorded
- * lesson on an instrument, fed into the next read of that instrument — the
- * ordinary dock answer, the pipeline's context bundle, and the `emit_signal`
- * receipt — so the loop's memory reaches the model instead of sitting in a
- * journal nobody re-opens.
- *
- * It mints nothing. It was a section of `diagnosisSkillCluster.ts`, which also
- * held the rule that turned three outcomes into a tentative skill; that
- * lifecycle is deleted (2026-11-05, owner ruling: a skill is a document written
- * by `skill_write` or by the trader) and this read is all that survived of it.
- *
- * Three rules the callers depend on:
- *   - a REFUSED diagnosis carries no lesson and is skipped — "no lesson" is not
- *     a lesson, and quoting one would invent a memory;
- *   - the block is framed REFERENCE ONLY, in the receipt's own words, because a
- *     diagnosis that reads as a rule would be a second veto path;
- *   - a failed store read costs the section, never the turn.
+ * The last lesson recorded on a coin, added to the next question about that coin. It is marked as reference
+ * only, so it never works as a rule or a veto. Refused post-mortems have no lesson and are skipped. If the store
+ * cannot be read, the section is left out.
  */
 
 import type { TrackedDiagnosis, TrackedPosition } from '../../types/tracking';
@@ -28,7 +11,7 @@ import { readDiagnoses, readTrackedPositions } from './positionStore';
 export interface DiagnosisBrief {
     outcome: TrackedDiagnosis['outcome'];
     primaryChange: string;
-    /** The lesson and trigger, clipped — a receipt line, not the full note. */
+    /** The lesson and its trigger, shortened to one line each. */
     lesson: string;
     when: string;
     at: string;
@@ -39,7 +22,7 @@ const clip = (text: string, max: number): string => {
     return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 };
 
-/** The most recent stored diagnosis for one instrument, in receipt form. */
+/** The newest lesson for one coin, or null. */
 export const latestDiagnosisBrief = (
     diagnoses: readonly TrackedDiagnosis[],
     positions: readonly TrackedPosition[],
@@ -62,8 +45,7 @@ export const latestDiagnosisBrief = (
     };
 };
 
-/** The prompt-facing block for an instrument's last stored diagnosis, or ''
- *  when none is stored or the store is unreadable. */
+/** The prompt section for a coin's last lesson, or '' when there is none. */
 export const diagnosisBriefBlock = async (symbol: string): Promise<string> => {
     const sym = (symbol || '').trim().toUpperCase();
     if (!sym) return '';

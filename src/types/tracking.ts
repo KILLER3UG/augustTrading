@@ -1,47 +1,31 @@
 /**
- * The tracked-position vocabulary.
+ * The types of trade tracking. A TrackedPosition follows one plan over the bars until it closes, so that a
+ * journal trade (the trader's decision) or a signal (the desk's call) can be graded afterwards.
  *
- * A TrackedPosition is the harness's own record of ONE plan followed until it
- * closes. It is not a LoggedTrade (the journal records the trader's decision)
- * and not a SignalRecord (the ledger records the desk's call); it is the live
- * state that lets either be graded against the tape after the fact.
- *
- * TWO RULES this file encodes:
- *  · MFE is >= 0 and MAE is <= 0, both in R, both measured over the HELD
- *    window only. `null` means "not measured" and must never print as 0.
- *  · A gap is a CONDITION of an exit, not a sixth reason: a stop hit through a
- *    gap is still `reason: 'stop'` with `gapAtOpen: true`, so the reason and
- *    the fill quality stay separately readable.
+ * - MFE is never below 0 and MAE never above 0, both in R, while the position was held. Null means not measured.
+ * - A gap is not an exit reason. A stop hit through a gap is still `stop`, with `gapAtOpen: true`.
  */
 
 type TrackedSource = 'signal' | 'journal';
 
-/** `pending_entry` is a plan whose limit has not been touched. `cancelled` is
- *  a plan that never filled (or an inverted plan the resolver refused); it is
- *  not a win or a loss and must not enter a win rate. */
+/** `cancelled` is a plan that never filled or was not valid. It is not a win or a loss and stays out of win rates. */
 export type TrackedStatus = 'pending_entry' | 'open' | 'closed' | 'expired' | 'cancelled';
 
 type TrackedDirection = 'long' | 'short';
 
 export type ExitReason = 'target' | 'stop' | 'expiry' | 'manual';
 
-/** How the bar that decided the exit was ordered. `stop-first` is the
- *  conservative policy when the order is unknowable, never a claim that the
- *  stop actually traded first. */
+/** How the bar that decided the exit was read. `stop-first` is the rule when the order cannot be known. */
 export type SameCandleResolution = 'single-level' | 'stop-first' | 'ordered-1m';
 
 export type DiagnosisOutcome = 'win' | 'loss' | 'breakeven';
 
-/** The one thing the post-mortem says should change. The prose field says
- *  what; this field makes the diagnosis filterable and makes a cluster of
- *  lessons countable. */
+/** The one thing the post-mortem would change, as a value that can be counted and filtered. */
 export type DiagnosisChange = 'entry' | 'stop' | 'target' | 'sizing' | 'skip' | 'hold';
 
 export type DiagnosisRefusal = 'thin-tape' | 'no-lesson' | 'malformed';
 
-/** One closed 5m bar on the path. `decisive` marks a bar the diagnosis must
- *  keep when the path is downsampled (entry, MFE, MAE, exit, a bar after a
- *  gap). */
+/** One closed 5m bar. A `decisive` bar (entry, MFE, MAE, exit, after a gap) is kept when the path is shortened. */
 export interface TrackPoint {
     t: number;
     o: number;
@@ -52,9 +36,7 @@ export interface TrackPoint {
     decisive?: boolean;
 }
 
-/** A higher-timeframe/context reading. `spread` and `news` are optional
- *  because the app only has them when they were captured at the time; an
- *  absent field is "not captured", never zero. */
+/** A higher-timeframe reading. A missing field was not captured; it is never zero. */
 export interface TrackedContextPoint {
     at: number;
     timeframe: '15m' | '1h' | '4h' | '1d';
@@ -70,155 +52,135 @@ export interface TrackedContextPoint {
     news?: string[];
 }
 
-/** What the model saw when the plan was made. Kept small on purpose: a
- *  pointer to the analysis and the thesis is enough; the full transcript
- *  already lives in the conversation store. */
+/** What the model knew when the plan was made, kept short. The full text is in the conversation. */
 interface TrackedEntryContext {
     thesis: string;
     evidenceRefs: string[];
     model?: string;
     provider?: string;
     promptVersion?: string;
-    /** The setup family used by independence/dedupe. Signals have none, so a
-     *  caller falls back to `symbol|direction`. */
+    /** The setup family. Signals have none, so `symbol|direction` is used for them. */
     family?: string;
-    /** The originating run, for skill attribution. */
+    /** The run that made the plan, to credit its skills. */
     runId?: string;
-    /** The skills that rode the prompt on the entry turn. */
+    /** The skills in the prompt on that turn. */
     injectedSkills?: string[];
-    /** A compact snapshot of the inputs the seat read at entry. */
+    /** A few of the inputs at entry. */
     snapshot?: Record<string, unknown>;
 }
 
 export interface TrackedExit {
     reason: ExitReason;
-    /** The fill, after a gap adjustment where one applied. */
+    /** The fill, after any gap. */
     price: number;
-    /** Bar open time of the deciding bar. */
+    /** Open time of the bar that decided the exit. */
     at: number;
     sameCandle: SameCandleResolution;
-    /** True when the same bar touched both levels and no complete 1m series
-     *  could order them. The policy is stop-first; the flag says it was a
-     *  policy, not an observation. */
+    /** One bar touched both levels and no complete 1m series could order them, so the stop was counted. */
     ambiguous: boolean;
-    /** True when the deciding bar opened beyond the level (a stop fills
-     *  worse, a target fills better). */
+    /** The bar opened past the level: a stop fills worse, a target better. */
     gapAtOpen: boolean;
-    /** Closed bars read for this resolution. */
     barsRead: number;
-    /** Gross price-measured R, before costs. Null when unmeasurable. */
+    /** Gross R before costs. Null when it cannot be measured. */
     realizedR: number | null;
-    /** Round-trip cost in R. Null when the cost model cannot compute it. */
+    /** Round-trip cost in R. Null when it is not known. */
     costR: number | null;
-    /** realizedR − costR, or null. */
+    /** `realizedR` minus `costR`, or null. */
     netR: number | null;
-    /** True only for the signal cost model, which includes assumed slippage.
-     *  The journal cost model is fee-only and labels slippage as not modelled. */
+    /** True when the cost includes assumed slippage. The fee-only cost model leaves it out. */
     slippageModeled: boolean;
 }
 
 export interface TrackedPosition {
     id: string;
     source: TrackedSource;
-    /** `SignalRecord.id` or the journal trade/plan id. */
+    /** The signal's id or the journal trade's id. */
     sourceId: string;
     symbol: string;
     direction: TrackedDirection;
     entry: number;
     stop: number;
-    /** One target for a signal; the ladder for a journal trade. */
+    /** One target for a signal, one or more for a journal trade. */
     targets: number[];
     expiresAt?: number;
-    /** Planned size, journal only. Signals omit it rather than inventing one. */
+    /** Planned size, for journal trades only. */
     size?: number;
     leverage?: number;
     plannedRiskUsd?: number;
     plannedNotionalUsd?: number;
     status: TrackedStatus;
-    /** When the decision was made (signal emission time, or the journal plan
-     *  time), NOT when this row was written. */
+    /** When the decision was made, not when this record was written. */
     openedAt: number;
     closedAt?: number;
-    /** Bar open time of the bar that filled the entry. */
+    /** Open time of the bar that filled the entry. */
     entryBarTime?: number;
-    /** True when the trader confirmed the entry (a logged journal trade).
-     *  False for a signal or a plan waiting on a limit touch. */
+    /** True when the trader confirmed the entry. False while a plan or signal waits for its price. */
     entryConfirmed: boolean;
-    /** True when the entry candle's open was not already executable, so its
-     *  extremes may include price action before the fill. */
+    /** The entry bar's high or low may come from before the fill. */
     entryBarAmbiguous?: boolean;
     entryContext: TrackedEntryContext;
     cursor: {
         lastClosedBarTime: number;
         timeframe: '5m';
     };
-    /** Max favourable excursion, in R, >= 0. Null = unmeasured. */
+    /** Best move in R, 0 or more. Null means not measured. */
     mfeR: number | null;
-    /** Max adverse excursion, in R, <= 0. Null = unmeasured. */
+    /** Worst move in R, 0 or less. Null means not measured. */
     maeR: number | null;
     mfePrice: number | null;
     maePrice: number | null;
     mfeAt: number | null;
     maeAt: number | null;
-    /** Closed bars read for the lifetime of this position. */
+    /** Closed bars read so far. */
     barsRead: number;
-    /** Bar open times of missing 5m bars inside the tracked window, capped. */
+    /** Open times of missing 5m bars, up to a cap. */
     gaps: number[];
-    /** False when the fetched tape starts after the entry window; the exit is
-     *  then NOT resolvable from this tape. */
+    /** False when the bars start after the entry window, so the exit cannot be read from them. */
     tapeCoversWindow: boolean;
-    /** Decisive bars plus a downsampled path, capped at
-     *  `TRACKED_TIMELINE_MAX_POINTS`. */
+    /** The path, up to `TRACKED_TIMELINE_MAX_POINTS`, decisive bars first. */
     timeline: TrackPoint[];
     timelineDownsampled: boolean;
     timelinePointsDropped: number;
-    /** Higher-timeframe/context readings, capped at
-     *  `TRACKED_CONTEXT_MAX_POINTS`. */
+    /** Up to `TRACKED_CONTEXT_MAX_POINTS` readings. */
     context: TrackedContextPoint[];
     contextDownsampled: boolean;
     exit?: TrackedExit;
-    /** Journal only: when the journal row itself reached a settled outcome.
-     *  A diagnosis is queued only after this is set, so the post-mortem and
-     *  the journal row cannot disagree about whether the trade closed. */
+    /** When the journal row got its result. The post-mortem waits for this, so the two always agree. */
     journalSettledAt?: number;
     diagnosisId?: string;
     skillIds?: string[];
-    /** A recorded disagreement with the deterministic resolver, or a reason a
-     *  plan was refused. Never silently overwritten. */
+    /** A disagreement with the journal or the signal ledger, or why the plan was refused. */
     discrepancy?: string;
-    /** Paper execution lane (Phase 6): true when tracking a simulated paper trade. */
+    /** True for a paper trade. */
     simulated?: boolean;
-    /** Explicit fee/spread/slippage/gap-open fill assumptions for a simulated trade. */
+    /** The fees, spread and slippage assumed for a paper trade. */
     fillAssumptions?: import('./analysis').PaperFillAssumptions;
     version: 1;
 }
 
-/** What the journal currently says about a tracked row, read through the
- *  bridge the app mounts. `null` from the bridge means the row is not present. */
+/** What the journal says about a tracked row. Null means the row does not exist. */
 export interface JournalOutcomeSnapshot {
     outcome: 'PENDING' | 'WIN' | 'LOSS' | 'ENTRY_NOT_HIT' | 'SKIPPED';
     resolvedAt?: string;
 }
 
-/** The tracker's settlement payload for a journal row. The journal's existing
- *  funnel turns this into the row's outcome, R, costs and excursions. */
+/** The result the tracker gives to a journal row. */
 export interface JournalSettlement {
     outcome: 'WIN' | 'LOSS';
     exitPrice?: number;
     exitAt?: number;
-    /** ISO timestamp when the outcome became known (the exit bar's close). */
+    /** ISO time when the exit bar closed. */
     resolvedAt: string;
     realizedR?: number;
     costR?: number;
     netR?: number;
-    /** RAW price percent; the journal applies leverage once. */
+    /** Raw price percent; the journal applies leverage. */
     excursions?: { maePercent: number; mfePercent: number };
-    /** The structured knowable/post-resolution split measured by the tracker. */
+    /** What was known at entry and what happened after it. */
     resolutionRecord?: import('./trade').TradeResolutionRecord;
 }
 
-/** The six fields the post-mortem prompt asks for, plus the two the existing
- *  skill parser needs (`when`/`action`). `noLesson` is the honest decline. */
+/** The model's answer. `noLesson` means the trade teaches nothing. */
 interface TrackedDiagnosisAnswer {
     outcome: DiagnosisOutcome;
     whatHappened: string;
@@ -233,35 +195,31 @@ interface TrackedDiagnosisAnswer {
     noLesson?: boolean;
 }
 
-/** The stored diagnosis: the answer plus provenance. */
+/** A stored post-mortem: the answer and where it came from. */
 export interface TrackedDiagnosis extends TrackedDiagnosisAnswer {
     id: string;
     tradeId: string;
     source: TrackedSource;
-    /** The outcome the MODEL claimed. The stored `outcome` is the tape's /
-     *  journal's authoritative one; this field keeps a disagreement visible
-     *  instead of letting the model overrule a measured result. */
+    /** The outcome the model claimed. `outcome` is the measured one and always wins. */
     modelOutcome?: DiagnosisOutcome;
     evidenceCount: number;
     model?: string;
     provider?: string;
     promptVersion?: string;
-    /** Hash of the exact packet the model read. */
+    /** Hash of the exact text the model read. */
     packetHash?: string;
     createdAt: string;
-    /** True until the evidence threshold is met. */
+    /** True when the record has gaps or the model disagreed with the measured outcome. */
     tentative: boolean;
-    /** Present only on a refused diagnosis; a refusal is a record, not a gap. */
+    /** Set when there is no lesson, with the reason. */
     refusal?: DiagnosisRefusal;
 }
 
-/** One diagnosis waiting for a model call. Overflow from the per-pass cap
- *  stays here; it is never dropped because a pass was busy. */
+/** One trade waiting for its post-mortem. */
 export interface DiagnosisQueueItem {
     id: string;
     tradeId: string;
-    /** Source of the tracked position. Optional on rows queued before the
-     *  field existed; a missing position can then still be attributed. */
+    /** Missing on older rows. Used when the position itself is gone. */
     source?: TrackedSource;
     queuedAt: number;
     attempts: number;
@@ -271,18 +229,16 @@ export interface DiagnosisQueueItem {
     finishedAt?: number;
 }
 
-/** A closed outcome as the independence rule sees it. */
+/** A closed trade as the independence rule sees it. */
 export interface TrackedOutcomeWindow {
     id: string;
-    /** The setup family, or `symbol|direction` when no family was recorded. */
+    /** The setup family, or `symbol|direction` when there is none. */
     setupKey: string;
     openedAt: number;
     closedAt: number;
 }
 
-/** One independent outcome counted toward a tentative skill. The counts are
- *  already converted to the skill ledger's units; the skill writer must not
- *  recompute them from a different price. */
+/** One closed trade counted as evidence for a skill, already in the skill ledger's units. */
 export interface DiagnosisSkillEvidence {
     tradeId: string;
     outcome: 'win' | 'loss';
@@ -298,14 +254,12 @@ export interface DiagnosisSkillEvidence {
     };
 }
 
-/** Hard per-position cap on the stored path. Decisive bars are retained
- *  first; the rest is an even sample. */
+/** Most points stored on one path. */
 export const TRACKED_TIMELINE_MAX_POINTS = 240;
 
-/** Hard per-position cap on higher-timeframe context readings. */
+/** Most higher-timeframe readings stored on one position. */
 export const TRACKED_CONTEXT_MAX_POINTS = 60;
 
-/** Closed positions kept on disk; open positions are never pruned. The
- *  diagnoses are the audit trail and are NOT count-pruned. */
+/** Finished positions kept in the store. Open ones are always kept. */
 export const TRACKED_MAX_CLOSED_POSITIONS = 100;
 
