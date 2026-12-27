@@ -22,7 +22,7 @@ import {
     formatSessionPlanAppliedForModel, formatSessionPlanRevertedForModel, readActiveSessionPlan,
     type SessionPlanProposal,
 } from '../services/trade/sessionPlan';
-import { formatRuleAppliedForModel, pruneExpiredRules } from '../services/learning/tradeRules/activeRules';
+import { formatRuleAppliedForModel, formatRuleRevertedForModel, pruneExpiredRules } from '../services/learning/tradeRules/activeRules';
 import {
     confirmRuleProposal, dismissRuleProposal, revertRuleProposal, type RuleProposal,
 } from '../services/learning/tradeRules/ruleProposals';
@@ -192,8 +192,9 @@ export const useProposalHandlers = ({
         dismissRuleProposal(proposal.id, currentUser());
     }, []);
 
-    const handleRevertRuleProposal = useCallback((proposal: RuleProposal): void => {
-        revertRuleProposal(proposal.id, currentUser());
+    const handleRevertRuleProposal = useCallback((proposal: RuleProposal, sessionId?: string): void => {
+        if (!revertRuleProposal(proposal.id, currentUser())) return;
+        chatStore.queueHarnessSignal(formatRuleRevertedForModel(proposal), sessionId);
     }, []);
 
     useEffect(() => {
