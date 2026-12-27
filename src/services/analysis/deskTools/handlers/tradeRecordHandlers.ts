@@ -13,7 +13,7 @@ import { type SimulationStatsMode, countSimulatedTrades, filterTradesBySimulatio
 import { rejectedResult } from '../toolResults';
 import { asString, asSymbol, importMarketTools } from '../internal';
 import type { DeskToolHandlers } from '../types';
-import { resolveExistingTargetProfile } from './profileHandlers';
+import { resolveExistingTargetProfile } from './targetProfile';
 import * as jt from '../../journalTools';
 
 /** Reads of the trader's journal. */

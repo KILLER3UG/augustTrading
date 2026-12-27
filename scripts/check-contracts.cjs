@@ -8709,7 +8709,7 @@ const checkPaperBroker = () => {
     ok('paper: both names are granted to the Chat seat',
         /'paper_account',\s*'paper_order'/.test(read('src/services/trade/chatSurface/surfaceTools.ts')));
     ok('paper: both tools have a dispatch case and a result budget',
-        /'paper_account', 'paper_order'/.test(readDeskModule('toolTable.ts'))
+        /async paper_account\([\s\S]*async paper_order\(/.test(readDeskModule('handlers/paperHandlers.ts'))
         && /paper_account:\s*2200/.test(desk) && /paper_order:\s*1600/.test(desk));
     const cacheable = loadModule('src/utils/toolKinds.ts').CACHEABLE_TOOLS;
     ok('paper: the write tool is NOT cacheable (a replayed fill would be a lie)',
