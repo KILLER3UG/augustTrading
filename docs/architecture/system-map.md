@@ -1179,6 +1179,11 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   (`src/services/infrastructure/agentSettingsCatalog.ts` › `TRADER_ONLY`). August's own seat has
   neither tool, so it still cannot move the caps on the paper account it trades. A new control in
   Settings gets a row in that catalogue or a line in that list.
+- **Profiles for agents.** `profile_setup` gives an agent its own profile, and the session stays on it
+  (`src/services/infrastructure/agentProfileBinding.ts` › `requestedProfile`). Paper orders, signals and
+  memory then go there. `desk_settings_write` reaches more settings than `settings_update`, for any
+  profile, under the same rules (`src/services/analysis/deskTools/handlers/traderOnlySettings.ts` ›
+  `whyTraderOnly`). August's own AI cannot use it.
 - **Any chat.** `desk_state` lists the desk chats, the saved conversations and the bots;
   `desk.read` returns a chat as the trader sees it (`src/services/trade/savedChats.ts` ›
   `wholeChat`). `desk.ask` goes to the chat on screen, or opens the `chat`, `bot` or `newChat` it

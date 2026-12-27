@@ -276,9 +276,17 @@ fn run_parallel_steps<D: Desk>(
     session: &str,
     timeout_ms: u64,
 ) -> Vec<StepOutcome> {
+    let default_profile = std::env::var("AUGUST_PROFILE")
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
     let one = |(name, interval, arguments): &(String, Option<String>, Value)| {
+        let mut params = json!({ "name": name, "arguments": arguments, "session": session });
+        if let Some(ref p) = default_profile {
+            params["defaultProfile"] = json!(p);
+        }
         let result = desk
-            .call("tools.call", json!({ "name": name, "arguments": arguments, "session": session }), timeout_ms)
+            .call("tools.call", params, timeout_ms)
             .unwrap_or_else(|error| json!({ "ok": false, "content": error }));
         StepOutcome { name: name.clone(), interval: interval.clone(), code: tool_exit(&result), result }
     };
@@ -340,9 +348,23 @@ pub fn run_analyze<D: Desk>(
 
 /// Run `signal_list` and `signal_track_record` concurrently in one round trip.
 pub fn run_signals<D: Desk>(desk: &D, session: &str, timeout_ms: u64) -> (Vec<StepOutcome>, u8) {
+    run_signals_for_profile(desk, session, timeout_ms, None)
+}
+
+/// Profile-aware variant of `run_signals`.
+pub fn run_signals_for_profile<D: Desk>(
+    desk: &D,
+    session: &str,
+    timeout_ms: u64,
+    profile: Option<&str>,
+) -> (Vec<StepOutcome>, u8) {
+    let args = match profile.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(p) => json!({ "profile": p }),
+        None => json!({}),
+    };
     let specs = vec![
-        ("signal_list".to_owned(), None, json!({})),
-        ("signal_track_record".to_owned(), None, json!({})),
+        ("signal_list".to_owned(), None, args.clone()),
+        ("signal_track_record".to_owned(), None, args),
     ];
     let outcomes = run_parallel_steps(desk, &specs, session, timeout_ms);
     let worst = outcomes.iter().map(|s| s.code).max().unwrap_or(0);

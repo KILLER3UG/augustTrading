@@ -362,8 +362,10 @@ A rule that survives only because it sounds wise is not in this playbook.
 
 ## Clock A evidence (2020-2024)
 
-**No rule here passed. All five were rejected, including the full 2-step gate.** Measured by
-`quant/amt_backtest.py` on 8 blue-chip perps (BTC, ETH, SOL, XRP, DOGE, LINK, LTC, BCH), 30m bars, 2020-01-01 to 2024-12-31,
+**No rule here passed. All eight were rejected, including the full 2-step gate and the appendix
+rules.** Measured by `quant/amt_backtest.py` (`H-AMT-12`–`H-AMT-16`) and
+`quant/amt_appendix_backtest.py` (`H-AMT-17`–`H-AMT-19`) on 8 blue-chip perps (BTC, ETH, SOL, XRP,
+DOGE, LINK, LTC, BCH), 2020-01-01 to 2024-12-31,
 entry at the next bar's open, stop checked before target, funding charged. Results are in R (1 R = the
 stop distance), at a 14 bps and a 30 bps round trip.
 
@@ -374,21 +376,51 @@ stop distance), at a 14 bps and a 30 bps round trip.
 | Breakout + volume | `H-AMT-14` | 25,983 | -0.004 (t -0.29) | -0.203 | -0.430 | 33% | 0/5 | 0.00 | REJECTED | `no_edge`: gross result is noise |
 | Order block / FVG / CHoCH + volume | `H-AMT-15` | 10,932 | +0.009 (t +0.50) | -0.188 | -0.412 | 34% | 0/5 | 0.00 | REJECTED | `no_edge`: gross result is noise |
 | EMA9 cross + volume | `H-AMT-16` | 29,727 | +0.028 (t +2.47) | -0.181 | -0.422 | 34% | 0/5 | 0.00 | REJECTED | `execution_context`: small gross gain, smaller than costs |
+| Hidden delta-vs-candle divergence (30m) | `H-AMT-17` | 713 | -0.121 (t -2.33) | -0.254 | -0.412 | 30% | 0/5 | 0.00 | REJECTED | `trap`: loses before costs without Step 2 confirmation |
+| Direct order-flow override at VAH/VAL (≤ 0.5 ATR) | `H-AMT-18` | 1,896 | +0.044 (t +1.17) | -0.104 | -0.281 | 36% | 0/5 | 0.00 | REJECTED | `no_edge`: gross noise, negative net after fees |
+| 6:1 MTF EMA9 pullback (90m → 15m proxy) | `H-AMT-19` | 63,000 | +0.009 (t +1.12) | -0.308 | -0.669 | 33% | 0/5 | 0.00 | REJECTED | `no_edge`: gross noise; 15m fees crush it (5m drag is worse) |
 
 - **To pass**, a rule needed all of: net R above 0 at 30 bps, at least 4 of 5 positive years, and a
-  Deflated Sharpe probability of at least 0.95 after 117 trials.
+  Deflated Sharpe probability of at least 0.95 after all cumulative trials (`117` for
+  `H-AMT-12`–`H-AMT-16`; `120` for `H-AMT-17`–`H-AMT-19`).
 - **Costs are not the whole story.** The 2-step gate's gross result is itself indistinguishable from
-  zero, so cheaper execution alone would not rescue it.
+  zero, and fading single-bar hidden delta-vs-candle divergence (`H-AMT-17`) loses `-0.121 R` gross
+  (`t -2.33`) before fees.
+- **90m → 15m is an optimistic proxy for 30m → 5m scalping.** Canonical perp parquet starts at 15m
+  (`5m.parquet` is absent), so `H-AMT-19` resampled 6 closed 15m bars to 90m (exact 6:1 ratio).
+  Because 15m ATR is wider than 5m ATR, 14/30 bps fees are milder on 90m → 15m than on 30m → 5m, yet
+  net R was still `-0.308` / `-0.669`.
 - **`t` is clustered by day**, because several coins signalling together are close to one bet.
 - **The live default is not exactly what was measured.** The backtest confirms on the next 30m bar;
   the snapshot defaults to a 15m confirming bar, which can fire earlier. `--tf-trigger 30m` gives the
   measured rule, and a parity test holds the detector to it.
 - **Not measured:** model 3 (LVN breakout continuation) as written, the pause after a streak, partial
-  exits, discretionary reads of the 4 branches, any coin outside the 8, and the daily K2 crossover
+  exits, discretionary reads of the 4 branches, raw 30m → 5m klines, any coin outside the 8, and the daily K2 crossover
   test (`NOT_RUN`: it needs the 30-coin daily panel).
 - **Changed after a first look at the results:** the order-block bar, the class labels, and booking
-  profit on the exit day. The pass rule did not change, and every rule was rejected before and after.
+  profit on the exit day (`H-AMT-12`–`H-AMT-16`). `H-AMT-17`–`H-AMT-19` were pre-registered with zero post-result changes. The pass rule did not change, and every rule was rejected before and after.
 - 2025 and later data stays sealed: it is opened only for a rule that passes here, and none did.
 
 A rule with no PASS above is not an edge: it can structure the read, but it never justifies an
 expected return.
+
+## 13. Agent & curator prompt contract
+
+When wrapping this playbook into a local small-model prompt (3B–4B / SFT) or a creator-curation workflow:
+
+1. **Deterministic code computes, the model narrates.** `august_offline_amt_snapshot` computes `action`,
+   `bias`, `entry_gate_step1_anomaly`, `entry_gate_step2_confirm`, `btc_state`, `streak_state` and
+   `missing_feeds`; `august_offline_trade_math` computes R:R, size and liquidation;
+   `august_offline_csmf_gate` enforces Lane 1 authority. A small model never overrides a
+   `WAIT`/`WATCH`/`PAUSE_TRADING` action and never does mental arithmetic.
+2. **Action enum includes `WATCH`.** Valid actions are `WAIT`, `WATCH`, `LONG_SETUP`, `SHORT_SETUP`,
+   `PAUSE_TRADING`. Every `null` field in `missing_feeds` keeps the regime leg at `WAIT` and must
+   appear in SFT training examples so small models never fabricate `btc_dominance_pct` or
+   `liquidation_imbalance`.
+3. **No unquantified overrides.** Entering on single-bar hidden delta-vs-candle divergence (`H-AMT-17`,
+   `trap`) or bypassing Step 2 without a bounded distance rule (`H-AMT-18`, `no_edge`) failed Clock A;
+   do not add discretionary bypass clauses to small-model prompts.
+4. **Curator 4-step gate.** `quant/creator_curator.py` runs Noise Filter → JSON Rule Cards
+   (`CARD_FIELDS`) → read-only Conflict Digest (`PENDING_CLOCK_A`), and never edits this playbook. Any
+   candidate rule must clear the Clock A backtest gate (recorded in `quant/research_ledger.jsonl`)
+   before promotion or SFT use.

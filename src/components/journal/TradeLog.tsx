@@ -425,7 +425,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                 trade={detailTrade}
                 onBack={() => setDetailTradeId(null)}
                 modelIdToName={modelIdToName}
-                username={username}
+                username={detailTrade.profileUsername || username}
             />
         );
     }

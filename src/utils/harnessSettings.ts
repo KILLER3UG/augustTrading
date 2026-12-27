@@ -241,13 +241,15 @@ export const saveHarnessSettings = (next: Partial<HarnessSettings>): HarnessSett
             : current.preTradeHooks,
     };
     try {
-        const serialized = JSON.stringify(merged);
-        localStorage.setItem(KEY, serialized);
-        cachedRawSnapshot = serialized;
-        cachedSettingsSnapshot = merged;
+        localStorage.setItem(KEY, JSON.stringify(merged));
     } catch { /* ignore */ }
-    settingsChanges.emit(merged);
-    return merged;
+    // Re-read through getHarnessSettings() so every numeric clamp & enum rule
+    // applies immediately to the live cached snapshot (never exposes unclamped inputs).
+    cachedRawSnapshot = undefined;
+    cachedSettingsSnapshot = null;
+    const normalized = getHarnessSettings();
+    settingsChanges.emit(normalized);
+    return normalized;
 };
 
 /**

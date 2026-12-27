@@ -62,10 +62,12 @@ const rosterChanges = createEmitter({ isolateErrors: false, snapshot: false });
 /** Subscribe to bot/group changes. Returns an unsubscribe fn. */
 export const subscribeAgentRoster = rosterChanges.subscribe;
 
-const read = <T,>(prefix: string): T[] => {
+const resolveRosterUser = (username?: string): string => (username && username.trim() ? username.trim() : getActiveUsername());
+
+const read = <T,>(prefix: string, username?: string): T[] => {
     if (typeof window === 'undefined' || !window.localStorage) return [];
     try {
-        const raw = window.localStorage.getItem(`${prefix}_${getActiveUsername()}`);
+        const raw = window.localStorage.getItem(`${prefix}_${resolveRosterUser(username)}`);
         const parsed = raw ? JSON.parse(raw) : [];
         return Array.isArray(parsed) ? (parsed as T[]) : [];
     } catch {
@@ -73,14 +75,15 @@ const read = <T,>(prefix: string): T[] => {
     }
 };
 
-const write = <T,>(prefix: string, items: T[]): void => {
+const write = <T,>(prefix: string, items: T[], username?: string): void => {
     if (typeof window === 'undefined' || !window.localStorage) return;
+    const owner = resolveRosterUser(username);
     try {
-        window.localStorage.setItem(`${prefix}_${getActiveUsername()}`, JSON.stringify(items));
+        window.localStorage.setItem(`${prefix}_${owner}`, JSON.stringify(items));
     } catch {
         // Quota / private mode — non-critical, ignore.
     }
-    rosterChanges.emit();
+    if (owner.toLowerCase() === getActiveUsername().toLowerCase()) rosterChanges.emit();
 };
 
 /** Raw localStorage is an unvalidated boundary: a corrupted or foreign backup
@@ -89,11 +92,8 @@ const write = <T,>(prefix: string, items: T[]): void => {
 const isStoredRow = (row: unknown): row is Record<string, unknown> =>
     !!row && typeof row === 'object' && !Array.isArray(row);
 
-export const getBots = (): AgentBot[] => {
-    // Migration (owner ruling, 2026-10-19): roles and per-role tool presets are
-    // gone. Stored rows are rewritten the first time they are read, so a profile
-    // stops carrying either field instead of being silently tolerated forever.
-    const raw = read<Record<string, unknown>>(BOTS_KEY);
+export const getBots = (username?: string): AgentBot[] => {
+    const raw = read<Record<string, unknown>>(BOTS_KEY, username);
     let changed = false;
     const bots = raw.flatMap((row) => {
         if (!isStoredRow(row) || typeof row.id !== 'string') {
@@ -107,16 +107,14 @@ export const getBots = (): AgentBot[] => {
         delete clean.enabledTools;
         return [clean as unknown as AgentBot];
     });
-    if (changed) write(BOTS_KEY, bots);
+    if (changed) write(BOTS_KEY, bots, username);
     return bots;
 };
 
-export const getGroups = (): AgentGroup[] => {
-    const raw = read<Record<string, unknown>>(GROUPS_KEY);
+export const getGroups = (username?: string): AgentGroup[] => {
+    const raw = read<Record<string, unknown>>(GROUPS_KEY, username);
     let changed = false;
     const groups = raw.flatMap((row) => {
-        // `AgentsView` dereferences `g.memberIds.length` while rendering; a
-        // missing array is the group-side twin of the null-bot crash.
         if (!isStoredRow(row) || typeof row.id !== 'string' || !Array.isArray(row.memberIds)) {
             changed = true;
             return [];
@@ -128,23 +126,24 @@ export const getGroups = (): AgentGroup[] => {
         }
         return [row as unknown as AgentGroup];
     });
-    if (changed) write(GROUPS_KEY, groups);
+    if (changed) write(GROUPS_KEY, groups, username);
     return groups;
 };
 
-export const saveBot = (bot: AgentBot): void => write(BOTS_KEY, [...getBots(), bot]);
-export const removeBot = (id: string): void => {
-    write(BOTS_KEY, getBots().filter(b => b.id !== id));
-    // Groups holding the bot keep running without it.
-    write(GROUPS_KEY, getGroups()
+export const saveBot = (bot: AgentBot, username?: string): void => write(BOTS_KEY, [...getBots(username), bot], username);
+export const updateBot = (id: string, patch: Partial<Omit<AgentBot, 'id'>>, username?: string): void =>
+    write(BOTS_KEY, getBots(username).map(b => (b.id === id ? { ...b, ...patch } : b)), username);
+export const removeBot = (id: string, username?: string): void => {
+    write(BOTS_KEY, getBots(username).filter(b => b.id !== id), username);
+    write(GROUPS_KEY, getGroups(username)
         .map(g => ({ ...g, memberIds: g.memberIds.filter(m => m !== id) }))
-        .filter(g => g.memberIds.length > 0));
+        .filter(g => g.memberIds.length > 0), username);
 };
 
-export const saveGroup = (group: AgentGroup): void => write(GROUPS_KEY, [...getGroups(), group]);
-export const updateGroup = (id: string, patch: Partial<Omit<AgentGroup, 'id'>>): void =>
-    write(GROUPS_KEY, getGroups().map(g => (g.id === id ? { ...g, ...patch } : g)));
-export const removeGroup = (id: string): void => write(GROUPS_KEY, getGroups().filter(g => g.id !== id));
+export const saveGroup = (group: AgentGroup, username?: string): void => write(GROUPS_KEY, [...getGroups(username), group], username);
+export const updateGroup = (id: string, patch: Partial<Omit<AgentGroup, 'id'>>, username?: string): void =>
+    write(GROUPS_KEY, getGroups(username).map(g => (g.id === id ? { ...g, ...patch } : g)), username);
+export const removeGroup = (id: string, username?: string): void => write(GROUPS_KEY, getGroups(username).filter(g => g.id !== id), username);
 
 /** Default display name for a group: member names joined. */
 export const groupDisplayName = (group: AgentGroup, bots: AgentBot[]): string => {

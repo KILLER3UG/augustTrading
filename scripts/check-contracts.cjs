@@ -8682,7 +8682,7 @@ const checkPaperBroker = () => {
         && /mark\s*>=\s*position\.liquidationPrice/.test(core));
     ok('paper: funding is what Binance settled, on every quote and tick the broker builds',
         /fetchFundingRateHistory\(/.test(paperFunding) && !/FUNDING_INTERVAL_MS|\* 8 \*/.test(paperFunding)
-        && (paperPrices.match(/readPaperFunding\(/g) ?? []).length === 4);
+        && (paperPrices.match(/readPaperFunding\(|readFunding: readPaperFunding,/g) ?? []).length === 4);
     ok('paper: L2 depth is walked through the shared estimator with a flagged fallback',
         /estimateBookSlippage\(/.test(core) && /source:\s*'spread_fallback'/.test(core)
         && /source:\s*'price_fallback'/.test(core));

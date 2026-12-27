@@ -37,6 +37,7 @@ export const ACTION_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                             + '4 = the whole checklist agrees AND the invalidation is a defined, near level — the call is falsifiable within the expiry. '
                             + 'Rate the evidence, never your confidence in the outcome.',
                     },
+                    profile: { type: 'string', description: 'Optional profile name (e.g. "codex", "gemini", "claude") to record this signal in (defaults to active/bound profile).' },
                 },
                 required: ['direction', 'entry', 'stop', 'target', 'expiresInMinutes', 'thesis', 'evidence'],
                 additionalProperties: false,
@@ -301,8 +302,14 @@ export const ACTION_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'paper_account',
             description:
-                'READ-ONLY snapshot of the LOCAL simulated paper account: equity, cash, free margin, unrealized PnL, realized PnL today, daily drawdown %, kill-switch state, open positions, pending limits, risk limits and `recentTrades` (the last finished trades by close time; one whose `lesson` is missing needs paper_order annotate). Nothing here is a real exchange balance — August holds no keys and places no orders. Returns zero state change.',
-            parameters: { type: 'object', properties: {}, additionalProperties: false },
+                'READ-ONLY snapshot of the LOCAL simulated paper account: equity, cash, free margin, unrealized PnL, realized PnL today, daily drawdown %, kill-switch state, open positions, pending limits, risk limits and `recentTrades` (the last finished trades by close time; one whose `lesson` is missing needs paper_order annotate). Pass `profile` to inspect another profile (e.g. "codex", "gemini", "claude"). Nothing here is a real exchange balance — August holds no keys and places no orders. Returns zero state change.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    profile: { type: 'string', description: 'Optional profile name to inspect (defaults to active/bound profile).' },
+                },
+                additionalProperties: false,
+            },
         },
     },
     {
@@ -357,6 +364,7 @@ export const ACTION_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                         additionalProperties: false,
                     },
                     lesson: { type: 'string', description: 'What the finished trade taught (annotate or close).' },
+                    profile: { type: 'string', description: 'Optional profile name (e.g. "codex", "gemini", "claude") to place/manage this paper order in. Must already exist (call profile_create first).' },
                 },
                 required: ['action', 'symbol'],
                 additionalProperties: false,

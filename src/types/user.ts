@@ -31,6 +31,15 @@ export interface UserSettings {
   memoryModel?: string; // Model for memory operations
 }
 
+export interface AgentProfileMeta {
+  bio?: string;
+  tradingStyle?: string;
+  preferredPairs?: string[];
+  preferredTimeframes?: string[];
+  configuredBy?: string;
+  configuredAt?: string;
+}
+
 export interface UserProfile {
   username: string;
   conversations: Conversation[];
@@ -39,6 +48,7 @@ export interface UserProfile {
   finalTradeSummary: string | null;
   globalMemory?: GlobalMemory; // Layer 3: Global Long-Term Memory
   settings: UserSettings;
+  agentProfile?: AgentProfileMeta;
   lastActiveConversationId?: string;
   createdAt?: string;
   updatedAt?: string;

@@ -157,6 +157,7 @@ export const ANALYSIS_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                 properties: {
                     coin: { type: 'string', description: 'Only this coin, e.g. BTCUSDT (default: any).' },
                     harness: { type: 'string', description: 'Only this harness, e.g. desk or agent:claude-code (default: all).' },
+                    profile: { type: 'string', description: 'Optional profile name to inspect (defaults to active/bound profile).' },
                 },
                 additionalProperties: false,
             },
@@ -173,6 +174,7 @@ export const ANALYSIS_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                 properties: {
                     harness: { type: 'string', description: 'Only this harness, e.g. desk or agent:claude-code (default: all).' },
                     coin: { type: 'string', description: 'Only this coin, e.g. BTCUSDT (default: any).' },
+                    profile: { type: 'string', description: 'Optional profile name to inspect (defaults to active/bound profile).' },
                 },
                 additionalProperties: false,
             },

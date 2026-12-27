@@ -7,13 +7,16 @@
  * and the probes measure the sidebar with, and the account row the Agents surface's
  * sidebar carries once the rail is not rendered there.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Activity, AlertTriangleIcon, Inbox, Plus, Settings, SwitchUserIcon } from '../shared/Icons';
 import Tip from '../ui/Tip';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useUpdateStatusDot } from '../shared/UpdateButton';
 import { useAutoUpdate } from '../../hooks/useAutoUpdate';
 import { TONE } from '../../utils/runStatus';
+import type { ProfileQuickItem } from '../../services/infrastructure/profileDirectory';
+
+const ProfileCompareModal = React.lazy(() => import('./ProfileCompareModal'));
 
 import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
 /** 236px (was 240, 280 before that): the minimal redesign's calm column — wide
@@ -48,6 +51,8 @@ export const AccountRow: React.FC<{
     onNewChat?: () => void;
     onRunDoctor?: () => void;
     onSwitchProfile?: () => void;
+    /** Fast 1-click profile switch from the bottom-left switcher or compare modal. */
+    onSelectProfile?: (username: string) => void;
 }> = ({
     expanded,
     activeUsername,
@@ -57,11 +62,23 @@ export const AccountRow: React.FC<{
     onNewChat,
     onRunDoctor,
     onSwitchProfile,
+    onSelectProfile,
 }) => {
     const { isElectron } = useAutoUpdate();
     const updateDot = useUpdateStatusDot();
     const [menuOpen, setMenuOpen] = useState(false);
+    const [compareOpen, setCompareOpen] = useState(false);
+    const [quickProfiles, setQuickProfiles] = useState<ProfileQuickItem[]>([]);
     useEscapeClose(menuOpen, () => setMenuOpen(false));
+    useEffect(() => {
+        if (!menuOpen) return;
+        let alive = true;
+        void import('../../services/infrastructure/profileDirectory')
+            .then(m => m.listProfilesQuick())
+            .then(list => { if (alive) setQuickProfiles(list); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [menuOpen, activeUsername]);
 
     if (!expanded) {
         return (
@@ -138,22 +155,68 @@ export const AccountRow: React.FC<{
                                 </span>
                             </button>
                         )}
-                        {onSwitchProfile && (
+                        {(onSwitchProfile || onSelectProfile) && (
                             <>
                                 <div aria-hidden="true" className="my-1 border-t border-hairline" />
-                                <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => { setMenuOpen(false); onSwitchProfile(); }}
-                                    className="flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800"
-                                >
-                                    <SwitchUserIcon className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-                                    Switch profile
-                                </button>
+                                {onSelectProfile && quickProfiles.length > 1 && (
+                                    <div className="px-1.5 py-1">
+                                        <div className="px-1 pb-1 text-ui-2xs text-zinc-500">Switch profile</div>
+                                        {quickProfiles.slice(0, 6).map(p => (
+                                            <button
+                                                key={p.username}
+                                                type="button"
+                                                role="menuitem"
+                                                disabled={p.isActive}
+                                                onClick={() => { setMenuOpen(false); onSelectProfile(p.username); }}
+                                                className="flex w-full items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-800 disabled:text-zinc-500"
+                                            >
+                                                <span className="truncate">{p.username}{p.isActive ? ' (active)' : ''}</span>
+                                                {p.openPositionsCount > 0 && (
+                                                    <span className="shrink-0 font-mono text-ui-2xs text-zinc-400">
+                                                        {p.openPositionsCount} open
+                                                    </span>
+                                                )}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                {onSelectProfile && (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        data-testid="profile-compare-trigger"
+                                        onClick={() => { setMenuOpen(false); setCompareOpen(true); }}
+                                        className="flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800"
+                                    >
+                                        <SwitchUserIcon className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+                                        Compare profiles
+                                    </button>
+                                )}
+                                {onSwitchProfile && (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => { setMenuOpen(false); onSwitchProfile(); }}
+                                        className="flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800"
+                                    >
+                                        <SwitchUserIcon className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+                                        Profile settings
+                                    </button>
+                                )}
                             </>
                         )}
                     </div>
                 </>
+            )}
+            {onSelectProfile && compareOpen && (
+                <React.Suspense fallback={null}>
+                    <ProfileCompareModal
+                        open={compareOpen}
+                        activeUsername={activeUsername}
+                        onClose={() => setCompareOpen(false)}
+                        onSelectProfile={onSelectProfile}
+                    />
+                </React.Suspense>
             )}
             {saveStatus === 'ERROR' && (
                 <span role="status" aria-label="Save failed"

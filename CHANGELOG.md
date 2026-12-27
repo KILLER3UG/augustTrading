@@ -8,6 +8,10 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 ### Added
 
 - **Connected agents can manage August's settings:** with **Full** Agent access, Claude Code and other connected agents can read and change paper limits, analysis, journal, memory, prompt and model settings. Limits on real trades (risk, leverage, the session guard and exchange caps) appear on a card and change only when you confirm. Exchange keys, order approval and Agent access itself stay with you.
+- **A profile for each agent:** a connected agent can set up its own profile with its own paper account, signals and memory. Stops, targets and waiting limits work for every profile, not only the one on screen, and moves missed while August was closed are caught up from candles.
+- **Compare profiles:** the account menu switches profiles in one click and compares them side by side. The Trade Log and Records show all profiles or one, and paper trades appear with the profile that made them.
+- **Shared memory:** a memory can be saved for every profile, not only one.
+- **Paper trades drawer:** drag it to any height, and see margin and size on waiting limits.
 - **Replay practice and stop-loss optimizer:** practise on past charts one bar at a time with the coin hidden, and compare stop distances on data the test did not see.
 - **Pre-entry danger check:** a strip on the desk warns about BTC direction, open interest and crowding across exchanges before you enter.
 - **Training archive:** finished trades are kept with what happened after the exit, and can be exported for training. Journal adds a Pattern Edge view and a dataset quality check.

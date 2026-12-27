@@ -755,7 +755,7 @@ const App: React.FC = () => {
                             if (surface !== 'trade' && surface !== 'agents') selectSurface('trade');
                             window.dispatchEvent(new CustomEvent('august:run-slash', { detail: { command: '/doctor' } }));
                         }}
-                        onSwitchProfile={() => openSettingsAt('profile')}
+                        onSwitchProfile={() => openSettingsAt('profile')} onSelectProfile={(u) => { void loadUserData(u); }}
                         width={railResize.width}
                         isResizing={railResize.isResizing}
                         onResizeStart={railResize.startResize}

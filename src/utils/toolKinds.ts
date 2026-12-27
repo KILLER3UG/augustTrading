@@ -458,14 +458,14 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     },
 
     // ── Paper Trading Engine ────────────────────────────────────────────────
-    {
-        name: 'paper_account', label: 'paper account', kind: 'read', activity: 'Reading paper account',
-        deskGrant: true,
-    },
-    {
-        name: 'paper_order', label: 'paper order', kind: 'write', activity: 'Placing paper order',
-        deskGrant: true, stateful: true,
-    },
+    { name: 'paper_account', label: 'paper account', kind: 'read', activity: 'Reading paper account', deskGrant: true },
+    { name: 'paper_order', label: 'paper order', kind: 'write', activity: 'Placing paper order', deskGrant: true, stateful: true },
+    { name: 'profile_list', label: 'list profiles', kind: 'read', activity: 'Listing profiles', deskGrant: true },
+    { name: 'profile_create', label: 'create profile', kind: 'write', activity: 'Creating profile', deskGrant: true, stateful: true },
+    { name: 'profile_setup', label: 'setup profile', kind: 'write', activity: 'Setting up profile', deskGrant: true, stateful: true },
+    { name: 'profile_use', label: 'use profile', kind: 'read', activity: 'Switching session profile', deskGrant: true, stateful: true },
+    { name: 'desk_settings_read', label: 'read settings', kind: 'read', activity: 'Reading desk settings', deskGrant: true },
+    { name: 'desk_settings_write', label: 'update settings', kind: 'write', activity: 'Updating desk settings', deskGrant: true, stateful: true },
 
     // ── Chart Actions, Panel Mail, Catalogue & Surface Presentation ─────────
     {
@@ -645,7 +645,7 @@ export const MARKET_READ_TOOL_NAMES: readonly string[] = TOOL_REGISTRY
  *   3. Hard dispatch refusal (`plan_mode_locked`)
  */
 export const PLAN_MODE_BLOCKED_TOOLS: ReadonlySet<string> = new Set([
-    'paper_order',
+    'paper_order', 'profile_create', 'profile_setup', 'desk_settings_write',
     'emit_signal',
     'watch_price',
     'wake_me',

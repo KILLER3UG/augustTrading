@@ -4318,7 +4318,7 @@ async function main() {
         // interactive: Escape and a click outside both put it away.
         {
             const chipInfo = await page.evaluate(() => {
-                const chip = document.querySelector('[data-testid="session-chip"]');
+                const chip = [...document.querySelectorAll('[data-testid="session-chip"]')].find(c => c.offsetParent);
                 return chip ? { label: chip.textContent.replace(/\s+/g, ' ').trim() } : null;
             });
             const KNOWN_REGIONS = ['Asia', 'London', 'New York', 'London · NY', 'Off hours'];
@@ -4332,7 +4332,7 @@ async function main() {
                     const label = chipInfo.label.replace(/·/g, ' ');
                     return label === r || label.startsWith(r + ' ');
                 });
-            await page.evaluate(() => document.querySelector('[data-testid="session-chip"]')?.click());
+            await page.evaluate(() => [...document.querySelectorAll('[data-testid="session-chip"]')].find(c => c.offsetParent)?.click());
             // The session rows are component state the header fills from
             // getAllSessionsStatus; a single sample at a fixed delay read
             // rows=0 whenever it landed before that state committed, which
@@ -4341,11 +4341,11 @@ async function main() {
             // keep a final sample so a genuine empty list still reports
             // itself with the chip's own label.
             const readPopover = () => page.evaluate(() => {
-                const pop = document.getElementById('session-details-popover');
+                const pop = document.querySelector('[role="dialog"][aria-label="Session details"]');
                 return {
                     mounted: !!pop,
                     rows: pop ? pop.querySelectorAll('.space-y-2 > div').length : 0,
-                    expanded: document.querySelector('[data-testid="session-chip"]')?.getAttribute('aria-expanded'),
+                    expanded: [...document.querySelectorAll('[data-testid="session-chip"]')].find(c => c.offsetParent)?.getAttribute('aria-expanded'),
                 };
             });
             const opened = await pollFor(async () => {
@@ -4355,8 +4355,8 @@ async function main() {
             await page.keyboard.press('Escape');
             await sleep(300);
             const closed = await page.evaluate(() => ({
-                gone: !document.getElementById('session-details-popover'),
-                expanded: document.querySelector('[data-testid="session-chip"]')?.getAttribute('aria-expanded'),
+                gone: !document.querySelector('[role="dialog"][aria-label="Session details"]'),
+                expanded: [...document.querySelectorAll('[data-testid="session-chip"]')].find(c => c.offsetParent)?.getAttribute('aria-expanded'),
             }));
             check('the header session chip names the active region and opens its disclosure',
                 namesARegion && opened.mounted && opened.rows >= 3 && opened.expanded === 'true'
@@ -4383,12 +4383,12 @@ async function main() {
             await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 }).catch(() => null);
             // The workspace lazy-chunk mounts after the splash; wait for the
             // chip itself rather than hoping a fixed sleep lands after it.
-            await page.waitForSelector('[data-testid="session-chip"]', { timeout: 15000 }).catch(() => null);
+            await page.waitForSelector('[data-testid="session-chip"]:visible', { timeout: 15000 }).catch(() => null);
             await sleep(400);
-            await page.evaluate(() => document.querySelector('[data-testid="session-chip"]')?.click());
+            await page.evaluate(() => [...document.querySelectorAll('[data-testid="session-chip"]')].find(c => c.offsetParent)?.click());
             await sleep(400);
             const phoneBox = await page.evaluate(() => {
-                const pop = document.getElementById('session-details-popover');
+                const pop = document.querySelector('[role="dialog"][aria-label="Session details"]');
                 if (!pop) return { mounted: false };
                 const r = pop.getBoundingClientRect();
                 return {
@@ -4401,7 +4401,7 @@ async function main() {
             await page.keyboard.press('Escape');
             await sleep(300);
             const phoneClosed = await page.evaluate(() =>
-                !document.getElementById('session-details-popover'));
+                !document.querySelector('[role="dialog"][aria-label="Session details"]'));
             if (restoreViewport) await page.setViewportSize(restoreViewport);
             await sleep(400);
             check('the session disclosure fits the phone viewport edge to edge',

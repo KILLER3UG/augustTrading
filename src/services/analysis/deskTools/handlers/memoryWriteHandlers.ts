@@ -3,6 +3,7 @@ import { rejectedResult, seatAllows } from '../guards';
 import { asString } from '../internal';
 import { getActiveUsername } from '../../../../utils/activeUser';
 import { getHarnessSettings } from '../../../../utils/harnessSettings';
+import { maybeRunScopedMemoryTool } from '../../../learning/scopedMemoryHandlers';
 
 /**
  * memoryWriteHandlers — the notebook memory tools: remember, read_memory, memory_update, forget, memory.
@@ -14,6 +15,8 @@ import { getHarnessSettings } from '../../../../utils/harnessSettings';
  * freshness stamps and the cache to it exactly as before.
  */
 export async function runMemoryWriteTool(call: DeskToolCall, context: DeskToolContext, _fallback: string): Promise<DeskToolResult | DeskToolBody> {
+    const scoped = await maybeRunScopedMemoryTool(call, context);
+    if (scoped) return scoped;
     let content: string;
 
     switch (call.name) {

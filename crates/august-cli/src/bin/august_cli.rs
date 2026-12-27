@@ -51,11 +51,12 @@ struct Args {
 
 impl Args {
     fn parse(raw: Vec<String>) -> Self {
-        const VALUED: [&str; 32] = [
+        const VALUED: [&str; 33] = [
             "agent", "session", "symbol", "session-id", "timeout-ms", "candles", "setup", "input",
             "interval", "direction", "csv", "file", "entry", "stop", "tp", "equity", "risk-pct",
             "risk-usd", "leverage", "bars", "out", "tf-setup", "tf-trigger", "streak-wins",
             "streak-losses", "chat", "bot", "tf", "above", "below", "every", "timeout-min",
+            "profile",
         ];
         let mut positional = Vec::new();
         let mut flags = Map::new();
@@ -227,7 +228,11 @@ fn run(args: Args) -> Result<u8, String> {
             Ok(0)
         }
         "status" => {
-            print(&live.call("status", json!({}), 20_000)?);
+            let mut params = json!({});
+            if let Some(p) = args.flag("profile").map(str::to_owned).or_else(|| std::env::var("AUGUST_PROFILE").ok().filter(|s| !s.trim().is_empty())) {
+                params["profile"] = json!(p.trim());
+            }
+            print(&live.call("status", params, 20_000)?);
             Ok(0)
         }
         "doctor" => {
@@ -286,7 +291,11 @@ fn run(args: Args) -> Result<u8, String> {
             if let (Some(symbol), Some(map)) = (args.flag("symbol"), arguments.as_object_mut()) {
                 map.entry("symbol").or_insert_with(|| json!(symbol));
             }
-            let read = live.call("tools.call", json!({ "name": name, "arguments": arguments, "session": session }), DEFAULT_TIMEOUT_MS)?;
+            let mut params = json!({ "name": name, "arguments": arguments, "session": session });
+            if let Some(p) = args.flag("profile").map(str::to_owned).or_else(|| std::env::var("AUGUST_PROFILE").ok().filter(|s| !s.trim().is_empty())) {
+                params["profile"] = json!(p.trim());
+            }
+            let read = live.call("tools.call", params, DEFAULT_TIMEOUT_MS)?;
             let code = tool_exit(&read);
             if as_json {
                 print(&read);
@@ -316,13 +325,19 @@ fn run(args: Args) -> Result<u8, String> {
                     Ok((name, arguments))
                 })
                 .collect::<Result<_, String>>()?;
+            let batch_profile = args.flag("profile").map(str::to_owned)
+                .or_else(|| std::env::var("AUGUST_PROFILE").ok().filter(|s| !s.trim().is_empty()));
             let results: Vec<(u8, Value)> = if parallel && specs.len() > 1 {
                 let bridge = find_bridge(&env)?;
                 par_map(&specs, DESK_WORKERS, |(name, arguments)| {
+                    let mut params = json!({ "name": name, "arguments": arguments, "session": session });
+                    if let Some(ref p) = batch_profile {
+                        params["profile"] = json!(p.trim());
+                    }
                     let read = call_bridge(
                         &bridge,
                         "tools.call",
-                        json!({ "name": name, "arguments": arguments, "session": session }),
+                        params,
                         &live.agent,
                         DEFAULT_TIMEOUT_MS,
                     )
@@ -337,7 +352,11 @@ fn run(args: Args) -> Result<u8, String> {
                 specs
                     .iter()
                     .map(|(name, arguments)| {
-                        let read = live.call("tools.call", json!({ "name": name, "arguments": arguments, "session": session }), DEFAULT_TIMEOUT_MS)
+                        let mut params = json!({ "name": name, "arguments": arguments, "session": session });
+                        if let Some(ref p) = batch_profile {
+                            params["profile"] = json!(p.trim());
+                        }
+                        let read = live.call("tools.call", params, DEFAULT_TIMEOUT_MS)
                             .unwrap_or_else(|error| json!({ "ok": false, "content": error }));
                         let code = tool_exit(&read);
                         (code, json!({ "name": name, "ok": code == 0, "held": code == 2, "result": read }))
@@ -391,7 +410,9 @@ fn run(args: Args) -> Result<u8, String> {
         "signals" => {
             let _ = find_bridge(&env)?;
             let desk = LiveDesk::new(env.clone(), live.agent.clone());
-            let (results, worst) = workflows::run_signals(&desk, &session, DEFAULT_TIMEOUT_MS);
+            let sig_profile = args.flag("profile").map(str::to_owned)
+                .or_else(|| std::env::var("AUGUST_PROFILE").ok().filter(|s| !s.trim().is_empty()));
+            let (results, worst) = workflows::run_signals_for_profile(&desk, &session, DEFAULT_TIMEOUT_MS, sig_profile.as_deref());
             if as_json {
                 let items: Vec<Value> = results.iter().map(|s| s.to_json()).collect();
                 print(&json!({ "session": session, "signals": items }));

@@ -313,7 +313,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             if (isStale()) return;
             await initStrategyDocs(username);
             if (isStale()) return;
-            await initMemoryFiles(username);
+            await initMemoryFiles(username); void import('../services/learning/scopedMemory').then(async m => { await m.primeGlobalMemoryCache(); await m.syncExtMemoriesToActiveNotebook(username); }).catch(() => {});
             if (isStale()) return;
 
             // The legacy profile-fact blob moves into the notebook's facts/
@@ -619,15 +619,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                 const users = await dbService.getAllUsernames();
                 if (!isMounted) return;
                 setExistingUsernames(users);
-                // sessionStorage is PER TAB, so a returning trader who simply
-                // opened a new tab or restarted the desktop app had no active
-                // user and was met by the workspace chooser every single time.
-                // `last_active_user` is written to localStorage on every profile
-                // load (:553) and is already what half the services treat as
-                // "who is using this app" — the boot gate was the one place that
-                // ignored it. The chooser still appears when there is nothing to
-                // continue into: a first-ever run, a deleted profile, or an
-                // explicit "switch user".
+                // Resume the active/last user; show the chooser on first run or deleted profile.
                 const remembered = sessionStorage.getItem('activeUsername')
                     || localStorage.getItem('last_active_user');
                 if (remembered && users.includes(remembered)) {
@@ -642,7 +634,12 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             }
         };
         void openWorkspaceIfNeeded();
-        return () => { isMounted = false; };
+        const onSwitch = (ev: Event): void => {
+            const u = (ev as CustomEvent<{ username?: string }>).detail?.username;
+            if (typeof u === 'string' && u.trim()) void loadUserDataRef.current(u.trim());
+        };
+        window.addEventListener('august:switch-profile', onSwitch);
+        return () => { isMounted = false; window.removeEventListener('august:switch-profile', onSwitch); };
     }, [setExistingUsernames, setIsUserModalOpen]);
 
     return {

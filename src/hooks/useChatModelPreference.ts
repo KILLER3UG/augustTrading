@@ -28,7 +28,15 @@ export function useChatModelPreference(providerConfigs: ProviderConfig[], readyP
             }
             chatModelReadyRef.current = true;
         });
-        return () => { cancelled = true; };
+        const onSync = (ev: Event): void => {
+            const pair = (ev as CustomEvent<{ pair?: string }>).detail?.pair;
+            if (typeof pair === 'string' && pair.trim()) setSelectedChatModel(pair.trim());
+        };
+        if (typeof window !== 'undefined') window.addEventListener('august:active-model-sync', onSync);
+        return () => {
+            cancelled = true;
+            if (typeof window !== 'undefined') window.removeEventListener('august:active-model-sync', onSync);
+        };
     }, []);
     useEffect(() => {
         if (!chatModelReadyRef.current && !selectedChatModel) return;

@@ -3,8 +3,8 @@
  * Extracted from App.tsx to reduce component complexity.
  */
 
-import { useState } from 'react';
-import { CustomInstructionsMap, GlobalMemory, AIProvider } from '../types';
+import { useEffect, useState } from 'react';
+import { CustomInstructionsMap, GlobalMemory, AIProvider, UserSettings } from '../types';
 import { ProviderConfig } from '../types/provider';
 import { DEFAULT_FRAMEWORKS } from '../constants/models';
 
@@ -49,6 +49,25 @@ export function useAppSettings() {
     // (true, token-free) is an explicit opt-in. Persisted via UserSettings.
     const [useAlgorithmicSummary, setUseAlgorithmicSummary] = useState<boolean>(false);
     const [useAlgorithmicInsights, setUseAlgorithmicInsights] = useState<boolean>(false);
+
+    // An agent can change these through `desk_settings_write`, so the screen follows.
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const onSync = (ev: Event): void => {
+            const s = (ev as CustomEvent<{ settings?: Partial<UserSettings> }>).detail?.settings;
+            if (!s) return;
+            if (typeof s.isGlobalMemoryEnabled === 'boolean') setIsGlobalMemoryEnabled(s.isGlobalMemoryEnabled);
+            if (typeof s.isStrategiesEnabled === 'boolean') setIsStrategiesEnabled(s.isStrategiesEnabled);
+            if (s.customInstructions) setCustomInstructions(s.customInstructions);
+            if (typeof s.isHybridIntelligenceEnabled === 'boolean') setIsHybridIntelligenceEnabled(s.isHybridIntelligenceEnabled);
+            if (Array.isArray(s.activeFrameworks)) setActiveFrameworks(s.activeFrameworks);
+            if (typeof s.summaryCharLimit === 'number') setSummaryCharLimit(s.summaryCharLimit);
+            if (typeof s.useAlgorithmicSummary === 'boolean') setUseAlgorithmicSummary(s.useAlgorithmicSummary);
+            if (typeof s.useAlgorithmicInsights === 'boolean') setUseAlgorithmicInsights(s.useAlgorithmicInsights);
+        };
+        window.addEventListener('august:settings-sync', onSync);
+        return () => window.removeEventListener('august:settings-sync', onSync);
+    }, []);
 
     return {
         globalMemory, setGlobalMemory,

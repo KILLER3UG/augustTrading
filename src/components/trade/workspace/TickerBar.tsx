@@ -10,6 +10,7 @@ import { fmtPercent, fmtPrice, fmtUsd } from '../../../utils/formatters';
 import { toneClass } from '../../../utils/runStatus';
 import { setWorkspaceLayout } from '../../../utils/workspaceLayout';
 import { useClaimTitleBarSlot, useTitleBarSlot } from '../../shell/titleBarSlot';
+import SessionChip from '../../shared/SessionChip';
 import SymbolPicker from '../SymbolPicker';
 import TimeframeBar from '../TimeframeBar';
 import { FundingClock, FundingCountdown } from './FundingClock';
@@ -147,6 +148,8 @@ const TickerBar: React.FC<TickerBarProps> = ({
                     </>
                 )}
             </div>
+            {/* A narrower window has no room for it beside an open chat, which shows the same chip. */}
+            <div className="hidden shrink-0 min-[1360px]:block"><SessionChip align="left" /></div>
             {feedStatus === 'polling' && (
                 <span data-testid="stale-feed-chip" title="Websocket down — prices refresh by REST every 5s"
                     className="shrink-0 rounded-badge border border-hairline px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-400">

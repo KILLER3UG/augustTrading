@@ -27,6 +27,7 @@ import {
     enrichOrderIndicators, enrichTickIndicators, type IndicatorSnapshotProvider, type PaperIndicatorStoreOps,
 } from './paperIndicatorCapture';
 import { archiveFinishedTrades } from './paperNotes';
+import { evaluateCutFrameForAllProfiles } from './paperMultiProfileMonitor';
 import { finitePositive } from './paperNumbers';
 import { placePaperOrder } from './paperOrders';
 import { paperPlanGate } from './paperPlanGate';
@@ -44,7 +45,7 @@ const indicatorStore = (username: string): PaperIndicatorStoreOps => ({
     withWriteLock: withPaperWriteLock,
     getAccount: getPaperAccount,
     persistAccount: persistPaperAccount,
-    publishSettlements,
+    publishSettlements: settlements => publishSettlements(settlements, username),
 });
 
 // ── placing an order ────────────────────────────────────────────────────────
@@ -90,15 +91,19 @@ const priceOrder = async (
 };
 
 /**
- * Before an order opens, apply the price moves so far to what is already held in that coin. Those moves are
+ * Before an order opens, apply the price moves so far to what every user already holds in that coin. Those moves are
  * from before the new order, so they must not fill it or stop it out.
  */
-const applyEarlierMoves = async (symbol: string, username: string, deps: SubmitPaperOrderDeps, nowMs: number): Promise<void> => {
+const applyEarlierMoves = async (symbol: string, deps: SubmitPaperOrderDeps): Promise<void> => {
     const frame = cutPaperLiveFrame(symbol);
-    const account = await getPaperAccount(username, nowMs);
-    if (!frame || !heldSymbols(account).includes(symbol)) return;
-    const update = priceUpdateFrom(frame, Date.now(), await readPaperFunding(symbol));
-    await evaluatePaperTick(symbol, update, username, { captureLiveIndicators: readsLiveMarket(deps) });
+    if (!frame) return;
+    await evaluateCutFrameForAllProfiles(symbol, frame, {
+        getAccount: getPaperAccount,
+        readFunding: readPaperFunding,
+        toTick: priceUpdateFrom,
+        evaluateTick: evaluatePaperTick,
+        captureLiveIndicators: readsLiveMarket(deps),
+    });
 };
 
 const refuseUnknownCoin = async (input: PaperOrderInput, deps: SubmitPaperOrderDeps): Promise<PaperReceipt | null> => {
@@ -196,7 +201,7 @@ export const submitPaperOrder = async (
         fundingRate: deps.fundingRate !== undefined ? deps.fundingRate : live.fundingRate,
     };
     const fundingFrames = deps.fundingFrames ?? live.fundingFrames;
-    if (isOpening(input)) await applyEarlierMoves(cleanSymbol(input), username, deps, nowMs);
+    if (isOpening(input)) await applyEarlierMoves(cleanSymbol(input), deps);
 
     return withPaperWriteLock(async () => {
         const account = await getPaperAccount(username, nowMs);
@@ -245,7 +250,7 @@ export const submitPaperOrder = async (
             ops: indicatorStore(username),
         });
         await persistPaperAccount(next, username);
-        publishSettlements(receipt.settlements ?? []);
+        publishSettlements(receipt.settlements ?? [], username);
         return {
             ...receipt,
             view: viewOf(next),
@@ -284,7 +289,7 @@ export const evaluatePaperTick = async (
         ops: indicatorStore(username),
     });
     await persistPaperAccount(outcome.account, username);
-    publishSettlements(outcome.settlements);
+    publishSettlements(outcome.settlements, username);
     return outcome;
 });
 
