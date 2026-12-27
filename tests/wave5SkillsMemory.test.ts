@@ -1,7 +1,7 @@
 /**
  * wave5SkillsMemory — offline unit tests for Wave 5.1 Part A & Part B:
  *   - Direct `/<skill-slug>` slash invocation parsing (`parseSlashSkillInvocation`)
- *   - Condition-scoped skill routing (`skillRoutingCore`: regimes/sessions/symbols/conditions, metadata.*, stale exclusion & zero preload)
+ *   - Condition-scoped skill routing (`skillRouting`: regimes/sessions/symbols/conditions, metadata.*, stale exclusion & zero preload)
  *   - Deterministic pre-turn memory recall (`memoryRecallCore`: scoring, maxItems, sensitive/deleted filtering, empty safety)
  *   - Unified Turn-1 memory write contract (`memory`, `memory_add`, `memory_update` present on Turn 1 with <= 24 tools)
  *   - Automatic `skillSlug` attribution (`skill_view` / `initialViewedSkills` -> `present_trade`, `emit_signal`, `paper_order`)
@@ -25,7 +25,7 @@ import {
     parseSkillTriggers,
     routeSkillsForContext,
     type SkillRoutingCandidate,
-} from '../src/services/learning/skillRoutingCore';
+} from '../src/services/learning/skills/skillRouting';
 import {
     selectPreTurnMemories,
     type MemoryRecallProfileEntry,
@@ -150,7 +150,7 @@ describe('Wave 5.1 Part A & B — Skills Intelligence & Memory Compounding', () 
         assert.equal(parseSlashSkillInvocation('hello world', slugs), null);
     });
 
-    it('2. skillRoutingCore parses top-level & metadata triggers, routes matching tape cleanly, skips stale/archived, and never preloads bodies', () => {
+    it('2. skillRouting parses top-level & metadata triggers, routes matching tape cleanly, skips stale/archived, and never preloads bodies', () => {
         const londonContent = makeSkillMd({
             name: 'London Sweep BOS',
             description: 'Fade sweeps in London range.',

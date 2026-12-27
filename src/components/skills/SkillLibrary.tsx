@@ -28,9 +28,10 @@ import {
 } from '../../services/learning/skills/skillMarkdown';
 import { deleteSkillFile, writeSkillFile } from '../../services/learning/skills/writeSkill';
 import { missingSkillSections, SKILL_BODY_SECTIONS } from '../../utils/skillFrontmatter';
-import { importSkillFiles, readSkillFiles, fetchSkillFromUrl, type SkillFileRead, type SkillImportResult } from '../../services/learning/SkillImportService';
+import { fetchSkillFromUrl } from '../../services/learning/skills/downloadSkill';
+import { importSkillFiles, readSkillFiles, type SkillFileRead, type SkillImportResult } from '../../services/learning/skills/importSkillFiles';
 import { subscribeMemoryFilesChanged } from '../../services/learning/notebook/saveNotebook';
-import { rewriteSkillWithModel } from '../../services/learning/SkillFormatService';
+import { rewriteSkillWithModel } from '../../services/learning/skills/reformatSkill';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
 import { getCachedSkillMetaMap, primeSkillMetaCache, type SkillMeta } from '../../services/learning/skills/skillStatus';
 import { humanizeSkillTitle } from '../../utils/uiFormatting';
