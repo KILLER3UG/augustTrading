@@ -7710,7 +7710,9 @@ const checkAgentHandExecutor = async () => {
         'guidance must ride the system role the seat reads, under the one cap');
 
     ok('O-145: the bot thread stays chat-only by ruling (no context argument to add)',
-        /BOTS STAY CHAT-ONLY/.test(pipelineSrc),
+        // The bot call itself, up to the desk branch, with comments removed.
+        ((m) => Boolean(m) && !/extraContext/.test(m[1].replace(/\/\/.*$/gm, '')))(
+            /if \(useBotThread && activeBot\) \{([\s\S]*?streamQuickResponse\([\s\S]*?)\} else \{/.exec(pipelineSrc)),
         'stage 20: bots answer their persona; the bundle is a desk-path carrier');
 })();
 
