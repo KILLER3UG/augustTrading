@@ -84,7 +84,8 @@ import type { LiveEntry } from '../../services/trade/chatStore';
 import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
 import { isWorkspaceOpening } from '../../services/trade/workspaceOpening'; import { holdDockSend } from '../../services/trade/queuedFollowUp';
 import { setAgentChartSink, wasOpenedByAgent } from '../../services/infrastructure/agentChartSink';
-import type { ChatTurnRunnerDeps, PanelTurnContext } from '../../services/trade/chatTurnRunner';
+import type { ChatTurnRunnerDeps } from '../../services/trade/chatTurn/runnerDeps';
+import type { PanelTurnContext } from '../../services/trade/panelToolExecutor';
 import type { ChartSnapshot } from './TradingChart';
 import type { ChartInterval } from '../../utils/chartIntervals';
 import { baseOf } from '../../utils/symbol';
@@ -144,12 +145,7 @@ import TurnPlanPill, { useClearTurnPlanOnSettle } from './TurnPlanPill';
 import { getActiveUsername } from '../../utils/activeUser';
 import { getPaperAccount } from '../../services/paper/PaperBrokerService';
 
-/** The running-turn identity moved beside the orchestrator that mints it
- *  (services/trade/chatTurnRunner); re-exported so the canvas owner
- *  (TradeView) keeps importing it from here. */
-export type { PanelTurnContext };
-/** Test hooks that moved with their caches — same names, same importers. */
-export { __clearPacketCacheForTests } from '../../services/trade/chatTurnRunner';
+/** Test hook, kept here for the panel's tests. */
 export { __clearProposalStateForTests } from './panels/ChatTranscriptList';
 
 interface TradeChatPanelProps {

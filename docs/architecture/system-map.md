@@ -57,8 +57,8 @@ flowchart TD
     end
     subgraph DOCK["Chart AI dock — inside Trade, src/components/trade/TradeView.tsx"]
         DC["src/components/trade/panels/ChatComposer.tsx "] --> D2{"chatTurnRunner.send src/services/trade/chatTurnRunner.ts — branches on seats"}
-        D2 -->|solo| SO["runSeatTurn called src/services/trade/chatTurnRunner.ts, defined "]
-        D2 -->|panel, 2+ seats| PN["per-seat src/services/trade/chatTurnRunner.ts + createPanelMailbox + planPanelTurn"]
+        D2 -->|solo| SO["runSeatTurn — src/services/trade/chatTurn/seatTurn.ts"]
+        D2 -->|panel, 2+ seats| PN["per-seat src/services/trade/chatTurn/panelRoom.ts + createPanelMailbox + planPanelTurn"]
         D2 -->|Full analysis button| FA["runFullAnalysis src/components/trade/TradeChatPanel.tsx → the SAME src/hooks/useRunAnalysisFromChat.ts wrapper — it holds the session run slot and writes no row; in a bot chat the bot answers instead, through runSeatTurn"]
     end
     SO --> TT["runToolTurn — src/services/trade/toolTurn.ts"]
@@ -857,7 +857,7 @@ The catalogue is `DESK_TOOL_DEFINITIONS`
 (`src/services/analysis/deskTools/internal.ts › asString`), plus `CHART_ACTION_TOOL_DEFS` (`src/services/analysis/deskTools/definitions.ts › DESK_TOOL_DEFINITIONS`) and the
 mailbox tools. The surface decides what is offered:
 
-- the dock uses `TRADE_TOOLS` (`src/services/trade/chatTurnRunner.ts › TRADE_TOOLS`), which is
+- the dock uses `TRADE_TOOLS` (`src/services/trade/chatTurn/seatTurn.ts › TRADE_TOOLS`), which is
   `DESK_TOOL_NAMES` (`utils/toolKinds.ts`) **plus the seven
   `CHART_ACTION_TOOL_DEFS` names**: the desk half comes from the ONE tool-name
   list, so the seat allow-list and the skill `compatibility.requiresTools` gate

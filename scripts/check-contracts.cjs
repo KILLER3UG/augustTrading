@@ -8482,7 +8482,7 @@ const checkAgentMemorySkills = async () => {
     const wiringSrc = fs.readFileSync(path.join(ROOT, 'src/services/learning/learningPassWiring.ts'), 'utf8');
     ok('background writing: the no-trader pass carries the same privacy gate',
         /filterMemoryWrite/.test(wiringSrc) && /sensitiveMemoryEnabled/.test(wiringSrc));
-    const runnerSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatTurnRunner.ts'), 'utf8');
+    const runnerSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatTurn/afterTurn.ts'), 'utf8');
     const reviewHook = runnerSrc.slice(runnerSrc.indexOf('const maybeReviewSessions'));
     ok('post-turn review: the hook reads the just-settled turn from the canonical store',
         /chatStore\.getSnapshot\(\)\.sessions/.test(reviewHook.slice(0, 600)));
@@ -8573,7 +8573,7 @@ const checkPass2Fixes = () => {
         && tk.DESK_TOOL_NAMES.includes('memory_search_sessions')
         && /case 'recall_chat': case 'memory_search_sessions':/.test(deskSrc));
 
-    const runner = read('src/services/trade/chatTurnRunner.ts');
+    const runner = read('src/services/trade/chatTurn/seatTurn.ts');
     ok('pass2: BOTH seats thread their session id into the executor — the pill cannot key on default',
         /sessionId: turn\.sid|sessionId: sid/.test(runner)
         && /sessionId: req\.sessionId \?\? undefined/.test(surface)
@@ -8848,8 +8848,9 @@ const checkPass5Fixes = () => {
         tsStatus.isHarnessNoticeLine('UNGROUNDED CLAIM: test') === true);
 
     const runnerSrc = readSource('src/services/trade/chatTurnRunner.ts');
+    const seatTurnSrc = readSource('src/services/trade/chatTurn/seatTurn.ts');
     ok('pass5: chatTurnRunner enforces shouldRequireTools and groundingNotice',
-        /shouldRequireTools/.test(runnerSrc) && /FULL_ANALYSIS_MANDATE/.test(runnerSrc) && /groundingNotice/.test(runnerSrc));
+        /shouldRequireTools/.test(runnerSrc) && /FULL_ANALYSIS_MANDATE/.test(runnerSrc) && /groundingNotice\(\{/.test(seatTurnSrc));
 
     const tlSrc = readSource('src/components/trade/panels/ChatWorkTimeline.tsx');
     ok('pass5: 0-tool ReasoningRow uses turnStreaming and activity depends on reasoning.length',

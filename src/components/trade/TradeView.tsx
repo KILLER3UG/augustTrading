@@ -64,7 +64,7 @@ import TradeChatPanel, { ChartAiDockRail } from './TradeChatPanel';
 import RightPanel from '../shell/RightPanel';
 import { useClaimTitleBarSlot, useTitleBarSlot } from '../shell/titleBarSlot';
 import { useRightPanel } from '../../hooks/useRightPanel';
-import type { PanelTurnContext } from './TradeChatPanel';
+import type { PanelTurnContext } from '../../services/trade/panelToolExecutor';
 import type { SoloTurnRow } from '../../services/trade/chatTurnMirror';
 import type { ReasoningEffort } from '../../types/provider';
 import SymbolPicker from './SymbolPicker';
