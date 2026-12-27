@@ -4,7 +4,7 @@ import { getSkill, skillLibraryVersion, skillPathOf } from '../../../learning/sk
 import { skillIndexRows } from '../../../learning/skills/skillIndex';
 import { SKILL_FILES_SAMPLE_CAP, formatSkillUri, isSafeSkillRelativePath, parseSkillUri } from '../../../learning/skills/skillUri';
 import { skillWriteRejection, writeSkillFile } from '../../../learning/skills/writeSkill';
-import { CHART_ACTION_TOOL_DEFS } from '../../deskToolShared';
+import { CHART_ACTION_TOOL_DEFS } from '../toolSchemas/chartToolSchemas';
 import { rejectedResult } from '../toolResults';
 import { asString } from '../internal';
 import { DESK_TOOL_DEFINITIONS } from '../definitions';

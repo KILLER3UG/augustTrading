@@ -1,26 +1,12 @@
-/**
- * deskToolShared — the desk vocabulary that eager services need WITHOUT
- * the DeskToolsService whale.
- *
- * WHY THIS EXISTS. The entry chunk (O-146) carried the whole desk service
- * because four eager modules imported one predicate, two prompt constants,
- * a helper and the chart-action schemas from it. Those pieces are
- * dependency-light; the whale (the 48 tool schemas, the dispatch, the
- * loop) is not. They live here, the whale imports them from here, and the
- * eager services import from here — so the schemas and dispatch load on
- * the first tool turn instead of at boot. A symbol moved here MUST stay
- * dependency-light: anything that drags DeskToolsService back in defeats
- * the whole point, and the ratchet will say so.
- */
+import { PLAYBOOK_IDS } from '../../../../types/playbook';
+import { CHART_INTERVALS } from '../../../../utils/chartIntervals';
+import { CHART_INDICATOR_IDS, CHART_INDICATOR_LABELS } from '../../../trade/chartIndicatorSettings';
+import type { DeskToolDefinition } from '../types';
 
-import { getHarnessSettings } from '../../utils/harnessSettings';
-import { PLAYBOOK_IDS } from '../../types/playbook';
-import { CHART_INTERVALS } from '../../utils/chartIntervals';
-import { MARKET_TOOL_NAMES, MARKET_READ_TOOL_NAMES } from '../../utils/toolKinds';
-import { CHART_INDICATOR_IDS, CHART_INDICATOR_LABELS } from '../trade/chartIndicatorSettings';
-import { extractSymbolFromPrompt } from './MarketDataService';
-import { isVisionModel } from '../../utils/modelUtils';
-import type { DeskToolDefinition } from './DeskToolsService';
+/**
+ * The tools that act on the chart on screen, or show the trader something. The app runs them itself, not the desk tool table.
+ * The chat screen loads this file at startup, so it may not import a tool or anything else that is large.
+ */
 export const CHART_ACTION_TOOL_DEFS: DeskToolDefinition[] = [
     {
         type: 'function',
@@ -303,108 +289,3 @@ export const CHART_ACTION_TOOL_DEFS: DeskToolDefinition[] = [
         },
     },
 ];
-
-/**
- * Whether `inspect_chart_image` may be OFFERED this turn: the active model
- * must be vision-capable AND a live canvas capture must be wired. A pure
- * predicate so the offer filter, the tests and the catalogue cannot drift.
- */
-export const shouldOfferChartImageTool = (
-    modelId: string,
-    captureWired: boolean,
-    capabilities?: { vision?: boolean; inputTypes?: { text?: boolean; image?: boolean } },
-): boolean =>
-    captureWired && isVisionModel(modelId, capabilities);
-
-export const deskToolsMandateFor = (offered?: readonly string[], deferred = false): string => {
-    const has = (name: string): boolean => offered === undefined || offered.includes(name);
-    const canViewChart = has('get_chart_view');
-    const canDraw = has('draw_on_chart') || has('mark_trade_levels');
-    const groundingTool = canViewChart
-        ? '`get_chart_view`'
-        : has('get_all_timeframes')
-            ? '`get_all_timeframes`'
-            : has('get_indicators')
-                ? '`get_indicators`'
-                : null;
-    const shapeRule = canViewChart
-        ? 'BEFORE NAMING SHAPES: verify patterns, swings or structure breaks via `get_chart_view` (or `get_all_timeframes`).'
-        : groundingTool
-            ? `BEFORE NAMING SHAPES: no chart canvas is attached here — derive swings/structure strictly from ${groundingTool} candles.`
-            : 'BEFORE NAMING SHAPES: no chart read is offered; do not infer visual chart shapes.';
-    const drawingRule = canDraw
-        ? 'Plot exact levels via `draw_on_chart`/`mark_trade_levels`.'
-        : 'No chart canvas is active here — state exact numeric levels in text without offering to draw.';
-    const levelRule = has('get_key_levels')
-        ? ' For KEY LEVELS, call `get_key_levels` and copy its `key-levels` fence verbatim.'
-        : '';
-    const selfModRule = has('propose_self_change') && getHarnessSettings().selfModificationMode !== 'off'
-        ? 'Self-mod enabled: check `list_self_changes` before calling `propose_self_change`.\n'
-        : '';
-    const discoveryRule = has('find_best_setups') && has('switch_chart_symbol')
-        ? 'MARKET DISCOVERY: `find_best_setups` ranks live setups (`run_screener` raw table); `switch_chart_symbol` switches chart. Read `get_market_packet` before sizing a discovered symbol.\n'
-        : '';
-    const coreMathRule = [
-        has('get_regime') ? '`get_regime` tags trend/range/vol (`regime_id`)' : '',
-        has('trade_math') ? '`trade_math` = net R:R & break-even before `present_trade`' : '',
-        has('meta_label') ? '`meta_label` = TAKE/REDUCE/SKIP history' : '',
-        has('draw_tool_levels') ? '`draw_tool_levels` plots computed tool/divergence levels' : '',
-        has('session_search') ? '`session_search` queries past transcripts' : '',
-    ].filter(Boolean);
-    const mcRule = has('run_monte_carlo')
-        ? ' `run_monte_carlo` measures volatility from ATR14 unless overridden; report assumptions and timeouts.'
-        : '';
-    const planGate = has('update_plan')
-        ? ' PLANNING GATE: `update_plan` ONLY for multi-step >=3-phase work in Round 1; NEVER call it on a simple question.'
-        : '';
-
-    return [
-        '**DESK TOOLS (live tools before citing numbers; `symbol` for non-chart coins; prefer 0-2 calls):**',
-        deferred
-            ? 'ONLY CORE TOOLS LOADED ON TURN 1: call `load_tools` with exact names from TOOL CATALOGUE below whenever a task needs extended structure, backtest (`setup_replay`), or `divergences`.'
-            : '',
-        `${shapeRule} ${drawingRule}${levelRule}${mcRule}${planGate}`,
-        selfModRule.trim(),
-        discoveryRule.trim(),
-        coreMathRule.length > 0 ? `COMPUTED TOOLS: ${coreMathRule.join('; ')}.` : '',
-        'Answer in prose/markdown from tool findings — no JSON dumps or schemas.',
-    ].filter(Boolean).join('\n');
-};
-
-/** The mandate for a turn that can call every desk tool (the dock, an analysis
- *  send). Built from `deskToolsMandateFor` so the two cannot drift apart. */
-export const DESK_TOOLS_PROMPT = deskToolsMandateFor();
-
-/**
- * Pass 3 — one frozen paragraph, imported by BOTH prompt builders. A tool
- * wired into only one seat is a dead affordance on the other.
- */
-export const PAPER_TRADING_PROMPT = [
-    'PAPER TRADING (local simulation, no exchange keys):',
-    'Call `paper_account` before sizing; `paper_order` takes open_market, open_limit (fills strictly past limit), modify_sl_tp, close, cancel, annotate. An entry needs `strategy` and `thesis`.',
-    'Fills are deterministic (L2 depth, 0.02%/0.05% fees, mark-price liquidation); risk/leverage/drawdown walls enforced in code (report refusals plainly; simulated rows stay under Journal → Paper).',
-].join('\n');
-
-export const MARKET_TOOLS = new Set<string>(MARKET_TOOL_NAMES);
-
-/**
- * The tools whose call READ the market (or the trader's own market record).
- */
-export const MARKET_READ_TOOLS = new Set<string>(MARKET_READ_TOOL_NAMES);
-
-export const isMarketReadTool = (name: string): boolean => MARKET_READ_TOOLS.has(name);
-
-export const resolveDefaultSymbol = (...texts: Array<string | null | undefined>): string | null => {
-    for (const text of texts) {
-        if (!text) continue;
-        const hit = extractSymbolFromPrompt(text);
-        if (hit) return hit;
-    }
-    return null;
-};
-
-export const TEXT_TOOL_FALLBACK_PROMPT = `
-If native function calling is unavailable, request a tool by emitting exactly:
-<tool_call name="TOOL_NAME">{"arg":"value"}</tool_call>
-Then wait for TOOL RESULT blocks before the public reply. Never invent tool results.
-`;

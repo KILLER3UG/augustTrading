@@ -46,7 +46,8 @@ import { runPresentTrade } from '../src/services/trade/presentTradeTool';
 import { computePresentTradeMath } from '../src/services/trade/presentTrade/planMath';
 import { DESK_TOOL_NAMES } from '../src/utils/toolKinds';
 import { loadableDeskToolNamesFor, DESK_TOOL_DEFINITIONS } from '../src/services/analysis/DeskToolsService';
-import { CHART_ACTION_TOOL_DEFS, shouldOfferChartImageTool } from '../src/services/analysis/deskToolShared';
+import { CHART_ACTION_TOOL_DEFS } from '../src/services/analysis/deskTools/toolSchemas/chartToolSchemas';
+import { shouldOfferChartImageTool } from '../src/services/analysis/deskTools/turnTools';
 import ToolActionsRow from '../src/components/chat/ToolActionsRow';
 import type { ToolAction } from '../src/types/message';
 

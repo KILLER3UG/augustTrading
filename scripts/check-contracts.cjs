@@ -8604,7 +8604,7 @@ const checkPass2Fixes = () => {
         /recordRejectedFingerprint\(/.test(opt) && /isRejectedFingerprint\(/.test(opt));
 
     const plan = read('src/services/trade/turnPlan.ts');
-    const gate = read('src/services/analysis/deskToolShared.ts');
+    const gate = readDeskModule('toolPrompts.ts');
     ok('pass2: update_plan is capped 1-12 with unique ids and a strict multi-step prompt gate',
         /PLAN_MAX_STEPS = 12/.test(plan) && /seen\.has\(id\)/.test(plan)
         && /PLANNING GATE/.test(gate) && /NEVER call it on a simple question/.test(gate));
@@ -8658,7 +8658,7 @@ const checkPaperBroker = () => {
     const kinds = read('src/utils/toolKinds.ts');
     const surface = readChatSurface();
     const tradeLog = read('src/components/journal/TradeLog.tsx');
-    const shared = read('src/services/analysis/deskToolShared.ts');
+    const shared = readDeskModule('toolPrompts.ts');
     const skill = read('src/services/learning/skills/skillPlaybook.ts');
     const rejected = read('src/services/learning/rejectedFingerprints.ts');
 

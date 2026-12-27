@@ -131,7 +131,7 @@ test('chart tools: full scope only, routed to the desk panel sink, never erasing
 });
 
 test('what August can do in its own turn, an agent can do: every tool is offered or excluded by name', async () => {
-    const { CHART_ACTION_TOOL_DEFS } = await import('../src/services/analysis/deskToolShared');
+    const { CHART_ACTION_TOOL_DEFS } = await import('../src/services/analysis/deskTools/toolSchemas/chartToolSchemas');
     const listed = await svc.handleAgentRequest(req('tools.list'));
     const offered = new Set((listed as { result: { tools: Array<{ name: string }> } }).result.tools.map(t => t.name));
     const missing = [...ALL, ...CHART_ACTION_TOOL_DEFS.map(d => d.function.name)].filter(n => !offered.has(n) && !core.BRIDGE_EXCLUDED_TOOLS.has(n));

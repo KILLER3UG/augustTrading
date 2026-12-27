@@ -1,4 +1,4 @@
-import { CHART_ACTION_TOOL_DEFS } from '../deskToolShared';
+import { CHART_ACTION_TOOL_DEFS } from './toolSchemas/chartToolSchemas';
 import { DESK_TOOL_DEFINITIONS } from './definitions';
 import type { DeskToolCall, DeskToolDefinition } from './types';
 

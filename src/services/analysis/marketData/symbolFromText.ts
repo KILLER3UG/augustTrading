@@ -33,3 +33,12 @@ export const extractSymbolFromPrompt = (prompt: string): string | null => {
     }
     return null;
 };
+
+/** The coin of the first text that names one. */
+export const resolveDefaultSymbol = (...texts: Array<string | null | undefined>): string | null => {
+    for (const text of texts) {
+        const symbol = text ? extractSymbolFromPrompt(text) : null;
+        if (symbol) return symbol;
+    }
+    return null;
+};

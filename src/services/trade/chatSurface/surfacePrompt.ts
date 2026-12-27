@@ -20,7 +20,7 @@ import { buildProfileMemoryIndex } from '../../learning/facts/factIndex';
 import { buildGlobalMemoryIndexSync } from '../../learning/scopedMemory';
 import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '../../learning/curatedMemory/promptSnapshot';
 import { buildGoalsIndex, goalMatchesMessage, listGoals } from '../../goals/GoalService';
-import { PAPER_TRADING_PROMPT } from '../../analysis/deskToolShared';
+import { PAPER_TRADING_PROMPT } from '../../analysis/deskTools/toolPrompts';
 
 /** A turn's system prompt and the skills it lists. Returned together, so a record of which skills a
  *  turn saw cannot disagree with what was sent. */

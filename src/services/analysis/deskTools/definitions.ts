@@ -1,5 +1,5 @@
 import { type SeatToolGrant, isBlockedInPlanMode } from '../../../utils/toolKinds';
-import { CHART_ACTION_TOOL_DEFS } from '../deskToolShared';
+import { CHART_ACTION_TOOL_DEFS } from './toolSchemas/chartToolSchemas';
 import { seatAllows, seatAllowsMcp } from './seatGrant';
 import { ACTION_TOOL_DEFINITIONS } from './toolSchemas/actionToolSchemas';
 import { ANALYSIS_TOOL_DEFINITIONS } from './toolSchemas/analysisToolSchemas';

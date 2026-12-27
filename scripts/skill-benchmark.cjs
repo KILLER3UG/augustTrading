@@ -72,7 +72,7 @@ function loadToolSurface() {
     require(path.join(ROOT, 'node_modules', 'esbuild')).buildSync({
         stdin: {
             contents: `export { DESK_TOOL_DEFINITIONS } from './src/services/analysis/deskTools/definitions';
-export { CHART_ACTION_TOOL_DEFS } from './src/services/analysis/deskToolShared';`,
+export { CHART_ACTION_TOOL_DEFS } from '../src/services/analysis/deskTools/toolSchemas/chartToolSchemas';`,
             resolveDir: ROOT, loader: 'ts',
         },
         bundle: true, platform: 'node', format: 'cjs', outfile: tmp, logLevel: 'silent',

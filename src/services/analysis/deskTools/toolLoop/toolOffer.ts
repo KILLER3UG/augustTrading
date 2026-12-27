@@ -2,7 +2,7 @@ import type { ProviderConfig } from '../../../../types/provider';
 import { isBlockedInPlanMode, type SeatToolGrant } from '../../../../utils/toolKinds';
 import { resolveEffectivePromptProfile } from '../../../../constants/prompts/tradingKernel';
 import { confirmedForgedToolDefinitions } from '../../../tools/toolForge';
-import { CHART_ACTION_TOOL_DEFS } from '../../deskToolShared';
+import { CHART_ACTION_TOOL_DEFS } from '../toolSchemas/chartToolSchemas';
 import { DESK_TOOL_DEFINITIONS, LOAD_TOOLS_DEFINITION, SILENT_LEGACY_TOOL_ALIASES, initialChartActionNamesFor, initialDeskToolNamesFor, loadableDeskToolNamesFor, turnOneMcpToolNamesFor } from '../definitions';
 import { seatAllows, seatAllowsMcp } from '../seatGrant';
 import type { DeskToolCall, DeskToolDefinition, DeskToolResult } from '../types';

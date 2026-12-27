@@ -3,7 +3,10 @@
  * This file is the entrance for the rest of August. The code is in `deskTools/`.
  */
 export { DATA_UNAVAILABLE_PREFIX, isDataUnavailable } from '../../utils/harnessMarks';
-export { deskToolsMandateFor, DESK_TOOLS_PROMPT, TEXT_TOOL_FALLBACK_PROMPT, resolveDefaultSymbol, isMarketReadTool, CHART_ACTION_TOOL_DEFS } from './deskToolShared';
+export { deskToolsMandateFor, DESK_TOOLS_PROMPT, TEXT_TOOL_FALLBACK_PROMPT } from './deskTools/toolPrompts';
+export { resolveDefaultSymbol } from './marketData/symbolFromText';
+export { isMarketReadTool } from '../../utils/toolKinds';
+export { CHART_ACTION_TOOL_DEFS } from './deskTools/toolSchemas/chartToolSchemas';
 export { toolActionFromResult, digestToolResult, TOOL_LABELS, toolLabel } from './deskTools/digest';
 export type { DeskToolDefinition, DeskToolCall, DeskToolResult, ToolPayload, ToolCallOutcome, DeskToolContext, DeskToolLoopResult, StreamWithDeskToolsOptions } from './deskTools/types';
 export { MAX_DESK_TOOL_ROUNDS, DESK_TURN_BUDGET_MS, DESK_TURN_WRAPUP_AT, DESK_TOOL_TIMEOUT_MS, DESK_ROUND_MAX_TOKENS } from './deskTools/turnBudget';

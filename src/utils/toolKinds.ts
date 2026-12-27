@@ -1,15 +1,6 @@
 /**
- * toolKinds — the ONE authoritative declarative Tool Registry for August Trading.
- *
- * Every desk/chat tool's canonical name, human transcript label, coarse kind,
- * live activity phrase, cache/stamp/memory/stateful/action/market flags, and
- * aliases live here in ONE table (`TOOL_REGISTRY`).
- *
- * `DESK_TOOL_NAMES`, `TOOL_LABELS`, `BY_LABEL`, `CACHEABLE_TOOLS`,
- * `STAMPED_TOOLS`, `MEMORY_OFF_TOOLS`, `UNTRUSTED_RESULT_TOOLS`,
- * `STATEFUL_DESK_TOOLS`, `ACTIONABLE_TOOLS`, `MARKET_TOOL_NAMES`, and
- * `MARKET_READ_TOOL_NAMES` are all derived from `TOOL_REGISTRY` so adding or
- * renaming a tool can never silently drift across 10 separate files.
+ * What kind of tool each desk tool is. Every list of tool names below comes from `TOOL_REGISTRY`, so a new tool gets one row there
+ * and is then right everywhere.
  */
 
 /** The coarse bucket a tool falls into. */
@@ -636,6 +627,10 @@ export const MARKET_TOOL_NAMES: readonly string[] = TOOL_REGISTRY
 export const MARKET_READ_TOOL_NAMES: readonly string[] = TOOL_REGISTRY
     .filter(t => t.marketTool || t.marketRead)
     .map(t => t.name);
+
+const MARKET_READ_TOOLS: ReadonlySet<string> = new Set(MARKET_READ_TOOL_NAMES);
+
+export const isMarketReadTool = (name: string): boolean => MARKET_READ_TOOLS.has(name);
 
 /**
  * Execution, watch-arming, and mutating write tools locked out while Plan Mode

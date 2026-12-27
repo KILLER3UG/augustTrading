@@ -39,7 +39,7 @@ import {
 } from '../src/services/providers/modelCatalogCore';
 import { resolveContextWindow } from '../src/utils/contextWindow';
 import { isVisionModel } from '../src/utils/modelUtils';
-import { shouldOfferChartImageTool } from '../src/services/analysis/deskToolShared';
+import { shouldOfferChartImageTool } from '../src/services/analysis/deskTools/turnTools';
 import { buildReasoningPatch } from '../src/services/providers/reasoningControls';
 import { resolveEffectiveMaxTokens } from '../src/services/providers/GenericProviderService';
 import { resolveProviderModelLabel } from '../src/utils/providerUtils';

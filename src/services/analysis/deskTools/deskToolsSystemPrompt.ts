@@ -1,6 +1,6 @@
 import { HARNESS_CONTRACT_PROMPT } from '../../../constants/prompts';
 import type { ChatMessage } from '../../providers/GenericProviderService';
-import { deskToolsMandateFor, TEXT_TOOL_FALLBACK_PROMPT } from '../deskToolShared';
+import { deskToolsMandateFor, TEXT_TOOL_FALLBACK_PROMPT } from './toolPrompts';
 
 const CATALOGUE_HEAD = '\n\n**TOOL CATALOGUE (call load_tools with these names)**\n';
 

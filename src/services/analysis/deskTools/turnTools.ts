@@ -1,9 +1,10 @@
 import { hasNativeTools, type ProviderConfig } from '../../../types/provider';
 import { getHarnessSettings } from '../../../utils/harnessSettings';
+import { isVisionModel } from '../../../utils/modelUtils';
 import { intersectGoalPolicy, isBlockedInPlanMode, type SeatToolGrant } from '../../../utils/toolKinds';
 import { resolveEffectivePromptProfile } from '../../../constants/prompts/tradingKernel';
 import { confirmedForgedToolDefinitions } from '../../tools/toolForge';
-import { CHART_ACTION_TOOL_DEFS, shouldOfferChartImageTool } from '../deskToolShared';
+import { CHART_ACTION_TOOL_DEFS } from './toolSchemas/chartToolSchemas';
 import { PANEL_MAIL_TOOLS } from '../PanelMailbox';
 import { DESK_TOOL_DEFINITIONS, buildDeskToolCatalogue, initialChartActionNamesFor, initialDeskToolNamesFor, loadableDeskToolNamesFor, turnOneMcpToolNamesFor, withQuantEngineSetting } from './definitions';
 import { seatAllows, seatAllowsMcp, seatIsRestricted } from './seatGrant';
@@ -19,6 +20,13 @@ export async function findMcpTools(config: ProviderConfig, planMode: boolean): P
         return [];
     }
 }
+
+/** A picture of the chart is only offered to a model that can see it, while there is a chart to photograph. */
+export const shouldOfferChartImageTool = (
+    modelId: string,
+    canCaptureChart: boolean,
+    capabilities?: Parameters<typeof isVisionModel>[1],
+): boolean => canCaptureChart && isVisionModel(modelId, capabilities);
 
 export interface TurnTools {
     /** Chart actions and messages to other seats. */
