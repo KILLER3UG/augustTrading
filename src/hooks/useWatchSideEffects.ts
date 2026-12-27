@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { Conversation, Message, TradeOutcome } from '../types';
-import { OutcomeAutopilotService, AutopilotResolution } from '../services/ui/OutcomeAutopilotService';
+import type { AutopilotResolution } from '../services/ui/autopilotResolution';
+import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
 import { appendWatchEpisode } from '../utils/watchList';
 import { autoJournalPolicyFor } from '../utils/autoJournalRules';
-import { settlementActionFor, SETTLEMENT_UNDO_MS } from '../utils/outcomeSettlement';
-import { isStaleShadowNews } from '../utils/outcomeSettlement';
+import { isStaleShadowNews, settlementActionFor, SETTLEMENT_UNDO_MS } from '../utils/outcomeSettlement';
 import { getHarnessSettings } from '../utils/harnessSettings';
 import { describeWatchTick } from '../utils/watchTicks';
 import { ticketExpiryLine } from '../utils/paperPnl';
@@ -21,7 +21,8 @@ interface WatchSideEffectsArgs {
     activeUsername?: string | null;
 }
 
-/** Autopilot ticks, watched auto-log with undo, and ticket expiry episodes. */
+/** What happens when August detects a result: it is shown, logged, or logged after a wait in which the trader can undo.
+ *  It also adds price moves and expiry to the history of a pinned plan. */
 export const useWatchSideEffects = ({
     messagesRef,
     setConversationHistory,
@@ -51,21 +52,8 @@ export const useWatchSideEffects = ({
                 return;
             }
             if (action === 'shadow') {
-                // The shadow month: resolve and show, never record. The
-                // disagreement between this banner and what the trader would
-                // confirm is the evidence that decides whether automatic is safe.
-                // One announcement per outcome: the setup stays watched across
-                // boots, and without the persisted mark the same old result
-                // re-toasted on every launch.
-                if (OutcomeAutopilotService.markShadowNotified(messageId)) {
-                    // STALE-NEWS GUARD: the deciding candle, not the detection
-                    // time, decides freshness. A boot scan that finds a stop
-                    // hit from DAYS ago announces nothing — the toast used to
-                    // arrive days after the stop and read as a glitch. The
-                    // latch still records the outcome (Journal/Signals shows it).
-                    if (isStaleShadowNews(resolution.hitAt)) {
-                        return;
-                    }
+                // Shadow mode shows a result once and never logs it. One from days ago gets no message.
+                if (OutcomeAutopilotService.markShadowNotified(messageId) && !isStaleShadowNews(resolution.hitAt)) {
                     toast.success('Shadow: outcome detected (not recorded)', `${resolution.detail} — settlement is in shadow mode.`);
                 }
                 return;

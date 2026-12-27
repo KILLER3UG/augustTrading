@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { askDesk } from '../../utils/askDesk';
 import { TradeOutcome } from '../../types';
 import { CloseIcon, PinIcon } from '../shared/Icons';
-import { AutopilotResolution } from '../../services/ui/OutcomeAutopilotService';
+import type { AutopilotResolution } from '../../services/ui/autopilotResolution';
 import { PriceAlertService } from '../../services/ui/PriceAlertService';
 import { signalDirectionLabel } from '../../utils/analysisUtils';
 import { describeOpenBookRisk, paperPnlR } from '../../utils/paperPnl';

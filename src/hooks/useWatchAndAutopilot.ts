@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { collectWatchedSignals, toggleWatchOnMessage } from '../utils/watchList';
 import { buildRiskBook, formatRiskBookBadge } from '../utils/riskBook';
 import { PriceAlertService } from '../services/ui/PriceAlertService';
-import { OutcomeAutopilotService, type AutopilotResolution } from '../services/ui/OutcomeAutopilotService';
+import type { AutopilotResolution } from '../services/ui/autopilotResolution';
+import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
 import { defaultLeverage } from '../utils/conversationUtils';
 import { TradeOutcome } from '../types';
 import type { Conversation, ImageMetadata, LoggedTrade, Message } from '../types';
@@ -16,8 +17,7 @@ interface UseWatchAndAutopilotArgs {
     activeConversation: Conversation | undefined;
     updateMessages: (updater: (prev: Message[]) => Message[], conversationId?: string) => void;
     messagesRef: React.MutableRefObject<Message[]>;
-    /** Stable send bridge — a fresh identity here would re-create chatContext
-     *  (and re-render every visible transcript row) per stream chunk. */
+    /** Must keep the same identity, or every visible message renders again with each streamed word. */
     stableHandleSendMessage: (
         text?: string,
         images?: ImageMetadata[],
@@ -29,8 +29,7 @@ interface UseWatchAndAutopilotArgs {
     confirmAutopilotOutcome: (msg: Message, outcome: TradeOutcome.WIN | TradeOutcome.LOSS, pnlPercent?: number, slData?: SLOptimizationData, resolved?: { at?: string; excursions?: { maePercent: number; mfePercent: number }; realizedR?: number }, conversationId?: string) => void;
     confirmAutopilotEntryNotHit: (msg: Message, conversationId?: string) => void;
     handleInitiateLogTrade: (messageId: string, outcome: TradeOutcome.WIN | TradeOutcome.LOSS) => void;
-    /** Latest-ref bridge: the pipeline's resolution callbacks read the
-     *  freshest confirm handler through this ref (assigned in the hook body). */
+    /** Set here, so that code which runs outside this hook always calls the newest `handleConfirmAutopilot`. */
     confirmAutopilotRef: React.MutableRefObject<(messageId: string) => void>;
     toast: {
         success: (title: string, message?: string) => void;
@@ -53,16 +52,8 @@ interface UseWatchAndAutopilotResult {
     handleDismissAutopilot: (messageId: string) => void;
 }
 
-/**
- * Watch list + outcome autopilot. Pinned signals derive from the
- * conversation history; the autopilot effect diffs pending verdicts into
- * the OutcomeAutopilotService (re-registering only on id/leverage change —
- * register() re-arms the 60s detection loop, so re-registering every stream
- * chunk would perpetually reset the timers). Resolutions surface in chat
- * via chatContext for inline one-click confirmation; watch-list actions
- * against another conversation defer until that conversation's messages
- * are actually loaded.
- */
+/** The pinned list, and the plans whose result August watches for. An action on a plan in another chat first opens that chat
+ *  and runs once its messages have loaded. */
 export const useWatchAndAutopilot = (args: UseWatchAndAutopilotArgs): UseWatchAndAutopilotResult => {
     const {
         messages, conversationHistory, loggedTrades,
@@ -103,8 +94,7 @@ export const useWatchAndAutopilot = (args: UseWatchAndAutopilotArgs): UseWatchAn
         const msg = messagesRef.current.find(m => m.id === messageId);
         const analysis = msg?.analysis;
         const ocr = (msg?.ocrCache?.texts || []).join('\n').slice(0, 800);
-        // Round-1 openings exist only on rows written before the ensemble debate
-        // was deleted, so the follow-up reads the stored transcript directly.
+        // Only old messages have a debate with several speakers.
         const openingsBySpeaker = new Map<string, string>();
         for (const turn of (msg?.debateTurns || [])) {
             if (!turn.text || turn.speaker === 'System' || turn.speaker === 'Moderator') continue;
@@ -120,11 +110,6 @@ export const useWatchAndAutopilot = (args: UseWatchAndAutopilotArgs): UseWatchAn
         stableHandleSendMessage(text, [], hidden, { followUpFromMessageId: messageId });
     }, [stableHandleSendMessage]);
 
-    // Pre-read capture (handlePreReadCommit) was deleted in the audit purge:
-    // its only UI (the PreReadGate checkbox) never existed, so nothing ever
-    // wrote userPriorCall. The READ side (utils/preRead, useTradeLogging)
-    // stays for any historical rows carrying the field.
-
     const handleOpenWatchedSignal = useCallback((conversationId: string, _messageId: string) => {
         handleLoadConversation(conversationId);
         setIsWatchListVisible(false);
@@ -133,13 +118,13 @@ export const useWatchAndAutopilot = (args: UseWatchAndAutopilotArgs): UseWatchAn
     // ─── Outcome autopilot ──────────────────────────────────────────────
     const [autopilotResolutions, setAutopilotResolutions] = useState<Record<string, AutopilotResolution>>({});
 
-    // Diff ids instead of re-registering every message on every stream
-    // chunk — register() re-arms the 60s detection loop, so a re-register per
-    // chunk would perpetually reset the timers.
-    const autopilotRegisteredRef = useRef<Set<string>>(new Set());
-    /** The leverage each registered plan was armed with, so a conversation whose
-     *  leverage changed re-arms only ITS plans. */
-    const autopilotLeverageById = useRef<Map<string, number>>(new Map());
+    /** The watched plans, with the leverage each was registered with. A new registration starts a check, so a plan is
+     *  registered again only when its leverage changes, not with every streamed word. */
+    const registeredLeverage = useRef<Map<string, number>>(new Map());
+    const stopWatching = (id: string): void => {
+        OutcomeAutopilotService.unregister(id);
+        registeredLeverage.current.delete(id);
+    };
 
     useEffect(() => {
         const trackableIds = new Set<string>();
@@ -152,46 +137,29 @@ export const useWatchAndAutopilot = (args: UseWatchAndAutopilotArgs): UseWatchAn
                 && (m.analysis.entryPoints?.length ?? 0) > 0
                 && !!m.analysis.stopLoss;
             if (!trackable) {
-                if (autopilotRegisteredRef.current.has(m.id)) {
-                    OutcomeAutopilotService.unregister(m.id);
-                    autopilotRegisteredRef.current.delete(m.id);
-                    autopilotLeverageById.current.delete(m.id);
-                }
+                if (registeredLeverage.current.has(m.id)) stopWatching(m.id);
                 return;
             }
             trackableIds.add(m.id);
-            const armedWith = autopilotLeverageById.current.get(m.id);
-            if (!autopilotRegisteredRef.current.has(m.id) || armedWith !== leverage) {
+            if (registeredLeverage.current.get(m.id) !== leverage) {
                 OutcomeAutopilotService.register(m.id, m.analysis!, leverage);
-                autopilotRegisteredRef.current.add(m.id);
-                autopilotLeverageById.current.set(m.id, leverage);
+                registeredLeverage.current.set(m.id, leverage);
             }
         };
 
-        // EVERY accepted plan, not only the open thread's. The registration used to
-        // read `messages` (the conversation on screen) and unregister everything
-        // else on a switch, so a plan made in one thread stopped being watched the
-        // moment the trader looked at another (the 2026-10-27 audit §6). Plans live in
-        // conversations, and each conversation carries its own leverage.
+        // Plans in every chat, not only the open one.
         for (const conv of conversationHistory) {
             const leverage = conv.leverage || defaultLeverage();
-            // The ACTIVE thread is read from live `messages`: a streaming turn
-            // writes there first, and its own settle path decides the outcome.
+            // For the open chat, `messages` is ahead of the saved copy.
             const rows = conv.id === activeConversationId ? messages : (conv.messages ?? []);
             for (const m of rows) register(m, leverage);
         }
-        // Plans from a thread that is no longer in history at all.
-        for (const id of [...autopilotRegisteredRef.current]) {
-            if (!trackableIds.has(id)) {
-                OutcomeAutopilotService.unregister(id);
-                autopilotRegisteredRef.current.delete(id);
-                autopilotLeverageById.current.delete(id);
-            }
+        for (const id of [...registeredLeverage.current.keys()]) {
+            if (!trackableIds.has(id)) stopWatching(id);
         }
     }, [messages, conversationHistory, activeConversationId]);
 
-    // Startup catch-up: once messages load, verify pending trades once
-    // (covers outcomes that resolved while the app was closed).
+    // Check once when the first messages load, for results from while the app was closed.
     const autopilotCaughtUp = useRef(false);
     useEffect(() => {
         if (!autopilotCaughtUp.current && messages.length > 0) {
@@ -201,10 +169,7 @@ export const useWatchAndAutopilot = (args: UseWatchAndAutopilotArgs): UseWatchAn
     }, [messages]);
 
     const handleConfirmAutopilot = useCallback((messageId: string) => {
-        // Resolve from the WHOLE history, not only the active conversation: the
-        // autopilot detects outcomes for every registered thread, and a settle
-        // path that could only see the visible one dropped the off-thread
-        // outcome after the service had already spent its registration.
+        // The plan can be in any chat, not only the open one.
         const activeMsg = messages.find(m => m.id === messageId);
         const owner = activeMsg
             ? { msg: activeMsg, conversationId: activeConversationId ?? undefined }

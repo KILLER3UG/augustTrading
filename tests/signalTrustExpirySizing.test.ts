@@ -41,24 +41,23 @@ test('O-26: the entry window falls back to the plan rule when the model stated n
 });
 
 test('O-26: the autopilot closes an untriggered entry by default, but never a live position', async () => {
-    const { OutcomeAutopilotService } = await import('../src/services/ui/OutcomeAutopilotService');
-    const svc = OutcomeAutopilotService as unknown as {
+    const { isEntryWindowClosed, isPlanExpired } = await import('../src/services/ui/autopilotResolution') as unknown as {
         isEntryWindowClosed: (a: object, registeredAt: string) => boolean;
-        isExpired: (a: object) => boolean;
+        isPlanExpired: (a: object) => boolean;
     };
     const old = new Date(Date.now() - 25 * HOUR).toISOString();
     const fresh = new Date(Date.now() - 1 * HOUR).toISOString();
     const noWindow = { direction: 'Long', createdAt: old };
 
-    assert.equal(svc.isEntryWindowClosed(noWindow, old), true,
+    assert.equal(isEntryWindowClosed(noWindow, old), true,
         'a 25 h-old setup with no stated window is past its entry window → ENTRY_NOT_HIT');
-    assert.equal(svc.isEntryWindowClosed({ direction: 'Long', createdAt: fresh }, fresh), false,
+    assert.equal(isEntryWindowClosed({ direction: 'Long', createdAt: fresh }, fresh), false,
         'a 1 h-old setup is still live');
-    assert.equal(svc.isEntryWindowClosed({ direction: 'Long', createdAt: old, validityDurationMinutes: 48 * 60 }, old), false,
+    assert.equal(isEntryWindowClosed({ direction: 'Long', createdAt: old, validityDurationMinutes: 48 * 60 }, old), false,
         'the model\'s longer stated window still wins');
-    assert.equal(svc.isEntryWindowClosed({ direction: 'Long' }, old), true,
+    assert.equal(isEntryWindowClosed({ direction: 'Long' }, old), true,
         'no createdAt → counted from registration');
-    assert.equal(svc.isExpired(noWindow), false,
+    assert.equal(isPlanExpired(noWindow), false,
         'the open-position check does NOT inherit the default — a filled setup keeps being watched');
 });
 
