@@ -495,6 +495,7 @@ mod tests {
                 | "dema-warmup-zero"
                 | "tema-warmup-zero"
                 | "zigzag-flat"
+                | "zigzag-turns"
                 | "supertrend-falling"
                 | "pivots"
                 | "pivots-daily"

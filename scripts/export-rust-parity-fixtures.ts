@@ -104,6 +104,7 @@ write('indicators.json', [
     { name: 'dema-warmup-zero', input: { bars: 30 }, expected: ta.dema(waveBars(30)) },
     { name: 'tema-warmup-zero', input: { bars: 50 }, expected: ta.tema(waveBars(50)) },
     { name: 'zigzag-flat', input: { bars: 10 }, expected: ta.zigzag(Array.from({ length: 10 }, (_, i) => kline(i * 3_600_000, 100, 100, 100, 100)), 5) },
+    { name: 'zigzag-turns', input: { closes: [100, 120, 150, 200, 190, 185, 150, 170, 168] }, expected: ta.zigzag([100, 120, 150, 200, 190, 185, 150, 170, 168].map((c, i) => kline(i, c, c, c, c)), 5) },
     { name: 'supertrend-falling', input: { bars: 40 }, expected: ta.superTrend(Array.from({ length: 40 }, (_, i) => kline(i * 3_600_000, 200 - i, 201 - i, 199 - i, 200 - i, 5)), 10, 3) },
     { name: 'pivots', input: { bars: [{ open: 100, high: 110, low: 90, close: 100 }, { open: 100, high: 105, low: 95, close: 99 }] }, expected: ta.pivotPoints([kline(0, 100, 110, 90, 100), kline(1, 100, 105, 95, 99)]) },
     // O-168 D8: two UTC days of 6h bars, ms timestamps — the daily anchor itself.

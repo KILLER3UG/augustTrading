@@ -1,6 +1,6 @@
 /** Channels and stop lines around the price. */
 import type { Kline } from '../MarketDataService';
-import { type TaSource, atrOfBars, isNum, last, lastFinite, resolveSource, rounded, smaOf } from './series';
+import { type TaSource, atrOfBars, isNum, last, resolveSource, rounded, smoothedOf } from './series';
 
 export interface ChannelResult { upper: number; lower: number; middle: number }
 
@@ -38,29 +38,28 @@ export const superTrend = (bars: readonly Kline[], period = 10, multiplier = 3):
     return { line: rounded(line), direction: dir };
 };
 
-/** The wider of two high-low channels, plus the larger of their ATRs. */
-export const chandeKrollStop = (bars: readonly Kline[], period = 10, multiplier = 1, periodK = 10): { upper: number; lower: number } => {
-    const long = donchian(bars, periodK);
-    const short = donchian(bars, period);
-    if (long.upper === 0 || short.upper === 0) return { upper: 0, lower: 0 };
-    const atrLong = lastFinite(atrOfBars(bars, periodK), 0);
-    const atrShort = lastFinite(atrOfBars(bars, period), 0);
-    return {
-        upper: rounded(Math.max(long.upper, short.upper) + Math.max(atrLong, atrShort) * multiplier),
-        lower: rounded(Math.min(long.lower, short.lower) - Math.max(atrLong, atrShort) * multiplier),
-    };
+/** Exit prices a distance of ATR inside the recent range: `shortStop` for a short, `longStop` for a long. */
+export const chandeKrollStop = (bars: readonly Kline[], period = 10, multiplier = 1, stopPeriod = 9): { shortStop: number; longStop: number } => {
+    const atr = atrOfBars(bars, period);
+    const first = bars.length - stopPeriod;
+    if (first < 0 || !isNum(atr[first])) return { shortStop: 0, longStop: 0 };
+    let shortStop = -Infinity;
+    let longStop = Infinity;
+    for (let i = first; i < bars.length; i++) {
+        const win = bars.slice(Math.max(0, i - period + 1), i + 1);
+        shortStop = Math.max(shortStop, Math.max(...win.map(b => b.high)) - multiplier * atr[i]);
+        longStop = Math.min(longStop, Math.min(...win.map(b => b.low)) + multiplier * atr[i]);
+    }
+    return { shortStop: rounded(shortStop), longStop: rounded(longStop) };
 };
 
-/** Three averages read a few bars back. `jawLeading` is true when they are stacked for an uptrend. */
-export const alligator = (bars: readonly Kline[], source: TaSource = 'hlc3'): { jaw: number; teeth: number; lips: number; jawLeading: boolean } => {
+/** Three smoothed averages read a few bars back. `jawLeading` is true when they are stacked for an uptrend. */
+export const alligator = (bars: readonly Kline[], source: TaSource = 'hl2'): { jaw: number; teeth: number; lips: number; jawLeading: boolean } => {
     const v = resolveSource(bars, source);
-    const sm = (p: number, off: number): number => {
-        const slice = v.slice(0, Math.max(0, v.length - off));
-        const s = last(smaOf(slice, p), 0);
-        return rounded(s);
-    };
-    const jaw = sm(13, 8);
-    const teeth = sm(8, 5);
-    const lips = sm(5, 3);
+    const line = (period: number, back: number): number =>
+        rounded(last(smoothedOf(v.slice(0, Math.max(0, v.length - back)), period), 0));
+    const jaw = line(13, 8);
+    const teeth = line(8, 5);
+    const lips = line(5, 3);
     return { jaw, teeth, lips, jawLeading: lips > teeth && teeth > jaw };
 };

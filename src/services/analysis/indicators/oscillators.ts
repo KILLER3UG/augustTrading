@@ -26,45 +26,42 @@ export const cmo = (bars: readonly Kline[], period = 14, source: TaSource = 'clo
     return rounded(sum === 0 ? 0 : ((up - down) / sum) * 100, 3);
 };
 
-/** Mean of a short RSI, a gain share over the last bars and the rank of the newest change. */
+/** Mean of three readings, each 0 to 100: a short RSI, the RSI of the run of rising or falling closes, and how many
+ *  of the last changes were smaller than the newest. */
 export const connorsRsi = (bars: readonly Kline[], rsiPeriod = 3, streakPeriod = 2, rankPeriod = 100): number => {
     const v = resolveSource(bars);
-    if (v.length < rsiPeriod + streakPeriod + rankPeriod) return 0;
-    const changes = v.slice(1).map((x, i) => x - v[i]);
-    const win = changes.slice(-rankPeriod);
-    const today = changes[changes.length - 1];
-    const pctRank = win.filter(c => c < today).length / rankPeriod;
-    let up = 0;
-    let dn = 0;
-    for (let i = v.length - streakPeriod; i < v.length; i++) {
-        const d = v[i] - v[i - 1];
-        if (d > 0) up += d; else dn += d;
+    if (v.length < rankPeriod + 2) return 0;
+    const streaks = [0];
+    for (let i = 1; i < v.length; i++) {
+        const run = streaks[i - 1];
+        streaks.push(v[i] > v[i - 1] ? Math.max(run, 0) + 1 : v[i] < v[i - 1] ? Math.min(run, 0) - 1 : 0);
     }
-    const streak = up + dn === 0 ? 50 : (up / (up + dn)) * 100;
-    const rsiVals = rsiOf(v, rsiPeriod);
-    const rsi = last(rsiVals, 50);
-    return rounded((pctRank + streak + rsi) / 3, 2);
+    const changes = v.slice(1).map((x, i) => (v[i] === 0 ? 0 : (x - v[i]) / v[i]));
+    const newest = changes[changes.length - 1];
+    const earlier = changes.slice(-rankPeriod - 1, -1);
+    const rank = (earlier.filter(c => c < newest).length / rankPeriod) * 100;
+    return rounded((last(rsiOf(v, rsiPeriod), 50) + last(rsiOf(streaks, streakPeriod), 50) + rank) / 3, 2);
 };
 
-/** Where the price sits in its recent range, smoothed. From -1 to 1. `trigger` is the value one bar earlier. */
+/** Where the price sits in its recent range, stretched so that extremes stand out. `trigger` is the value one bar
+ *  earlier. */
 export const fisherTransform = (bars: readonly Kline[], period = 9): { value: number; trigger: number } => {
     const v = resolveSource(bars, 'hl2');
     if (v.length < period + 1) return { value: 0, trigger: 0 };
-    const fish: number[] = [];
-    for (let i = 0; i < v.length; i++) {
-        const start = Math.max(0, i - period + 1);
-        const win = v.slice(start, i + 1);
+    let place = 0;
+    let fish = 0;
+    let trigger = 0;
+    for (let i = period - 1; i < v.length; i++) {
+        const win = v.slice(i - period + 1, i + 1);
         const hh = Math.max(...win);
         const ll = Math.min(...win);
-        const range = hh - ll;
-        const raw = range === 0 ? 0 : 0.66 * 2 * (((v[i] - ll) / range) - 0.5);
-        const clamped = clamp(raw, -0.999, 0.999);
-        const prev = fish.length ? fish[fish.length - 1] : 0;
-        fish.push(0.5 * prev + 0.5 * clamped);
+        const inRange = hh === ll ? 0 : (v[i] - ll) / (hh - ll) - 0.5;
+        // At exactly 1 the logarithm is infinite.
+        place = clamp(0.66 * inRange + 0.67 * place, -0.999, 0.999);
+        trigger = fish;
+        fish = 0.5 * Math.log((1 + place) / (1 - place)) + 0.5 * fish;
     }
-    const f = last(fish, 0);
-    const t = fish.length > 1 ? fish[fish.length - 2] : 0;
-    return { value: rounded(f, 4), trigger: rounded(t, 4) };
+    return { value: rounded(fish, 4), trigger: rounded(trigger, 4) };
 };
 
 /** True Strength Index: momentum smoothed twice, from -100 to 100. */
@@ -79,37 +76,39 @@ export const tsi = (bars: readonly Kline[], long = 25, short = 13, source: TaSou
     return rounded(den === 0 ? 0 : (num / den) * 100, 3);
 };
 
-/** The close between the average low and the average high, smoothed. From -100 to 100. */
-export const smi = (bars: readonly Kline[], period = 14, signalPeriod = 3): number => {
-    if (bars.length < period + 1) return 0;
-    const close = bars.map(b => b.close);
-    const hh = smaOf(bars.map(b => b.high), period);
-    const ll = smaOf(bars.map(b => b.low), period);
-    const raw: number[] = [];
-    for (let i = 0; i < bars.length; i++) {
-        const den = hh[i] - ll[i];
-        raw.push(den === 0 || !isNum(hh[i]) ? 0 : (100 * (close[i] - ll[i])) / den);
+/** Stochastic Momentum Index: how far the close is from the middle of its range, smoothed twice. From -100 to 100. */
+export const smi = (bars: readonly Kline[], period = 10, smooth = 3): number => {
+    if (bars.length < period + 2 * (smooth - 1)) return 0;
+    const fromMiddle: number[] = [];
+    const range: number[] = [];
+    for (let i = period - 1; i < bars.length; i++) {
+        const win = bars.slice(i - period + 1, i + 1);
+        const hh = Math.max(...win.map(b => b.high));
+        const ll = Math.min(...win.map(b => b.low));
+        fromMiddle.push(bars[i].close - (hh + ll) / 2);
+        range.push(hh - ll);
     }
-    const signal = emaOf(raw, signalPeriod);
-    return rounded(clamp(last(signal, 0), -100, 100), 3);
+    const twice = (values: number[]): number => last(emaOf(emaOf(values, smooth), smooth), NaN);
+    const den = twice(range);
+    return rounded(den === 0 ? 0 : clamp((200 * twice(fromMiddle)) / den, -100, 100), 3);
 };
 
-/** Schaff Trend Cycle: where the MACD line sits in its own recent range, from 0 to 100. */
+/** Schaff Trend Cycle: where the MACD line sits in its own range, smoothed, and the same again. From 0 to 100. */
 export const schaffTrendCycle = (bars: readonly Kline[], length = 10, fast = 23, slow = 50): number => {
-    const v = resolveSource(bars);
-    const macdLine = nanSeries(macdSeries(v, fast, slow, 9).macd);
-    const smooth = (arr: number[], p: number): number[] => {
-        const hh = arr.map((_, i) => i + 1 < p ? NaN : Math.max(...arr.slice(i - p + 1, i + 1)));
-        const ll = arr.map((_, i) => i + 1 < p ? NaN : Math.min(...arr.slice(i - p + 1, i + 1)));
-        return arr.map((x, i) => {
-            if (!isNum(hh[i]) || !isNum(ll[i])) return 0;
-            const range = hh[i] - ll[i];
-            return range === 0 ? 0 : clamp(100 * (x - ll[i]) / range, 0, 100);
-        });
+    const macdLine = nanSeries(macdSeries(resolveSource(bars), fast, slow, 9).macd);
+    const placeInRange = (arr: number[]): number[] => {
+        let place = 0;
+        return emaOf(arr.map((x, i) => {
+            const win = arr.slice(Math.max(0, i - length + 1), i + 1);
+            if (win.length < length || !win.every(isNum)) return NaN;
+            const ll = Math.min(...win);
+            const range = Math.max(...win) - ll;
+            // A flat stretch keeps the last reading.
+            if (range > 0) place = clamp((100 * (x - ll)) / range, 0, 100);
+            return place;
+        }), 3);
     };
-    const first = smooth(smooth(macdLine, length), length);
-    const second = smooth(first, length);
-    return rounded(last(second, 0), 3);
+    return rounded(last(placeInRange(placeInRange(macdLine)), 0), 3);
 };
 
 /** Coppock Curve: two rates of change added and smoothed. */
@@ -140,7 +139,7 @@ export const ultimateOscillator = (bars: readonly Kline[], p1 = 7, p2 = 14, p3 =
         const pc = bars[i - 1].close;
         const tl = Math.min(bars[i].low, pc);
         bp.push(bars[i].close - tl);
-        tr.push(Math.max(bars[i].high - tl, bars[i].high - pc, pc - tl) || 1);
+        tr.push(Math.max(bars[i].high, pc) - tl);
     }
     const avg = (p: number): number => {
         const n = Math.min(p, bp.length);
@@ -152,31 +151,29 @@ export const ultimateOscillator = (bars: readonly Kline[], p1 = 7, p2 = 14, p3 =
     return rounded(100 * ((4 * avg(p1)) + (2 * avg(p2)) + avg(p3)) / 7, 3);
 };
 
-/** Average change in price against average movement. */
+/** Relative Vigor Index: how much of each bar's height its body covers, averaged. Above 0 closes beat opens. */
 export const relativeVigor = (bars: readonly Kline[], period = 10): number => {
-    if (bars.length < period + 1) return 0;
-    const num: number[] = [];
-    const den: number[] = [];
-    for (let i = 1; i < bars.length; i++) {
-        const hlc = bars[i].high + bars[i].low + bars[i].close;
-        const pc = bars[i - 1].high + bars[i - 1].low + bars[i - 1].close;
-        const hl2 = (bars[i].high + bars[i].low) / 2;
-        const pch = (pc + bars[i - 1].close) / 2;
-        num.push(hlc - pch);
-        den.push(Math.abs(hl2 - pch) || 1);
+    if (bars.length < period + 3) return 0;
+    let body = 0;
+    let height = 0;
+    for (let i = bars.length - period; i < bars.length; i++) {
+        [1, 2, 2, 1].forEach((weight, back) => {
+            const b = bars[i - back];
+            body += weight * (b.close - b.open);
+            height += weight * (b.high - b.low);
+        });
     }
-    const n = last(smaOf(num, period), 0);
-    const d = last(smaOf(den, period), 0);
-    return rounded(d === 0 ? 0 : n / d, 4);
+    return rounded(height === 0 ? 0 : body / height, 4);
 };
 
-/** RSI of the volatility instead of the price. */
+/** Relative Volatility Index: how much of the volatility comes with rising closes, from 0 to 100. */
 export const relativeVolatilityIndex = (bars: readonly Kline[], period = 10, length = 14): number => {
-    if (bars.length < period + length + 1) return 0;
-    const sd = stddevOf(bars.map(b => b.close), period);
-    const usable = sd.filter(isNum);
-    const changes = usable.slice(1).map((x, i) => x - usable[i]);
-    return rounded(last(rsiOf(changes, length), 50), 2);
+    if (bars.length < period + length) return 0;
+    const v = resolveSource(bars);
+    const sd = stddevOf(v, period);
+    const up = last(emaOf(sd.map((s, i) => (isNum(s) && !(v[i] > v[i - 1]) ? 0 : s)), length), 0);
+    const all = last(emaOf(sd, length), 0);
+    return rounded(all === 0 ? 50 : (100 * up) / all, 2);
 };
 
 /** The newest bar's body as a share of its height, from -1 to 1. */

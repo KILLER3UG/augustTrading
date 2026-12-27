@@ -6,7 +6,7 @@ import { classifyBar } from '../../utils/htfPhase';
 import type { Kline } from './MarketDataService';
 import { alma, dema, hma, kama, lsma, tema, vidya, vwma, zlema } from './indicators/averages';
 import { alligator, chandeKrollStop, donchian, superTrend } from './indicators/bands';
-import { pivotPoints, williamsFractal, zigzag } from './indicators/levels';
+import { pivotPoints, toMs, williamsFractal, zigzag } from './indicators/levels';
 import {
     balanceOfPower,
     cmo,
@@ -63,9 +63,9 @@ interface TaStudy {
 /** How many of these bars fit in a year. Crypto trades every day. */
 const periodsPerYearFor = (bars: readonly Kline[]): number => {
     if (bars.length < 3) return 365;
-    const span = (bars[bars.length - 1].time - bars[0].time) / (bars.length - 1);
+    const span = (toMs(bars[bars.length - 1].time) - toMs(bars[0].time)) / (bars.length - 1);
     if (!Number.isFinite(span) || span <= 0) return 365;
-    return Math.max(1, Math.round((365 * 24 * 3600) / span));
+    return Math.max(1, Math.round((365 * 86_400_000) / span));
 };
 
 /** By group name. */

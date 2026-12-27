@@ -685,7 +685,7 @@
    "input": {
     "bars": 120
    },
-   "expected": 100
+   "expected": 95.625
   },
   {
    "name": "dema-warmup-zero",
@@ -713,6 +713,30 @@
     },
     "label": "high",
     "confirmed": false
+   }
+  },
+  {
+   "name": "zigzag-turns",
+   "input": {
+    "closes": [
+     100,
+     120,
+     150,
+     200,
+     190,
+     185,
+     150,
+     170,
+     168
+    ]
+   },
+   "expected": {
+    "point": {
+     "index": 6,
+     "price": 150
+    },
+    "label": "low",
+    "confirmed": true
    }
   },
   {
