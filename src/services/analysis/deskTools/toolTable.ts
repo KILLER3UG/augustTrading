@@ -3,11 +3,12 @@ import { chartControlTools } from './handlers/chartControlHandlers';
 import { runGetChartStudies, runGetChartView } from './handlers/chartHandlers';
 import { conversationTools } from './handlers/conversationHandlers';
 import { runGoalTool } from './handlers/goalHandlers';
-import { runJournalTool } from './handlers/journalHandlers';
 import { marketReadTools } from './handlers/marketReadHandlers';
 import { runMemoryWriteTool } from './handlers/memoryWriteHandlers';
 import { notebookTools } from './handlers/notebookHandlers';
 import { runProfileOrPaperTool } from './handlers/profileHandlers';
+import { proposalTools } from './handlers/proposalHandlers';
+import { reviewTools } from './handlers/reviewHandlers';
 import { selfChangeTools } from './handlers/selfChangeHandlers';
 import { setupScanTools } from './handlers/setupScanHandlers';
 import { signalTools } from './handlers/signalHandlers';
@@ -39,6 +40,8 @@ const TOOL_HANDLERS: DeskToolHandlers = {
     ...setupScanTools,
     ...tradeMathTools,
     ...tradeRecordTools,
+    ...proposalTools,
+    ...reviewTools,
     ...chartControlTools,
     ...oneHandlerFor(runMemoryWriteTool, [
         'remember', 'memory_add', 'memory_read', 'memory_delete', 'read_memory', 'memory_update', 'forget',
@@ -47,11 +50,6 @@ const TOOL_HANDLERS: DeskToolHandlers = {
     ...oneHandlerFor(runGoalTool, [
         'list_goals', 'open_goal', 'create_goal', 'update_goal', 'restore_goal', 'list_self_changes',
         'propose_self_change', 'revert_self_change',
-    ]),
-    ...oneHandlerFor(runJournalTool, [
-        'correct_trade_outcome', 'update_trade', 'close_trade', 'run_review', 'propose_risk_change',
-        'propose_ai_setting_change', 'propose_strategy_activation', 'propose_session_plan', 'propose_rule_change',
-        'refresh_journal_review',
     ]),
     ...oneHandlerFor(runSimulationTool, [
         'run_monte_carlo', 'get_setup_history_stats',
