@@ -1,16 +1,7 @@
 /**
- * RuleProposalCard — a trading rule promoted from a candidate lesson, gated.
- *
- * The card makes the anti-hindsight split impossible to miss: facts knowable
- * at entry are printed in one list, information visible only after resolution
- * in a second, explicitly excluded list. A rule that cites only hindsight is
- * refused before a card is ever minted (`checkRulePromotionEligibility`), so
- * what reaches the trader has already passed the N >= 2 and knowability tests.
- *
- * Tightening confirms in one tap; LOOSENING discipline needs the explicit
- * second tap. Confirm applies the rule through candidateRuleLoop's store and
- * starts its TTL; the applied state offers a 60s Undo. No colour encodes the
- * direction — the word does.
+ * A trading rule made from the trader's lessons. What was known at entry is listed apart from what was only known later, because
+ * a rule may not rest on hindsight. A stricter rule takes one tap and a looser one takes two. It can be undone for a short
+ * time after.
  */
 
 import React, { useState } from 'react';

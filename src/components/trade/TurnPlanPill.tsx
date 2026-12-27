@@ -1,14 +1,5 @@
 /**
- * TurnPlanPill — the collapsed-by-default view of a turn's ephemeral
- * `update_plan` checklist.
- *
- * A plan is UI state the model proposed while one turn streams: it is NOT a
- * saved document, a signal or a skill. The pill reads the per-session store
- * through `useSyncExternalStore`, so both homes (the Chat composer and the
- * dock composer) show the same checklist without either owning it, and the
- * transport's own settle clears it. Rendering nothing when there is no plan
- * is deliberate — an empty pill is a decorative affordance, and those are the
- * ones the trader learns to ignore.
+ * The model's checklist for the answer it is writing (`update_plan`). It is not saved, and it goes away when the answer ends.
  */
 import React, { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { Check, ChevronDown, ListChecks } from '../shared/Icons';
@@ -17,14 +8,11 @@ import {
     clearTurnPlan, getTurnPlanForKeys, resolveTurnPlanKeys, subscribeTurnPlanKey,
 } from '../../services/trade/turnPlan';
 
-/** The plan keys for one composer, joined so `useSyncExternalStore` compares
- *  a string (re-rendering only when a session gains or loses a conversation
- *  binding, never on every streamed chunk). */
+/** As one string, so the pill renders again only when the keys change. */
 const planKeysSnapshot = (sessionId: string | null): string =>
     resolveTurnPlanKeys(sessionId, chatStore.getSnapshot().sessions).join('\u0000');
 
-/** The composer's plan keys, kept live against the chat store: a dock session
- *  that gets bound to a conversation mid-turn re-subscribes at once. */
+/** Followed live, because a chat can get its conversation while an answer is written. */
 const usePlanKeys = (sessionId: string | null): string[] => {
     const getKeys = useCallback(() => planKeysSnapshot(sessionId), [sessionId]);
     const joined = useSyncExternalStore(chatStore.subscribe, getKeys, getKeys);
@@ -32,17 +20,13 @@ const usePlanKeys = (sessionId: string | null): string[] => {
 };
 
 interface TurnPlanPillProps {
-    /** The session whose plan this is. The dock and the Chat thread each have
-     *  their own key, so one turn cannot overwrite the other's checklist. */
     sessionId: string | null;
 }
 
 const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
     const key = sessionId ?? '';
     const planKeys = usePlanKeys(sessionId);
-    // Subscribe to THIS composer's keys only — its conversation id and its own
-    // session id. A write under any other key never calls these listeners, so
-    // two concurrent sessions cannot repaint each other's checklist.
+    // Only this chat's keys, so that two chats at work do not redraw each other.
     const subscribe = useCallback((onStoreChange: () => void) => {
         const offs = planKeys.map(planKey => subscribeTurnPlanKey(planKey, onStoreChange));
         return () => { for (const off of offs) off(); };
@@ -52,8 +36,6 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
     const plan = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
     const [open, setOpen] = React.useState(false);
 
-    // A new plan (or a new session) starts collapsed. Escape closes the
-    // checklist without touching the plan itself — dismissal is presentation.
     useEffect(() => { setOpen(false); }, [key]);
     useEffect(() => {
         if (!open) return;
@@ -109,7 +91,6 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
                         {plan.steps.map(step => (
                             <div key={step.id} role="listitem" className="flex items-start gap-2.5 rounded-control px-1.5 py-1">
                                 <span aria-hidden="true" className="mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center">
-                                    {/* Keyed by status: a step that completes pops its check in. */}
                                     {step.status === 'completed' ? (
                                         <Check key="done" className="motion-settle h-3.5 w-3.5 text-zinc-400" />
                                     ) : step.status === 'in_progress' ? (
@@ -136,9 +117,7 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
     );
 };
 
-/** The settle side of the contract. Mounted beside the pill by the composer,
- *  this clears a session's plan when its streaming flag flips false. Kept as a
- *  named export so the call site reads as an intent, not a bare effect. */
+/** Clears the checklist when the answer ends. */
 export const useClearTurnPlanOnSettle = (sessionId: string | null, streaming: boolean): void => {
     const planKeys = usePlanKeys(sessionId);
     const wasStreaming = React.useRef(false);

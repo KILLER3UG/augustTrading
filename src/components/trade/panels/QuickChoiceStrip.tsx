@@ -1,6 +1,5 @@
 /**
- * QuickChoiceStrip — compact keyboard-navigable (`1`–`4`, Arrow keys, Enter)
- * structured quick-choice / confirmation bar docked above the composer.
+ * Buttons that answer the model's question, also with the keys 1 to 4, the arrows and Enter.
  */
 
 import React, { useEffect, useState } from 'react';

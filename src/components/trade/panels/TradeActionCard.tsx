@@ -1,12 +1,5 @@
 /**
- * TradeActionCard — the agent's PROPOSED action on a trade the trader already
- * armed, with Confirm / Dismiss. This is the card for the two AUTHORITY
- * changes: `update_trade` (move the levels) and `close_trade` (close it).
- *
- * Principle 5 is the reason this card exists: an authority change is never
- * hidden and never dressed up as a prep step. The tool only RECORDS the
- * proposal; the trader's confirm is what applies it, through the journal's own
- * writers. Nothing here writes anything.
+ * The model's proposal to move the levels of a trade or to close it. Nothing changes until the trader confirms.
  */
 
 import React from 'react';
@@ -15,7 +8,7 @@ import type { TradeActionProposal } from '../../../services/trade/tradeActionPro
 import { Button } from '../../ui/Button';
 interface TradeActionCardProps {
     proposal: TradeActionProposal;
-    /** The plan's CURRENT levels, so the card can show what actually changes. */
+    /** The levels now. */
     current?: { entry?: number; stopLoss?: number; takeProfits?: number[] };
     onConfirm: () => void;
     onDismiss: () => void;
@@ -23,8 +16,6 @@ interface TradeActionCardProps {
 
 const fmt = (v?: number): string => (typeof v === 'number' && Number.isFinite(v) ? String(v) : '—');
 
-/** One level's before → after. Equal values read as "unchanged", not as a
- *  coincidence of two different numbers. */
 const LevelCell: React.FC<{ label: string; before?: number; after?: number }> = ({ label, before, after }) => {
     const changed = before !== after;
     return (

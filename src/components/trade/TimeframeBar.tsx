@@ -108,7 +108,6 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
             </button>
             {open && (
                 <>
-                    {/* z-shield, as above. */}
                     <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setOpen(false)} />
                     <div className={`absolute left-2 ${pickerUp ? 'motion-popover-in bottom-9' : 'motion-popover-down top-9'} z-flyout w-40 rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated`} data-testid="tf-picker">
                         <p className="px-2 py-1 text-ui-2xs text-zinc-600">Timeframes</p>

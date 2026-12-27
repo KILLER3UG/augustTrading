@@ -1,7 +1,5 @@
 /**
- * ComposerWorkspaceRow — the composer's market controls, inside its toolbar: quiet
- * Coin (symbol) & Timeframe selectors shared across Chat and Desk, plus optional
- * panel-seat and bound-bot chips.
+ * The coin and timeframe pickers in the message box, with buttons for the panel and the agent.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -25,18 +23,16 @@ interface ComposerWorkspaceRowProps {
     interval: string;
     onChangeInterval?: (interval: ChartInterval) => void;
     isPanel: boolean;
-    /** Seats this panel session currently holds. */
+    /** How many models the panel has. */
     panelCount: number;
-    /** Is THIS session's seat editor open? */
+    /** The panel editor is open. */
     pickerOpen: boolean;
     onTogglePicker: () => void;
-    /** Name of the roster bot bound to this session. `null` means no bound bot. */
+    /** The chat's agent. */
     botName: string | null;
-    /** Epoch-ms of the last live packet fetch (kept for upstream wiring). */
+    /** When live data was last read, in ms. */
     contextAt: number | null;
-    /** Show the Coin & Timeframe chips. Off in the dock beside the chart: the
-     *  ticker bar above already names both, and a second pair is noise. On in
-     *  Chat focus, where they are the only market controls on screen. */
+    /** Off beside the chart, which already shows the coin and the timeframe. */
     marketChips?: boolean;
 }
 
@@ -139,7 +135,6 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
 
     const activeItem = filtered[cursor];
 
-    // Nothing to show: render no strip at all rather than an empty padded row.
     if (!marketChips && !isPanel && botName === null) return null;
 
     return (

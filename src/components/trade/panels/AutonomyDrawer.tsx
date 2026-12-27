@@ -1,13 +1,5 @@
 /**
- * AutonomyDrawer — the ONE control surface for the desk's background
- * autonomy: a header pill that names the mode (AUTO / PAUSED) and opens a
- * compact popover carrying the mode toggle, the optional background-seat
- * override, the budget readout, and the reversible activity feed with
- * one-click Undo (services/trade/autonomyLedger).
- *
- * Monochrome zinc chrome throughout (semantic emerald only for the LIVE dot),
- * `check:palette` compliant. Nothing here nags: the drawer opens on click,
- * closes on Escape/outside, and the desk works identically with it closed.
+ * What the desk does by itself: switch it on or off, pick its model, see what it may spend, and undo what it did.
  */
 
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
@@ -45,9 +37,7 @@ const SUBSYSTEM_TAG: Record<AutonomyRecord['subsystem'], string> = {
     agent: 'AGENT',
 };
 
-/** The trader's standing triggers and running hand-off tasks — what the desk
- *  is doing on their behalf right now, each removable in one tap. Renders
- *  nothing when nothing is armed. */
+/** The alerts and tasks that run for the trader. Each can be removed. */
 const StandingWork: React.FC = () => {
     const [items, setItems] = useState<{ triggers: StandingTrigger[]; tasks: BackgroundTask[] }>({ triggers: [], tasks: [] });
     useEffect(() => {
@@ -200,7 +190,6 @@ export const AutonomyDrawer: React.FC<{
     );
 };
 
-/** The header pill: names the mode, opens the drawer. ONE control. */
 export const AutonomyControl: React.FC<{ providers: ProviderConfig[] }> = ({ providers }) => {
     const snap = useSyncExternalStore(subscribeAutonomy, getAutonomySnapshot, getAutonomySnapshot);
     const [open, setOpen] = useState(false);

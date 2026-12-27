@@ -1,6 +1,5 @@
 /**
- * TradeProposalCsmfPair — compact market-neutral pair & K2-CSMF-v2 gate readout
- * extracted from `TradeProposalCard` so the card stays under its file-size ceiling.
+ * The second coin that hedges a plan, and the check of the pair. Also the two short rows that stand in for a plan card.
  */
 import React from 'react';
 import { CheckCircle } from '../../shared/Icons';
@@ -14,7 +13,7 @@ interface TradeProposalCsmfPairProps {
     hedgeLeg?: TradeProposalHedge;
     csmfSignal?: CsmfSignalContext;
     csmfVerdict: CsmfGateResult | null;
-    /** True when the card's top blockers panel already rendered `csmfVerdict.repairHint`. */
+    /** The card already says it above. */
     hintShownInBlockers: boolean;
 }
 
@@ -82,9 +81,7 @@ export const TradeProposalCsmfPair: React.FC<TradeProposalCsmfPairProps> = ({
     );
 };
 
-/** The settled counterpart: a plan the trader already approved, left in the
- *  transcript so it can never be clicked twice — shown once the undo window
- *  has lapsed. */
+/** Replaces the card of an approved plan, so it cannot be approved again. */
 export const TradeProposalLoggedRow: React.FC = () => (
     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-ui-xs font-semibold first-letter:uppercase text-zinc-300"
         data-testid="proposal-logged-row">
@@ -99,10 +96,7 @@ export const TradeProposalLoggedRow: React.FC = () => (
     </p>
 );
 
-/** The running turn's stand-in for its plan card: one quiet line under the
- *  work card. The card itself mounts under the answer once the turn settles
- *  (`proposalSlotOf`), so it never lands between steps the model is still
- *  taking — and the trader still knows a plan is coming. */
+/** Shown while the answer is still being written. The card itself comes under the finished answer. */
 export const TradeProposalPendingRow: React.FC<{ proposal: Pick<TradeProposal, 'symbol' | 'direction'> }> = ({ proposal }) => (
     <p className="flex items-center gap-1.5 text-ui-dense leading-5 text-zinc-500" data-testid="proposal-pending-row">
         <CheckCircle className="h-3 w-3 shrink-0 text-zinc-600" aria-hidden="true" />

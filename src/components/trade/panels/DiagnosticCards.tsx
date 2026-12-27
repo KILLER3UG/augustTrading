@@ -1,9 +1,5 @@
 /**
- * DiagnosticCards — monochrome inline receipts for `/context` and `/doctor`.
- *
- * Strictly adheres to the monochrome doctrine (`check:palette = 0`): matte
- * zinc surfaces, 1px low-contrast hairlines, and semantic emerald/rose status
- * indicators only.
+ * The answers to `/context` and `/doctor`.
  */
 
 import React, { useState } from 'react';
@@ -101,8 +97,7 @@ export const CompactReceiptCard: React.FC<{
 }> = ({ snapshot, canUndo = false, onUndo, running = false }) => {
     const [expanded, setExpanded] = useState(false);
 
-    // Quiet click-to-inspect hairline divider when compaction succeeded (OpenCode style);
-    // failed / no-op compactions remain explicit so nothing is hidden silently.
+    // A successful shortening of the chat is only a line to click. A failed one is spelled out.
     if (snapshot.compacted) {
         const summaryLabel = running
             ? 'Compacting…'

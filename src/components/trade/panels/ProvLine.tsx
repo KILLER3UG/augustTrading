@@ -1,10 +1,5 @@
-/**
- * The quiet line under an answer: model short name, thinking tier, relative
- * time. CODE-CALCULATED only, never an invented number.
- *
- * It follows the ONE shared clock. A chat nobody touches does not render, so a
- * line worked out only when its row renders stays at `7h ago` all day.
- */
+/** The line under an answer: model, thinking level and age. It follows a shared clock, or the age would stand still in a chat
+ *  that does not render. */
 import React, { useSyncExternalStore } from 'react';
 
 import { subscribeSharedTicker } from '../../../hooks/useSharedTicker';
@@ -13,8 +8,7 @@ import { ageMinutes } from '../../../utils/relativeTime';
 import { formatAssistantFooterMeta } from '../../../utils/uiFormatting';
 import { effortChoiceOf } from '../../shared/effortScale';
 
-/** Cached per entry, by the ROUNDED age in minutes: the number the label
- *  prints. The clock asks every second; the string is built once a minute. */
+/** Built again only when the age in minutes changes. */
 const cache = new WeakMap<LiveEntry, { mins: number; line: string | null }>();
 const provLine = (e: LiveEntry): string | null => {
     const mins = e.at ? Math.max(0, Math.round(ageMinutes(e.at))) : -1;

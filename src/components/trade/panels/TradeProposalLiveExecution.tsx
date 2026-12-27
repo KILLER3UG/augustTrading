@@ -1,11 +1,7 @@
 /**
- * TradeProposalLiveExecution — Paper & Real side by side on every TradeProposalCard.
+ * Sends a plan to a connected exchange. The trader approves every real order in the app, and no model sends or approves one.
  *
- * Owner ruling (2026-12-25): the trader approves EVERY real order inside the
- * app; no agent sends or approves one. This component renders a Real/Demo Order
- * button beside Simulate only when at least one exchange connection is enabled,
- * and enforces a 2-step Preview/Arm -> Explicit Confirm flow backed by Rust's
- * single-use 60s confirmation token.
+ * Rust makes a preview with a code that works once, for 60 seconds. Only a second tap by the trader uses it.
  */
 
 import React, { useEffect, useState } from 'react';

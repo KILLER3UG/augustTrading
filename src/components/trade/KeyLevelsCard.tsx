@@ -1,20 +1,8 @@
 /**
- * KeyLevelsCard — the prototype's Key Levels table, living inside a Chart AI
- * message. When the model ends an answer with a `key-levels` block, the dock
- * renders this card under it: the levels as a table (Level · Price · Dist ·
- * Context) with a "chart" toggle, wired to the canvas exactly like the
- * prototype's table↔chart pair —
- *   · master switch ON  → every level draws as a dim dashed line + gutter tag
- *   · row click         → PIN the line (stays drawn with the switch off)
- *   · row hover         → full-strength preview of that line
- *   · the "last" divider→ mark price sits between the levels it is above/below
- * The resolved visibility is pushed UP as MessageLevelLines (TradeView holds
- * it, TradingChart paints it), so the chart stays the single renderer and the
- * card owns the whole interaction model — mirroring the prototype's
- * "LEVELS array is the single source of truth for table + chart" split.
+ * The table of key levels under an answer, tied to the chart. The switch draws every level, a click pins one, and hovering
+ * previews one. The chart does the drawing: this card only sends it the lines.
  *
- * The card belongs to the coin it was drawn for: switching instruments
- * resets it (and TradeView blanks the lines with the strip).
+ * The levels belong to one coin, so another coin on the chart resets the card.
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -29,27 +17,18 @@ import { armLevelWatch } from '../../services/trade/watchService';
 
 interface KeyLevelsCardProps {
     levels: ModelKeyLevel[];
-    /** The instrument on the chart right now (the lines are stamped with it). */
+    /** The coin on the chart now. */
     symbol: string;
-    /** The message this card belongs to — the OWNERSHIP key on the shared
-     *  chart-levels channel: unmount may only clear the layer if this card
-     *  is the one that last drew it (multiple cards share the one channel). */
+    /** Several cards share one layer on the chart. A card may only clear the lines it drew itself. */
     messageId?: string;
-    /** Freshest mark the canvas is showing (Dist column + the "last" divider). */
     getMark?: () => number | null;
-    /** Push the resolved line set to the chart; null blanks it. The second
-     *  argument is this card's id, so the channel owner can arbitrate whose
-     *  clears count (card A unmounting must not null card B's live lines). */
+    /** Sends the lines to the chart, or null to clear them. `ownerId` is this card. */
     onChatLevels?: (payload: MessageLevelLines | null, ownerId?: string) => void;
-    /** The thread a level alert wakes when it fires — the desk comes back in
-     *  the conversation that drew the levels. */
+    /** The chat where the desk answers when a price alert fires. */
     sessionId?: string;
 }
 
-/** Text tone per kind — CATEGORICAL markers (which kind of level), never a
- *  gain/loss read. Each row's left border is painted from KEY_LEVEL_COLORS in
- *  services/trade/keyLevels.ts — the very map the canvas draws from — so a
- *  legend swatch can never drift from the line it labels. */
+/** Marks the kind of level, not a gain or a loss. The row's left border uses the chart's own colours for the lines. */
 const KIND_TEXT: Record<ModelKeyLevel['kind'], string> = {
     resistance: toneClass('negative'),
     support: toneClass('positive'),
@@ -58,8 +37,7 @@ const KIND_TEXT: Record<ModelKeyLevel['kind'], string> = {
 };
 
 const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId, getMark, onChatLevels, sessionId }) => {
-    /** Per-row alert outcome, so the bell says what happened: armed, or
-     *  refused because the mark is already through the level (stale is not news). */
+    /** Refused means that the price is already past the level. */
     const [alerts, setAlerts] = useState<ReadonlyMap<string, 'armed' | 'refused'>>(() => new Map());
     const armAlert = useCallback((level: ModelKeyLevel): void => {
         const out = armLevelWatch({
@@ -79,27 +57,18 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
     const lines = deriveChartLines(levels, { allOn, pinned, hoverId });
     const drawing = lines.some(l => l.state !== 'hidden');
 
-    // Push the resolved set up whenever it CHANGES — a card never blanks the
-    // layer on mount (an old card settling must not erase a live card's
-    // lines; the most-recent card to draw owns the layer). Null lands only
-    // when this card actively clears or unmounts while it was drawing —
-    // and it carries THIS card's id so the shared channel can drop clears
-    // from non-owners (card A's unmount must not null card B's lines).
+    // Sent only on a change. An old card that appears must not clear another card's lines, so null is sent only by a card that
+    // was drawing.
     const pushRef = useRef(onChatLevels);
     pushRef.current = onChatLevels;
-    // React's instance id, not a random literal: a fallback id minted per
-    // mount was a NEW identity every remount, which orphaned the previous
-    // owner in the shared channel. useId is stable for this slot in the tree.
+    // It must stay the same for this card. A random id would leave the lines without an owner.
     const reactId = useId();
     const cardIdRef = useRef<string>(messageId ?? `keylevels-${reactId.replace(/[^a-zA-Z0-9-]/g, '')}`);
     const pushedRef = useRef(false);
     const lastPushedSymbolRef = useRef(symbol);
     const signature = JSON.stringify([symbol, drawing ? lines : null]);
     useEffect(() => {
-        // Coin switch: the signature changes while the draw state still holds
-        // the PREVIOUS instrument's prices — pushing those stamped with the
-        // new symbol paints them through the chart's symbol filter for one
-        // commit before the reset effect settles. Drop the layer instead.
+        // The state still holds the levels of the coin before this one, so clear the lines and do not draw them on the new coin.
         if (lastPushedSymbolRef.current !== symbol) {
             lastPushedSymbolRef.current = symbol;
             if (pushedRef.current) pushRef.current?.(null, cardIdRef.current);
@@ -116,8 +85,6 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
     }, [signature]);
     useEffect(() => () => { if (pushedRef.current) pushRef.current?.(null, cardIdRef.current); }, []);
 
-    // Coin switch: the levels belonged to the PREVIOUS instrument — drop the
-    // user's draw state instead of silently repainting it on a new coin.
     const prevSymbolRef = useRef(symbol);
     useEffect(() => {
         if (prevSymbolRef.current === symbol) return;
@@ -128,7 +95,7 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
     }, [symbol]);
 
     const mark = getMark?.() ?? null;
-    // The prototype's "last" divider: after the levels above the mark.
+    // How many levels are above the last price. The "last" row goes after them.
     const splitAt = useMemo(() => {
         if (mark === null) return -1;
         const i = levels.findIndex(l => l.price <= mark);
@@ -161,15 +128,8 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
                     className="relative flex min-h-6 cursor-pointer items-center gap-1.5 py-0.5 text-ui-xs font-semibold text-zinc-500 transition-colors hover:text-zinc-300"
                     title={allOn ? 'Hide the other levels — pinned lines stay' : 'Draw every level on the chart'}
                 >
-                    {/* The input covers the label instead of being `sr-only`.
-                        A clipped, absolutely positioned checkbox gives the
-                        browser a 1×1 target at its STATIC position — thousands
-                        of pixels down this card's scroll container — so
-                        focusing it (a mouse click focuses too) scrolled the
-                        app's hidden overflow container and moved the whole
-                        surface out of view: the black screen. A full-size
-                        transparent input focuses where the control actually
-                        is, so the browser has nothing to scroll to. */}
+                    {/* The input covers the label. A hidden 1-pixel input sits far down the page, so focusing it would scroll the whole app
+                        out of view. */}
                     <input
                         type="checkbox"
                         className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
@@ -213,17 +173,14 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
                             <span className={`flex items-center gap-1 text-ui-dense font-bold ${KIND_TEXT[l.kind]}`}>
                                 {l.label}
                                 {pinned.has(l.id) && <span className="text-zinc-300" aria-hidden="true">⌖</span>}
-                                {/* Armed: the mark is within ARMED_LEVEL_BPS. The ring fires
-                                    once on arming, then the dot holds — no loop. */}
+                                {/* The price is close to this level. */}
                                 {armed && <span className="beacon is-once text-zinc-200" title="Price is at this level" data-testid="key-level-armed" />}
                             </span>
                             <span className="font-figure text-ui-dense tabular-nums text-zinc-200">{fmtPrice(l.price)}</span>
                             <span className={`font-figure text-ui-2xs tabular-nums ${KIND_TEXT[l.kind]}`}>{formatDist(l.price, mark)}</span>
                             <span className="line-clamp-2 text-ui-dense leading-4 text-zinc-400" title={l.context}>{l.context}</span>
                         </button>
-                        {/* Alert: arms the same price watch the desk's watch_price
-                            uses, so when price reaches the level the desk wakes in
-                            this thread and reads it — the trader does not stare. */}
+                        {/* When the price reaches the level, the desk answers in this chat. */}
                         <button
                             type="button"
                             onClick={() => armAlert(l)}

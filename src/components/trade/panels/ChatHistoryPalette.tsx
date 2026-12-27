@@ -1,16 +1,5 @@
 /**
- * ChatHistoryPalette — the "Past Conversations" overlay (the reference's
- * history command): search box, "Recent" rows with relative times, keyboard
- * nav, and the "Show N more…" cap. Extracted from TradeChatPanel unchanged.
- *
- * The dock keeps owning the palette's open/query/selection state — the header
- * button resets three of those at once — and does the filtering, so this
- * component receives the already-narrowed rows and reports interactions up.
- *
- * A row can be RENAMED inline. The write goes through `chatStore.mutate`
- * (stamping `titleSource: 'user'`), the same store every other dock write
- * uses, so the host needs no new prop and the manual name is final: the
- * model-title path refuses to replace a `'user'` source.
+ * Search and open past chats, rename them or delete them. The chat panel does the filtering and keeps the state.
  */
 
 import React, { useRef, useState } from 'react';
@@ -24,29 +13,20 @@ import { formatThreadBadge } from '../../../utils/uiFormatting';
 import { extractMatchSnippet } from '../../../utils/quickOpenCore';
 
 import { TONE } from '../../../utils/runStatus';
-/** "2 days ago" style relative time — the palette's right column, copied from
- *  the reference's recency labels. Shared with the dock header's "answered"
- *  meta, which is why it is exported here. The ladder and the one subtraction
- *  are `utils/relativeTime`'s, so the palette, the header and the transcript's
- *  prov line cannot disagree about how old a turn is. */
 export const relTime = (ts: number): string => agoLabel(ageMinutes(ts));
 
 interface ChatHistoryPaletteProps {
-    /** Title-filtered, newest-first, already capped by the show-all toggle. */
+    /** Already filtered, newest first. */
     rows: LiveSession[];
-    /** Rows the cap is hiding behind "Show N more…". */
+    /** How many rows are behind "Show N more…". */
     hidden: number;
-    /** The highlighted row index (mouse hover and arrow keys share it). */
+    /** The highlighted row, for the mouse and the arrow keys. */
     sel: number;
-    /** The search box text. */
     query: string;
-    /** Session currently open in the dock — its row is emphasised. */
     activeId: string;
-    /** More than one session exists, so rows may offer delete. */
+    /** False for the last chat. */
     canDelete: boolean;
     onQueryChange: (value: string) => void;
-    /** Passed straight from the dock's useState setter, so the arrow-key
-     *  clamping keeps its functional-update semantics. */
     onSelChange: React.Dispatch<React.SetStateAction<number>>;
     onSelect: (id: string) => void;
     onDelete: (id: string) => void;
@@ -60,11 +40,10 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
 }) => {
     const [renamingId, setRenamingId] = useState<string | null>(null);
     const [draft, setDraft] = useState('');
-    // Escape unmounts the input; the blur it triggers must not then commit.
+    // Escape removes the input, and the blur that follows must not save the name.
     const renameCancelled = useRef(false);
 
-    /** Write a manual name. One path (`chatStore.mutate`) → the debounced
-     *  persist, and `titleSource: 'user'` makes it final against the model. */
+    /** `titleSource: 'user'` stops the model from replacing the name later. */
     const commitRename = (id: string): void => {
         if (renameCancelled.current) {
             renameCancelled.current = false;
@@ -75,7 +54,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
         setRenamingId(null);
     };
 
-    // Portaled to body: a full-viewport overlay must not be clipped by <main>.
+    // In the body, so that no parent cuts it off.
     const palette = (
         <div className="motion-backdrop-in fixed inset-0 z-40 flex items-start justify-center bg-black/70 px-6 pt-20" data-testid="chat-history-backdrop" onClick={onClose}>
         <div className="motion-dialog-in w-full max-w-md overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated" data-testid="chat-history" onClick={e => e.stopPropagation()}>

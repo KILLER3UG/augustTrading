@@ -1,10 +1,6 @@
 /**
- * PreEntryDangerStrip — compact monochrome pre-entry danger & BTC/OI readout
- * mounted on TradeProposalCard right above execution buttons.
- *
- * Lazy-imports `paperIndicatorSnapshot` so TA libraries stay out of the startup
- * bundle, and transparently discloses when live indicators are still loading
- * or unavailable. Informational only — never blocks the trader.
+ * What speaks against entering now, and what BTC and open interest do. It never blocks the trader. The indicator code loads
+ * only when needed, to keep the startup file small.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -18,7 +14,7 @@ import { toneClass } from '../../../utils/runStatus';
 interface PreEntryDangerStripProps {
     proposal: TradeProposal;
     riskPercent: number;
-    /** Optional pre-fetched snapshot for deterministic SSR/unit tests. */
+    /** For tests. */
     initialIndicators?: TradeIndicatorSnapshot | null;
     initialPositions?: readonly HeatPositionInput[];
     initialEquityUsd?: number;

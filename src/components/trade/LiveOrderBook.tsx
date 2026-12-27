@@ -1,18 +1,11 @@
-/**
- * The two places the live order book is drawn: the closed drawer's one-line strip
- * and the ladder. Each subscribes to the depth feed itself, so a book update
- * re-renders this leaf and never the trade screen around it.
- */
+/** The live order book, as one line and as a ladder. Each reads the feed itself, so an update does not redraw the whole page. */
 import React, { useMemo, useSyncExternalStore } from 'react';
 import type { LiveDepthFeed } from '../../services/trade/liveDepthFeed';
 import OrderBookPanel from './OrderBookPanel';
 
 const useLiveDepth = (feed: LiveDepthFeed) => useSyncExternalStore(feed.subscribe, feed.getSnapshot, feed.getSnapshot);
 
-/** The strip's one fact (mock v3): spread and book imbalance over the resting
- *  ladder. Imbalance is size-weighted, the same number the desk's depth tool
- *  reports — a wall of asks and a wall of bids are not equal evidence just
- *  because they have the same number of rows. */
+/** The spread, and which side has more size waiting. */
 export const OrderBookStrip: React.FC<{ feed: LiveDepthFeed }> = ({ feed }) => {
     const { depth, live } = useLiveDepth(feed);
     const metrics = useMemo(() => {

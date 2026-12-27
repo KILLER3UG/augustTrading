@@ -1,15 +1,12 @@
 /**
- * SelectionQuoteBar — floating monochrome Quote-to-Reply pill shown over a
- * settled text selection inside the transcript scroller.
+ * A Quote button over text the trader selects in the chat.
  */
 
 import React, { useEffect, useState } from 'react';
 import { placeQuoteToolbar, type QuotePlacement } from '../../../utils/selectionQuoteCore';
 
 export interface SelectionQuoteBarProps {
-    /** Container element whose text selections trigger the floating Quote pill. */
     containerRef: React.RefObject<HTMLElement | null>;
-    /** Called with the trimmed selected text when the trader clicks Quote. */
     onQuote: (selectedText: string) => void;
 }
 

@@ -1,10 +1,6 @@
 /**
- * PaperPositionsPanel — the exchange-style paper book under the chart: one
- * strip that always shows the live profit, and a drawer with the open trades,
- * the resting limits and the finished ones (win or loss, and why it closed).
- *
- * The percentage is ROE, profit over the margin, as OKX and Binance show it.
- * Every number comes from `paperReadout`, which the chart marks use too.
+ * The paper trades under the chart: a strip with the live profit, and a drawer with open trades, waiting orders and finished
+ * trades. The percentage is profit over margin (ROE), as exchanges show it.
  */
 import React, { useState } from 'react';
 import { usePaperBook } from '../../hooks/usePaperBook';
@@ -24,7 +20,7 @@ const HISTORY_ROWS = 50;
 type Tab = 'open' | 'orders' | 'history';
 
 const usd = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-/** A coin under a cent keeps four figures, so two close prices never print the same. */
+/** A price below a cent needs more decimals, or two close prices look the same. */
 const price = (n: number): string => (n > 0 && n < 0.01 ? n.toFixed(priceDecimals(n)) : fmtPrice(n));
 const when = (ms: number): string => new Date(ms).toLocaleString('en-US', {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -186,7 +182,6 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
     const [tab, setTab] = useState<Tab>('open');
     if (!account) return null;
     const { positions, pendingOrders, closedTrades } = account;
-    // Paper never used and switched off: no strip to explain.
     if (!account.config.enabled && positions.length + pendingOrders.length + closedTrades.length === 0) return null;
 
     const readouts = positions.map(p => openPaperReadout(p, marks[p.symbol]));

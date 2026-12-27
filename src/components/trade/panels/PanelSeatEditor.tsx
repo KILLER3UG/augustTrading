@@ -1,8 +1,5 @@
 /**
- * PanelSeatEditor — the dock's panel seat strip (models and roster agents),
- * extracted from TradeChatPanel unchanged. It owns only seat mutation: the
- * dock keeps the `panelPickerFor` state that mounts it and the session list it
- * reads, and this component writes seats through the same chatStore path.
+ * Picks which models and agents answer together in a panel chat.
  */
 
 import React, { useCallback } from 'react';
@@ -17,14 +14,11 @@ import { X } from '../../shared/Icons';
 
 import { TONE } from '../../../utils/runStatus';
 interface PanelSeatEditorProps {
-    /** The panel session whose seats are being edited. */
     sessionId: string;
     sessions: LiveSession[];
     bots: AgentBot[];
-    /** The active fallback provider — the default owner of a bare model id. */
+    /** For a model saved without its provider. */
     provider?: ProviderConfig | null;
-    /** The dock owns the shared picker's import (one selector by contract), so
-     *  it renders it here with this editor's own seat handlers. */
     renderSeatPicker: (props: { onChange: (value: string) => void; disabledValues: Set<string> }) => React.ReactNode;
     onClose: () => void;
 }
@@ -45,18 +39,14 @@ const PanelSeatEditor: React.FC<PanelSeatEditorProps> = ({
         const session = sessions.find(s => s.id === sessionId);
         const current = session?.panelModels ?? [];
         const pid = providerId || provider?.id || '';
-        // Dedupe on the seat key, not modelId alone: two relays offering one
-        // model are distinct seats, and an agent seated on that same model must
-        // not displace (or be displaced by) the plain model seat.
+        // The same model from two providers is two seats, and so is an agent that uses that model.
         const next: PanelSeatRef = { providerId: pid, modelId };
         if (current.some(m => panelSeatKey(m) === panelSeatKey(next))) return;
         setPanelModels(sessionId, [...current, next]);
     }, [sessionId, provider, sessions, setPanelModels]);
 
-    /** Seat a roster agent on the panel: it answers as itself — persona, its own
-     *  provider/model and its own notebook — beside plain model seats. It still
-     *  carries the bot's model pair so the seat survives the agent being
-     *  deleted from the roster later. */
+    /** The agent answers with its own instructions, model and notebook. Its model is saved too, so the seat still works if the
+     *  agent is deleted. */
     const addPanelAgentSeat = useCallback((botId: string): void => {
         if (!sessionId) return;
         const bot = bots.find(b => b.id === botId);
@@ -85,9 +75,6 @@ const PanelSeatEditor: React.FC<PanelSeatEditorProps> = ({
                     onChange: addPanelSeat,
                     disabledValues: new Set(panelModels.map((m: PanelSeatRef) => `${m.providerId}::${m.modelId}`)),
                 })}
-                {/* Roster agents seat beside models: same panel, but the
-                    answer carries the agent's persona, its own model and
-                    its own notebook. Hidden when there is no roster. */}
                 {bots.length > 0 && panelModels.length < PANEL_MAX_MODELS && (
                     <span className="flex flex-wrap items-center gap-1" data-testid="panel-agent-picks">
                         <span className="text-ui-2xs text-zinc-600">agents</span>

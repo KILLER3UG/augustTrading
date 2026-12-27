@@ -354,7 +354,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             setDraft={setDraft}
             send={send}
             runFullAnalysis={runFullAnalysis}
-            onRunAnalysis={onRunAnalysis}
             onStopRun={onStopRun}
             effort={effort}
             changeEffort={changeEffort}

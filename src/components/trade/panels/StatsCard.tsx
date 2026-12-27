@@ -1,13 +1,5 @@
 /**
- * StatsCard — the agent's stats-tool output rendered as a card (P-5).
- *
- * The snapshot IS the receipt: `statsCardFromReceipt` parsed the tool's own
- * JSON, and this component prints its fields verbatim — win rate next to the
- * Wilson interval, the sample size always visible, per-detector rows for the
- * attribution read, compact rows for the trade log. No number is recomputed
- * or re-derived here; a card that disagrees with its tool is impossible by
- * construction. The one-tap way to the full stats stays the Journal's stats
- * tab (this card is a viewer, not a dashboard).
+ * The model's statistics tool as a card. It prints the tool's numbers and computes none of its own.
  */
 
 import React, { useState } from 'react';
@@ -31,8 +23,7 @@ interface RiskValues {
 const fmt = (v: unknown): string => {
     if (v === null || v === undefined) return '—';
     if (typeof v === 'number') {
-        // Rates arrive 0-100 (the tool rounds); CIs arrive 0-1 (the wilson
-        // field is 0-1). Render each as the tool shipped it — no conversion.
+        // Rates arrive as 0 to 100, and the limits of an interval as 0 to 1.
         return String(v);
     }
     if (typeof v === 'object') return JSON.stringify(v);
@@ -56,9 +47,7 @@ export const StatsCard: React.FC<{ snapshot: StatsCardSnapshot }> = ({ snapshot 
         : typeof activePayload.returned === 'number' ? activePayload.returned : null;
     const wilson = activePayload.wilson95 as { low?: number; high?: number } | undefined;
     const thin = typeof activePayload.thinSampleNote === 'string' ? activePayload.thinSampleNote : null;
-    // The risk read is the one card with a live session-plan overlay. This is
-    // context injection, not a second authority: the plan itself was confirmed
-    // on its own card and only the trader can revert it.
+    // The session plan the trader confirmed is shown beside the limits.
     const risk = activePayload.values as RiskValues | null | undefined;
     const planSummary = tool === 'risk_state' ? formatSessionPlanContextSummary() : '';
     const simExcluded = typeof payload.simulatedExcluded === 'number'
