@@ -5,27 +5,9 @@ import { toneClass, TONE } from '../../utils/runStatus';
 import { TrashIcon, CloseIcon } from './Icons';
 
 /**
- * ConfirmDialog — a non-blocking, styled replacement for window.confirm().
- *
- * Native confirm() is blocking, unstyled, has no undo, and (combined
- * with the debounced-save risk) a delete can appear to succeed in the UI but
- * be lost on close. This component renders an in-app modal and, after a
- * confirmed destructive action, shows an undo toast for a short grace period.
- *
- * Usage:
- *   const confirm = useConfirmDialog();
- *   const ok = await confirm({ title: 'Delete?', message: 'This cannot be undone.' });
- *   if (ok) doDelete();
- *
- * For undo support, pass `onUndo` — when the user clicks Undo within the grace
- * period, onUndo fires and the result becomes `false` (so the caller treats
- * the action as not-performed). The undo toast auto-dismisses after 5s.
- *
- * For typed confirmation (destructive ops where a misclick is too easy),
- * pass `typedConfirm: 'RESET'` (or any string). The dialog renders an
- * input; the confirm button stays disabled until the user types the exact
- * string. Use `typedConfirmHint` to override the default instruction
- * ("Type X to confirm").
+ * Asks before something is deleted, instead of the browser's confirm():
+ * const ok = await confirm({ title: 'Delete?', message: 'This cannot be undone.' });
+ * With `onUndo` a message offers to undo it for 5 seconds. With `typedConfirm: 'RESET'` the word must be typed first.
  */
 
 export interface ConfirmOptions {
@@ -37,14 +19,11 @@ export interface ConfirmOptions {
     /** If provided, an Undo button is shown for this many ms after confirm. */
     undoGraceMs?: number;
     onUndo?: () => void | Promise<void>;
-    /** If set, the confirm button is disabled until the user types this
-     *  exact string into the modal's input field. Case-sensitive. */
+    /** The text to type, exactly like this. */
     typedConfirm?: string;
     /** Override the default hint text shown above the input. */
     typedConfirmHint?: string;
-    /** Irreversible actions: the confirm button must be HELD for
-     *  HOLD_TO_CONFIRM_MS (pointer or Enter/Space) while a fill tracks it.
-     *  Friction exactly where a slip cannot be undone, and nowhere else. */
+    /** The button must be held for HOLD_TO_CONFIRM_MS. For things that can't be undone. */
     holdToConfirm?: boolean;
 }
 
@@ -154,10 +133,7 @@ export function useConfirmDialog() {
     }, []);
     const isHoldKey = (e: React.KeyboardEvent): boolean => e.key === 'Enter' || e.key === ' ';
 
-    // One shared trap, not a second implementation: it cycles Tab, focuses the
-    // first control on open AND restores focus to whatever opened the dialog —
-    // the hand-rolled handler it replaces did the first two and stranded focus
-    // on a removed node afterwards.
+    // Keeps the focus inside, and gives it back afterwards.
     const dialogRef = useFocusTrap<HTMLDivElement>(state.open);
     useEscapeClose(state.open, handleCancel);
 
@@ -266,9 +242,7 @@ export function useConfirmDialog() {
                     </div>
                 </div>
             )}
-            {/* Undo toast — role=status because it APPEARS on its own after a
-                confirmed delete; without a live region a screen reader never
-                hears "Action completed", and the 5s grace window closes. */}
+            {/* role=status, so that a screen reader says it while there is still time to undo. */}
             {undoVisible && (
                 <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[130] animate-fade-in">
                     <div className="flex items-center gap-4 px-4 py-3 bg-zinc-800 border border-hairline rounded-bubble">

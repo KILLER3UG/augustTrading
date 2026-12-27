@@ -1,19 +1,6 @@
 /**
- * agentContext — the one place an agent's identity is assembled for a prompt.
- *
- * An agent is four things a surface needs together: the persona it argues as,
- * the notes it carries, and the model pair it thinks with. Until now each
- * surface picked some subset and composed it its own way — the Chart AI dock
- * took the persona and (as of today) the notes, `botLearning` took the notes
- * alone, the worth gate took the notes alone again, and each chose its own
- * byte allowance. That is how one named agent ends up knowing measurably
- * different things in two places while carrying the same name, which reads to
- * the trader as two different agents wearing one label.
- *
- * Make the resolution target explicit rather than letting a surface fall
- * back to whatever it happens to have in scope. Loading a profile from the
- * ambient home instead of its own directory is a bug class — and it is the
- * kind of bug class that stays fixed only because a regression test names it.
+ * Puts together what a bot is in a prompt: its character, its notes and its model. Every page uses this, so that a bot
+ * knows the same everywhere.
  */
 
 import { getBotMemoryContext } from '../bots/BotMemoryService';
@@ -23,11 +10,7 @@ import {
 } from '../bots/botMemoryBudget';
 import { seatPersonaPrompt } from './seatPersonas';
 
-/** Anything that identifies an agent well enough to answer as it: a full
- *  roster bot, or the narrow `BotIdentity` a background learner carries. Kept
- *  structural on purpose — requiring the avatar fields would push every caller
- *  back to assembling persona and notes by hand, which is the divergence this
- *  module exists to end. */
+/** A full bot, or only the parts that background work has. */
 type AgentLike = {
     id: string;
     name: string;
@@ -36,15 +19,13 @@ type AgentLike = {
     customPrompt?: string;
 };
 
-/** The setup an agent is being asked about — passed through to the note
- *  filter so a line about another coin does not ride in. */
+/** What the bot is asked about, so that notes on other coins are left out. */
 interface AgentSetupQuery {
     coin?: string;
     direction?: string;
     family?: string;
     regime?: string;
-    /** Coins to treat as "another coin's lesson". Pass the trader's own
-     *  journaled symbols; the reader's baseline list alone is a floor. */
+    /** The trader's own coins, to recognize notes about other ones. */
     knownCoins?: string[];
 }
 
@@ -59,9 +40,7 @@ export interface ResolvedAgentContext {
 }
 
 /**
- * `budgetChars` defaults to the conservative per-agent share, because the
- * caller is the only one who knows whether this agent is speaking alone or as
- * one of a merged roster. A surface answering AS one agent passes
+ * `budgetChars` is how long the notes may be. The default is for several bots together; a bot alone gets
  * `SINGLE_AGENT_MEMORY_BUDGET`.
  */
 export const resolveAgentContext = (
@@ -77,7 +56,5 @@ export const resolveAgentContext = (
     modelId: bot.modelId,
 });
 
-/** What ONE agent gets when nothing else is competing for the allowance. Named
- *  so a new surface does not invent a fifth budget number; a roster merge
- *  divides the same total instead. */
+/** For a bot that answers alone. */
 export const SINGLE_AGENT_MEMORY_BUDGET = BOT_MEMORY_TOTAL_CHAR_BUDGET;

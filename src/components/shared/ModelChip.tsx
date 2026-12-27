@@ -1,22 +1,6 @@
 /**
- * ModelChip — the composer's ONE model control: the trigger, and the merged
- * panel it anchors.
- *
- * It used to be two controls and a third somewhere else: this chip (an inline
- * absolute panel, provider-grouped, star-able) and `EffortChip` (a radio menu of
- * six tiers) sat on one footer row, while `ModelPicker` ran a portaled
- * two-column flyout in Settings. Two
- * implementations of one decision reading different stored values, and the
- * thinking tier separated from the model whose behaviour it changes — `low`
- * switches thinking OFF on the GLM and DeepSeek routes
- * (`services/providers/reasoningControls.ts`), so a tier you cannot see beside
- * the model is a tier you cannot reason about. `docs/plan/model-menu-redesign.md`
- * (E-51) is the ruling; the trigger now carries the tier (D-D) and lives in the
- * composer card (D-A), and `EffortChip` is deleted rather than kept in step.
- *
- * The panel body is `ModelMenu`; what stays here is the trigger's shape, the
- * stored-value writes, and the star list — and the testid `composer-model-chip`,
- * which two npm-scripted Playwright harnesses drive.
+ * The button for the model in the composer. It shows the model and the thinking effort, opens ModelMenu, and stores the
+ * choice and the stars. Tests find it by `composer-model-chip`.
  */
 import type { RefreshModelsFn } from '../../types/provider';
 import React, { useEffect, useRef, useState } from 'react';
@@ -35,23 +19,17 @@ interface ModelChipProps {
     value: string;
     onChange: (value: string) => void;
     onRefreshModels?: RefreshModelsFn;
-    /** Opens Settings → AI setup. Absent ⇒ the panel offers no such row, which
-     *  is the honest option wherever the host cannot route there. */
+    /** Opens the settings for providers. Without it, the menu doesn't offer them. */
     onManageProviders?: () => void;
-    /** Why the chip warns: a stale or unusable pick. It surfaces in the chip's
-     *  `title` only — the amber banner under the composer is a separate
-     *  component (`ModelFallbackBanner`), not this control. */
+    /** Why the chosen model can't be used; shown in the tooltip. */
     issue?: string | null;
     /** What to name the current pick when nothing in the ready list matches it. */
     fallbackLabel?: string;
-    /** The session's stored tier — `'auto'` when the trader has never picked.
-     *  Absent with `showEffort === false` (a bot turn) and the panel has no
-     *  Effort section at all. */
+    /** The stored effort, 'auto' if never chosen. With `showEffort === false` (a bot) it isn't shown. */
     effort?: EffortChoice;
     onEffortChange?: (id: EffortChoice) => void;
     showEffort?: boolean;
-    /** The dock's toolbar is 384px wide; the Agents surface's column is 880px.
-     *  Same control, same label, two widths — the compact form truncates. */
+    /** For the narrow dock: long names are cut. */
     compact?: boolean;
 }
 
@@ -63,10 +41,7 @@ const ModelChip: React.FC<ModelChipProps> = ({
     const [anchor, setAnchor] = useState<ModelMenuAnchor | null>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
 
-    // Ruling D-B: this composer is what makes `Ctrl/Cmd+Shift+E` legal. It
-    // registers for as long as it SHOWS the tier — a panel session (`isPanel`
-    // hides the chip) or a bot turn (`showEffort: false`) never registers, so
-    // the chord cannot edit a value nothing reads back.
+    // Ctrl/Cmd+Shift+E works only while a composer shows the effort.
     useEffect(() => {
         if (!showEffort || !onEffortChange || !effort) return;
         retainEffortDial();
@@ -81,8 +56,7 @@ const ModelChip: React.FC<ModelChipProps> = ({
         ? resolveProviderModelLabel(provider, modelId)
         : null;
     const tierLabel = showEffort && effort ? effortChoiceOf(effort).label : null;
-    // The FULL label — provider prefix included — lives in the tooltip and the
-    // dropdown panel, beside the model's effective context window.
+    // The full name with the provider, for the tooltip.
     const fullLabel = provider && modelLabel
         ? `${provider.name} · ${modelLabel}${tierLabel ? ` · ${tierLabel}` : ''}`
         : [fallbackLabel, tierLabel].filter(Boolean).join(' · ') || 'Select model';
@@ -90,9 +64,7 @@ const ModelChip: React.FC<ModelChipProps> = ({
         ? `${resolveContextWindow(provider).tokens.toLocaleString()} token window`
         : null;
     const tooltip = [fullLabel, windowLine].filter(Boolean).join(' · ');
-    // Ruling D-D + the 2026-11-23 polish pass: the pill prints the CONCISE
-    // label — model + effort ("Ernie 5.5 Flash · Max") — never the provider
-    // prefix, which the tooltip and the menu carry.
+    // On the button only model and effort, "Ernie 5.5 Flash · Max".
     const selectedLabel = provider && modelLabel
         ? `${modelLabel}${tierLabel ? ` · ${tierLabel}` : ''}`
         : fullLabel;

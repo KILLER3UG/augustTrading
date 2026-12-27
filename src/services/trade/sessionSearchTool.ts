@@ -1,16 +1,7 @@
 /**
- * sessionSearchTool — episodic recall over the Trade-panel chat sessions
- * (`chatSessions`), as a desk tool (`session_search`).
- *
- * Distinct from `infrastructure/sessionSearch.ts`, which searches the
- * AGENT conversations on the profile (`profile.conversations`). This module
- * searches the CHAT-DOCK sessions — the StoredChatEntry transcripts the
- * trader actually worked in — because "what did we conclude about ETH last
- * week" is answered from the work transcript, not the agent thread.
- *
- * Zero-LLM: lexical/phrase scoring over persisted turns, verbatim excerpts,
- * optional neighboring context, and a hard output budget so an old chat is
- * RETRIEVED on demand without ever riding the system prompt.
+ * Searches the earlier chats of the desk (`session_search`), for questions such as "what did we say about ETH last
+ * week". Finds words and phrases, without a model, and returns the exact text within a fixed length.
+ * infrastructure/sessionSearch.ts searches the conversations of the Chat page.
  */
 
 import { loadSessions, type ChatSession, type StoredChatEntry } from './chatSessions';
@@ -39,8 +30,7 @@ export interface SessionSearchHit {
     /** Verbatim text around the first match — never paraphrased. */
     excerpt: string;
     score: number;
-    /** The matched turn's id (dock entry id, or the Chat message id) — what a
-     *  citation scrolls to. Absent only on a legacy row stored without one. */
+    /** The id of the turn; a citation leads there. Missing only on very old rows. */
     turnId?: string;
     /** True when the turn matched ONLY through a synonym (utils/searchSynonyms). */
     viaSynonym?: boolean;
@@ -67,8 +57,7 @@ export const SESSION_SEARCH_MAX_LIMIT = 20;
 export const SESSION_SEARCH_MAX_WINDOW = 3;
 const SESSION_SEARCH_DEFAULT_LIMIT = 5;
 
-/** Verbatim slice around the first match, on the ORIGINAL text (no case
- *  folding leakage): the seat quotes the trader's own bytes back. */
+/** The original text around the first match. */
 export const verbatimExcerpt = (text: string, lowerTerm: string, max = SESSION_SEARCH_EXCERPT_CHARS): string => {
     if (text.length <= max) return text;
     const idx = text.toLowerCase().indexOf(lowerTerm);
@@ -92,9 +81,8 @@ const trimNeighbor = (text: string): string => {
 };
 
 /**
- * Rank one entry against the query. Exact phrase containment dominates,
- * then summed capped term frequency; both get the same role/recency weights
- * the agent-conversation search uses, so the two tools rank alike.
+ * Rates an entry: the whole phrase counts most, then how often the words appear. Newer entries and the trader's own
+ * words count as in the other search.
  */
 export const scoreEntry = (
     text: string,
@@ -105,8 +93,7 @@ export const scoreEntry = (
     nowMs: number,
 ): number => scoreEntryDetail(text, terms, phrase, role, updatedAtMs, nowMs).score;
 
-/** `scoreEntry` plus whether the hit exists ONLY through a synonym (no typed
- *  term and no phrase matched) — the count the benchmark line reads. */
+/** The same, and whether only a synonym matched. */
 const scoreEntryDetail = (
     text: string,
     terms: ReadonlyArray<string | WeightedTerm>,
@@ -130,11 +117,7 @@ const scoreEntryDetail = (
     return { score: score * roleWeight * (1 + recency), viaSynonymOnly };
 };
 
-/**
- * Search the persisted chat sessions. Pure over the loaded store (the store
- * itself is the sync cache chatSessions maintains), so the ranking rules are
- * unit-testable without a provider or network.
- */
+/** Searches the stored chats. */
 export const searchChatSessionsForTool = (
     params: SessionSearchParams,
     nowMs = Date.now(),
@@ -153,10 +136,7 @@ export const searchChatSessionsForTool = (
     const sessionIdWanted = params.session_id?.trim() || '';
 
     let scannedEntries = 0;
-    // Bounded top-K: the tool asks for at most `limit` rows, so collecting one
-    // object (plus neighbour slices) per matching entry was pure allocation
-    // churn on large stores. Compare by score then recency, exactly the final
-    // ordering below.
+    // Keeps only the best `limit` hits while searching, in the order of the final list.
     const betterHit = (a: SessionSearchHit, b: SessionSearchHit): boolean =>
         a.score > b.score || (a.score === b.score && a.at > b.at);
     const hits: SessionSearchHit[] = [];
@@ -208,12 +188,7 @@ export const searchChatSessionsForTool = (
     return { hits: hits.slice(0, limit), scannedSessions, scannedEntries };
 };
 
-/**
- * The bounded digest the desk tool returns. `budgetChars` comes from
- * TOOL_BUDGETS — the same cap every other tool result is shaped by — so the
- * digest NEVER swallows a hit silently: it stops at a whole hit and says how
- * many were withheld.
- */
+/** The result as text. It only contains whole hits and says how many didn't fit. */
 export const formatSessionSearchDigest = (result: SessionSearchResult, budgetChars = 3000): string => {
     if (result.hits.length === 0) {
         return `No matching turns in ${result.scannedSessions} stored chat session(s) (${result.scannedEntries} turns scanned).`;
@@ -244,11 +219,9 @@ export const formatSessionSearchDigest = (result: SessionSearchResult, budgetCha
 export const sessionById = (id: string): ChatSession | null =>
     loadSessions().find(s => s.id === id) ?? null;
 
-// ─── Unified Chat + Desk episodic search ───────────────────────────────────
+// Chat and desk together
 
-/** Which HOME a hit came from. A query about "what we concluded" must find
- *  both the canonical Chat conversations and the dock's chat sessions; the
- *  seat needs the tag to know which surface to open for more context. */
+/** Where a hit is from, so that the model knows where to look for more. */
 export type SessionSurface = 'chat' | 'desk';
 
 export interface UnifiedSessionSearchHit extends SessionSearchHit {
@@ -259,19 +232,13 @@ export interface UnifiedSessionSearchResult {
     hits: UnifiedSessionSearchHit[];
     scannedSessions: number;
     scannedEntries: number;
-    /** Honest per-surface match counts BEFORE the final global cap — a surface
-     *  that found 4 hits but lost them to the 3000-char budget is still shown. */
+    /** How many matches each place had, also those that didn't fit. */
     matchedBySurface: Record<SessionSurface, number>;
 }
 
 /**
- * Search BOTH conversation stores with one ranking formula:
- *  - `desk`: the Chart AI dock's `chatSessions` (synchronous, loadSessions);
- *  - `chat`: the canonical Chat-surface conversations on the profile, through
- *    the SAME `searchChatHistory` index that powers `recall_chat`.
- * Both hit lists merge by score then recency, then take the tool's shared
- * limit. The `session_search` budget (TOOL_BUDGETS = 3000) is applied only by
- * the formatter, so ranking never depends on which surface won a char race.
+ * Searches the desk's chats and the conversations of the Chat page. Both are rated the same way and put in one order.
+ * The length is only limited when the text is made.
  */
 export const searchAllSessionsForTool = async (
     params: SessionSearchParams,
@@ -309,9 +276,7 @@ export const searchAllSessionsForTool = async (
     };
 };
 
-/** The bounded digest for the unified tool. The surface tag is part of the
- *  line, never a separate preamble: a clipped hit still says where it came
- *  from, and the cap still stops at a WHOLE hit. */
+/** The result as text. Each line says where it is from, and only whole hits are shown. */
 export const formatUnifiedSessionSearchDigest = (
     result: UnifiedSessionSearchResult,
     budgetChars = 3000,
@@ -328,8 +293,7 @@ export const formatUnifiedSessionSearchDigest = (
         const block = [
             `[${shown + 1}] (${hit.surface}) ${hit.title}${hit.symbol ? ` · ${hit.symbol}` : ''} · ${hit.at} · ${hit.role} · score ${hit.score}`,
             hit.excerpt,
-            // The citation the seat pastes when it relies on this turn — a link
-            // the trader can click to read the original, not a paraphrase.
+            // The link the model writes when it uses this turn; the trader can open it.
             `cite: [${hit.title.replace(/[[\]]/g, '')} · ${hit.at.slice(0, 10)}](${turnCitationHref(hit.surface, hit.sessionId, hit.turnId)})`,
             ...(hit.before.length ? [`before: ${hit.before.join(' | ')}`] : []),
             ...(hit.after.length ? [`after: ${hit.after.join(' | ')}`] : []),

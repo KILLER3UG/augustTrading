@@ -1,23 +1,8 @@
 /**
- * useLetterReveal — the fast typewriter for streamed text.
- *
- * The provider delivers chunks, not letters; a big chunk lands at once. This
- * reveals the text at a steady 3 characters per frame (faster when a burst
- * builds a backlog), so the reader sees it written without waiting for the
- * stream to finish.
- *
- * SAFETY RULES (the reason the old rAF prefix reveal was removed):
- *  · timer-based, not rAF: it still advances when the window is hidden;
- *  · `visibilitychange` snaps to the full text the moment the tab hides;
- *  · `active=false` returns the full text immediately at settle;
- *  · a remount with an existing long text starts at the end (no replay);
- *  · copy/action chips read the source text, never the revealed prefix.
- *
- * It intentionally reveals a STRING. Callers decide what the string is:
- * `FadingText` re-parses the revealed prefix as markdown in buckets
- * (PARSE_STEP), so the answer formats as it arrives; the thinking trace in
- * `ReasoningRow` parses at settle. Re-parsing on EVERY letter is the
- * expensive, flickering version — the bucket bounds the frequency.
+ * Shows arriving text evenly, a few letters at a time, and faster when much is waiting. The caller formats it.
+ * - It uses a timer, which also runs in a hidden window. When the tab is hidden, the whole text shows.
+ * - With `active=false` the whole text shows at once.
+ * - A row that is drawn anew with a long text doesn't start again.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -26,8 +11,7 @@ import { CHARS_PER_TICK, nextRevealLength } from '../utils/revealPacing';
 import { commonPrefixLength } from '../utils/markdownBlocksCore';
 
 const TICK_MS = 16;
-/** A mount with more text than this is a surface hop mid-stream, not a first
- *  chunk: show it whole and type only what arrives next. */
+/** More text than this at the start means the row was there before. It is shown at once, and only new text is typed. */
 const INSTANT_MOUNT_CHARS = 120;
 
 const prefersReducedMotion = (): boolean => typeof window !== 'undefined'
@@ -61,11 +45,8 @@ export const useLetterReveal = (text: string, active: boolean): string => {
             return;
         }
         if (prior.length > 0 && !text.startsWith(prior)) {
-            // The text was EDITED mid-stream (a marker peeled, a tail
-            // trimmed), not replaced: keep what both versions share and type
-            // on from there. Retyping from the first letter is what made a
-            // long answer visibly start over. Only a text that shares nothing
-            // with the last one starts from its first slice.
+            // The text was changed, not only added to. What both have in common stays. Otherwise a long answer would
+            // start again from the first letter.
             const kept = commonPrefixLength(prior, text);
             setRevealed(current => (kept > 0
                 ? Math.min(current, kept)
@@ -89,8 +70,7 @@ export const useLetterReveal = (text: string, active: boolean): string => {
             setRevealed(targetLenRef.current);
             return;
         }
-        // Keep the interval stable while active: depending on text.length tore down
-        // the timer before it could fire whenever SSE chunks arrived faster than 16ms.
+        // The timer must not depend on the length of the text: fast messages would stop it before it runs.
         const timer = window.setInterval(() => {
             setRevealed(current => (current >= targetLenRef.current
                 ? current
@@ -109,9 +89,7 @@ export const useLetterReveal = (text: string, active: boolean): string => {
     }, [active]);
 
     if (reduced || !active) return text;
-    // An edited text shows only the part it shares with what was on screen
-    // until the effect re-bases the reveal — never its new body at once, and
-    // never a blank frame (the blank-then-retype was the visible restart).
+    // Until then, a changed text shows only the common part, so that nothing jumps or goes blank.
     const isAppend = text.startsWith(previous.current) || previous.current.length === 0;
     const limit = isAppend ? revealed : Math.min(revealed, commonPrefixLength(previous.current, text));
     return text.slice(0, Math.min(limit, text.length));

@@ -1,37 +1,12 @@
 /**
- * The icon layer — the ONE place feature code imports icons from.
- *
- * Three things live here and the split is deliberate:
- *
- * 1. Legacy aliases below (`Bot as BotIcon`). ~64 names kept for the files
- *    that have imported them since the layer was introduced. Do not remove one
- *    to "tidy" this file — a rename is a breaking change with no payoff, and
- *    the alias and the plain name below are the same component either way.
- *
- * 2. The canonical surface below: every lucide name this app uses, re-exported
- *    VERBATIM so a caller writes the same identifier lucide documents. The
- *    rule this encodes is about WHERE an icon comes from, not what it is
- *    called — importing through here means the size set and stroke weight are
- *    one decision in one file, instead of 77 feature files each reaching past
- *    it into the library.
- *
- * 3. `LoadingIcon`, the one wrapped icon.
- *
- * `SearchIcon` and `ChevronDownIcon` are deliberately absent from (2): the
- * legacy aliases already publish exactly those names, and two exports of one
- * name is a compile error. Callers wanting that spelling get the identical
- * component from (1).
- *
- * Identity graphics are NOT icons and do not come from here: bot avatars
- * (`BotFace`, `pixelAvatars`), sparklines, donut charts and the
- * brand wordmark are data or identity, governed by their own palettes.
+ * All icons come from here, never from 'lucide-react' directly. First the older names, which stay because many files
+ * use them, then the icons under their own names, then the loading icon. SearchIcon and ChevronDownIcon are only in the
+ * first part, because a name can't be exported twice.
  */
 import React from 'react';
 import { Loader2, type LucideProps } from 'lucide-react';
 
-// ---------------------------------------------------------------------------
-// Direct re-exports: lucide icon → legacy name
-// ---------------------------------------------------------------------------
+// Older names
 export {
   User as UserIcon,
   Bot as BotIcon,
@@ -99,11 +74,7 @@ export {
   FileText as FileTextIcon,
 } from 'lucide-react';
 
-// ---------------------------------------------------------------------------
-// The canonical surface: every lucide name this app uses, under the name
-// lucide itself documents. Import icons from this module, never from
-// 'lucide-react' — that is the whole point of the layer.
-// ---------------------------------------------------------------------------
+// Under their own names
 export {
   Activity,
   AlertCircle,
@@ -223,9 +194,7 @@ export {
 } from 'lucide-react';
 export type { LucideProps } from 'lucide-react';
 
-// ---------------------------------------------------------------------------
-// Wrapped icons that need special behaviour
-// ---------------------------------------------------------------------------
+// With extra behaviour
 
 /** Spinning loader — wraps lucide Loader2 with animate-spin. */
 export const LoadingIcon: React.FC<LucideProps> = (props) => (

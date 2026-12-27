@@ -47,17 +47,13 @@ const TOAST_EXIT_MS = 150;
 export const useToastActions = () => {
     const { addToast } = useToast();
 
-    // Stable identity (addToast is useCallback'd) so consumers can safely
-    // include `toast` in their own useCallback deps without re-creating
-    // handlers on every render.
+    // Always the same object, so that callers can depend on it.
     return useMemo(() => ({
         success: (title: string, message?: string, action?: Toast['action']) =>
             addToast({ type: 'success', title, message, action, duration: action ? 15_000 : undefined }),
         error: (title: string, message?: string, action?: Toast['action']) =>
             addToast({ type: 'error', title, message, action, duration: 8000 }),
-        // The optional third argument is a per-toast reading budget, not a new
-        // tone: a warning that carries two sentences of recovery instructions
-        // cannot be read in the 5s a one-line "no provider configured" gets.
+        // `durationMs` is for longer texts, which need more time to read.
         warning: (title: string, message?: string, durationMs?: number) =>
             addToast({ type: 'warning', title, message, ...(durationMs ? { duration: durationMs } : {}) }),
         /** `durationMs` 0 keeps it until the trader dismisses it. */
@@ -89,8 +85,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
 const ToastContainer: React.FC = () => {
     const { toasts, removeToast } = useToast();
-    // F7: cap the STACKED column at 4 visible toasts with a "+N more" expander
-    // — autopilot confirmations and backtest toasts used to pile up unbounded.
+    // At most 4 at once, the rest behind "+N more".
     const [expanded, setExpanded] = useState(false);
     const visibleToasts = expanded ? toasts : toasts.slice(-MAX_VISIBLE_TOASTS);
     const hiddenCount = toasts.length - visibleToasts.length;
@@ -98,14 +93,7 @@ const ToastContainer: React.FC = () => {
     const flipRef = useFlipList<HTMLDivElement>(visibleToasts.map(t => t.id).join('|'));
 
     return (
-        /* BOTTOM-LEFT, compact, and out of the reading columns.
-           The chart owns the middle of the Analyze surface and the Chart AI
-           dock owns the right edge, header to composer. A centered stack
-           covered the price action; a top-right one covered the dock's own
-           controls. The bottom-left corner is the one place a transient
-           message covers neither the figure a trader is reading nor a panel's
-           header/composer. Toasts join the bottom of the stack, so the newest
-           message is the one nearest the corner. */
+        /* At the bottom left, where they cover neither the chart nor the dock. The newest is nearest the corner. */
         <div ref={flipRef} className="toast-stack pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] left-4 z-confirm flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3">
             {hiddenCount > 0 && !expanded && (
                 <button
@@ -127,20 +115,12 @@ const ToastContainer: React.FC = () => {
 
 const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, onDismiss }) => {
     const duration = toast.duration ?? 5000;
-    // Pause while the reader is on it. A toast is the only place a cause and an
-    // action are shown together, and an 8s error can time out mid-read (WCAG
-    // 2.2.1). Hover and focus both count; the timer restarts on leave.
+    // The time stops while the mouse or the focus is on it (WCAG 2.2.1).
     const [paused, setPaused] = useState(false);
-    // The container passes a fresh arrow on every render; taking it into the
-    // effect's deps restarted the timer whenever ANY toast was added, so an
-    // old warning could sit on screen indefinitely. The ref keeps the timer
-    // tied to the toast's own lifetime.
+    // In a ref, so that a new toast doesn't start the time of the others again.
     const onDismissRef = useRef(onDismiss);
     onDismissRef.current = onDismiss;
-    // Dismissal is two-phase: play the exit (transform + opacity) while the
-    // card is still mounted, then let the container drop it. Every path — the
-    // auto timer, the X and the action button — goes through this one gate, so
-    // no toast vanishes without its exit and none can be dismissed twice.
+    // First the animation, then it is removed. All ways to close go through here, so it can't happen twice.
     const [leaving, setLeaving] = useState(false);
     const leavingRef = useRef(false);
     const requestDismiss = useCallback(() => {
@@ -156,9 +136,7 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
         return () => clearTimeout(timer);
     }, [duration, paused, requestDismiss]);
 
-    // The surface stays neutral and the TYPE lives on the icon alone. Green is
-    // the market's: on "Memory reviewed" it read as a trading result. A failure
-    // keeps rose, the one notice that must not be missed.
+    // Only the icon has a colour. Green is for the market, so a success isn't green.
     const typeStyles = {
         success: DONE.text,
         error: toneClass('negative'),
@@ -188,9 +166,7 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
             onMouseLeave={() => setPaused(false)}
             onFocus={() => setPaused(true)}
             onBlur={() => setPaused(false)}
-            // The ROLES carry the politeness. An explicit `aria-live="polite"`
-            // used to sit here and OVERRODE `role="alert"`, so every error was
-            // announced politely while the comment claimed it shouted.
+            // The role decides how urgently a screen reader says it. Don't add `aria-live`, it would win.
             role={toast.type === 'error' ? 'alert' : 'status'}
         >
             <div className="flex items-start gap-3">

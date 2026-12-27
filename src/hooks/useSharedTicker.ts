@@ -1,31 +1,6 @@
 /**
- * ONE clock for the whole app.
- *
- * Why this exists
- * ---------------
- * Every `AnalyzedRow` and every `ReasoningRow` used to run its OWN
- * `setInterval` — one per row. A 200-message conversation therefore held up to
- * 400 live intervals, each re-rendering its own row once a second, and each
- * one a separate handle that could leak. The trade surface ran a fifth,
- * separate 1-second clock that re-rendered the WHOLE surface (chart, order
- * book and transcript) to move one funding countdown string.
- *
- * The fix is a single module-level store: ONE interval, started when the
- * first subscriber arrives and stopped when the last one leaves. Every row
- * and every clock subscribes to it, so the number of timers is the number of
- * SUBSCRIBERS TO THE TICKER — one — and not the number of rows.
- *
- * Two ways to use it
- * ------------------
- * · `subscribeSharedTicker(listener)` — a component that keeps its own state
- *   and wants to be told when the clock moved. The rows use this: their
- *   per-row API (a `liveSeconds` number) is unchanged.
- * · `useSharedTicker(enabled)` — a component that just wants the current
- *   time. The trade surface's countdown leaf uses this.
- *
- * The `enabled` flag matters: a SETTLED row must not re-render every second,
- * so it does not subscribe at all, and the interval stops entirely when the
- * last running row goes away.
+ * One clock for the whole app, ticking every second while someone listens. Otherwise every row would have its own
+ * timer. `subscribeSharedTicker` calls back, `useSharedTicker` gives the time as a value.
  */
 
 import { useEffect, useState } from 'react';
@@ -55,16 +30,12 @@ const startTimer = (): void => {
     nowMs = Date.now();
     timer = setInterval(() => {
         nowMs = Date.now();
-        // Copy before iterating: a listener may unsubscribe while we are
-        // notifying, and mutating the set mid-iteration would skip one.
+        // A copy, because a listener may leave while it is being called.
         for (const listener of [...listeners]) listener();
     }, SHARED_TICK_MS);
 };
 
-/**
- * Subscribe to the shared clock. Returns the unsubscribe function.
- * The interval exists only while somebody is listening.
- */
+/** Listens to the clock. Returns the function to stop. */
 export const subscribeSharedTicker = (listener: SharedTickerListener): (() => void) => {
     listeners.add(listener);
     startTimer();
@@ -81,11 +52,7 @@ const getSharedTickerNow = (): number => nowMs;
 
 /** Is the one shared interval running? */
 
-/**
- * The shared clock as a React value. `enabled` false means "do not subscribe
- * and do not re-render" — the value stays at 0 and the component is left
- * alone, which is what a settled row wants.
- */
+/** The time as a value. With `enabled` false it stays 0 and nothing is drawn again. */
 export const useSharedTicker = (enabled: boolean = true): number => {
     const [now, setNow] = useState<number>(() => (enabled ? getSharedTickerNow() : 0));
 

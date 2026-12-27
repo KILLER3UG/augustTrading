@@ -1,18 +1,7 @@
 /**
- * setupScan — the strategy books, turned into code. Each detector here is the
- * machine-checkable core of a playbook from `Pdf's Strategies` (breakout
- * retest, gap classes, pin bars, inside-bar breaks, RSI divergence, band
- * plays, range fades, trend pullbacks, failed breaks, momentum thrusts).
- * `scanSetups` runs them over a candle window and returns the setups that
- * are LIVE right now with their evidence — the `scan_setups` desk tool feeds
- * this to the model, and each setup carries keywords so the tool can also
- * name the library skills that speak to it.
- *
- * Pure: unit-testable, no React, no network. Its imports are pure too:
- * `chartIndicators` (import-free math) so the scanner's series agree
- * bar-for-bar with what the chart draws and what the desk prints (the
- * audit's one-module rule), and the shared `fmtPriceShort` formatter.
- * Windows are in BARS, newest last.
+ * The playbooks as code: breakout and retest, gaps, pin bars, inside bars, RSI divergence, bands, ranges, pullbacks,
+ * failed breaks and thrusts. `scanSetups` returns the setups that are there right now, with their evidence, and words
+ * to find the matching skills. The indicators are the chart's. Candles are in order, the newest last.
  */
 
 import {
@@ -62,9 +51,7 @@ const upperWick = (c: ScanCandle): number => c.high - Math.max(c.open, c.close);
 const lowerWick = (c: ScanCandle): number => Math.min(c.open, c.close) - c.low;
 const isBull = (c: ScanCandle): boolean => c.close >= c.open;
 
-/** Standard Wilder RSI(14) over closes; returns a series aligned to candles
- *  (NaN until the seed period completes). The arithmetic is `chartIndicators`';
- *  this wrapper keeps the scanner's NaN-aligned shape for its callers. */
+/** RSI(14) after Wilder, one value per candle, NaN at the start. */
 export const rsiSeries = (candles: ScanCandle[], period = 14): number[] =>
     nanSeries(rsiSeriesCore(candles.map(c => c.close), period));
 
@@ -83,10 +70,9 @@ export const bollinger = (candles: ScanCandle[], period = 20, mult = 2): { mid: 
 };
 
 /**
- * Gap classification (Gap-Trading-Strategies + Al Brooks): a gap is a bar
- * whose open clears the prior bar's opposite extreme by >0.15%. Kinds:
- * exhaustion after a stretched run, breakaway out of a tight base, runaway
- * mid-trend, else common. `filled` = any later bar traded back through.
+ * A gap: the candle opens more than 0.15% past the other end of the one before. After a long run it is exhaustion, out
+ * of a narrow range breakaway, within a trend runaway, else common. `filled` means a later candle traded back through
+ * it.
  */
 export const classifyGaps = (candles: ScanCandle[]): GapInfo[] => {
     const out: GapInfo[] = [];
@@ -125,10 +111,7 @@ export const classifyGaps = (candles: ScanCandle[]): GapInfo[] => {
     return out;
 };
 
-/**
- * The live-setup scan over a candle window (≥ ~40 bars recommended).
- * Returns setups whose trigger closed within the last 5 bars, newest first.
- */
+/** Finds the present setups (at least about 40 candles): those that closed within the last 5 candles, the newest first. */
 export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
     const out: LiveSetup[] = [];
     const n = candles.length;
@@ -136,22 +119,11 @@ export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
     const recent = (i: number): boolean => n - 1 - i <= 5;
     const ago = (i: number): number => n - 1 - i;
     const closes = candles.map(c => c.close);
-    // Average range of the last 20 CLOSED bars. The old slice(-20) window
-    // included the FORMING bar — the breakout detectors then compared this
-    // bar's own range "vs avg" with the bar inside its own benchmark
-    // (apples vs mixed apples). Compare against closed candles only.
-    // n ≥ 25 (guard above) ⇒ slice(-21, -1) is always exactly 20 bars.
+    // The average range of the last 20 closed candles, without the one still open.
     const avgRange = candles.slice(-21, -1).reduce((s, c) => s + range(c), 0) / 20;
-    // Range extremes over the PRIOR 30 bars — the current bar is excluded.
-    // Including it made "close above the 30-bar high" overstate its own
-    // evidence: hi30 always contains last.high, so the breakout condition
-    // (`last.close > hi30 * 0.995` with `last.high >= hi30 * 0.998`) could be
-    // satisfied by the very bar it claims to have broken. A breakout is
-    // strength only against the range that EXISTED before this bar printed.
+    // The high and low of the 30 candles before this one. With this candle included, it would break out of its own
+    // range.
     const last = candles[n - 1];
-    // n ≥ 25 ⇒ this slice always holds 24–30 closed bars; the old
-    // `prior30.length > 0 ? … : candles.slice(0, -1)` and the
-    // `: last.high` / `: last.low` empty guards were unreachable.
     const priorBars = candles.slice(-31, -1);
     const hi30 = Math.max(...priorBars.map(c => c.high));
     const lo30 = Math.min(...priorBars.map(c => c.low));
@@ -273,12 +245,7 @@ export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
         }
     }
 
-    // --- Trend pullback second entry (Al Brooks — Trading Price Action Trends).
-    // A REAL EMA20 now, from chartIndicators — the one series module. This
-    // detector computed SMA20 and called it EMA20 (audit item D4): the SMA
-    // lags the EMA it was named after, so the evidence line disagreed with
-    // the same EMA20 drawn on the chart. Series entries are `null` before
-    // the warm-up, so the guard is a null check, not Number.isNaN.
+    // Second entry in a trend (Al Brooks). The EMA20 is the chart's, `null` at the start.
     const ema20 = emaSeries(closes, 20);
     const emaNow = ema20[n - 1];
     const emaPast = ema20[n - 6];

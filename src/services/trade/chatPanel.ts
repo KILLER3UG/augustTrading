@@ -1,15 +1,6 @@
 /**
- * chatPanel — the pure half of Chart AI PANEL sessions: up to
- * PANEL_MAX_MODELS models answering one user request TOGETHER. Each seat
- * speaks in turn seeing the room so far (its prior turns + the others'),
- * can @mention a peer to bring it in (mailbox send_message doubles as the
- * visible cross-talk line), may stay silent with the (pass) token, and the
- * last seat in the round synthesizes the final answer. Skill/memory/tool
- * edits ride the same desk-tool loop every seat already has, so proposals
- * made by ANY seat show up in the shared transcript.
- *
- * Pure module: the engine never imports providers or React — the dock feeds
- * it a run callback so tests drive it with a fake transport.
+ * Several models answering one question together, up to PANEL_MAX_MODELS. They speak one after another and see what was
+ * said before. With @name one calls another, with (pass) it says nothing, and the last one sums up.
  */
 
 import { PANEL_MAX_MODELS, type ChatSession } from './chatSessions';
@@ -23,9 +14,7 @@ interface PanelSeat {
     name: string;
     providerId: string;
     modelId: string;
-    /** Set when this seat IS a roster agent. The dock then runs it with that
-     *  bot's persona, provider/model AND its own notebook, so a panel can be
-     *  N agents rather than N models. Absent = a plain model seat. */
+    /** Set when this member is one of the trader's bots. It then has its own character and notes. */
     botId?: string;
 }
 
@@ -36,17 +25,11 @@ interface PanelTurn {
     synthesis?: boolean;
 }
 
-/** The ONE seat-key rule: an agent seat keys on its bot, a model seat on its
- *  provider+model. Shared by the seat list and the picker's chips so a chip
- *  cannot address a different seat than the one the panel is running. */
+/** The key of a member: the bot's id, or provider and model. */
 export const panelSeatKey = (m: { providerId: string; modelId: string; botId?: string }): string =>
     m.botId ? `bot:${m.botId}` : `${m.providerId}:${m.modelId}`;
 
-/** The panel seats from a stored session (deduped, cap-enforced). Accepts
- *  the live (streaming) session shape too — only panelModels is read.
- *  `botNameFor` resolves a seat's `botId` to the roster agent's name; a botId
- *  that no longer resolves degrades to a plain model seat on that bot's model
- *  rather than naming a phantom "b1" in the transcript. */
+/** The members of a stored session, each once and not too many. */
 export const panelSeats = (
     session: Pick<ChatSession, 'panelModels'>,
     labelFor: (modelId: string) => string,
@@ -56,8 +39,7 @@ export const panelSeats = (
     const seen = new Set<string>();
     for (const raw of (session.panelModels ?? []).slice(0, PANEL_MAX_MODELS)) {
         const botName = raw.botId ? botNameFor?.(raw.botId) : undefined;
-        // An unresolvable botId is a deleted agent: drop the claim and keep the
-        // model, so the seat still answers under a real name.
+        // The bot was deleted: the model stays and answers under its own name.
         const m = botName ? raw : { providerId: raw.providerId, modelId: raw.modelId };
         const key = panelSeatKey(m);
         if (seen.has(key)) continue;
@@ -73,11 +55,10 @@ export const panelSeats = (
     return out;
 };
 
-/** Next-seat plan for a panel turn. `spoken` records every seat that has
- *  already taken a turn THIS prompt (passes included — the caller always
- *  appends the seat id, so the round provably terminates). `pull` lists
- *  seat ids mentioned with @ by prior speakers: an unspoken mentioned seat
- *  jumps the round-robin queue (the "they can talk to each other" routing). */
+/**
+ * Who is next. `spoken` has everyone who had a turn, also a pass, so the round always ends. Someone who was called by
+ * name goes first.
+ */
 export const planPanelTurn = (seats: PanelSeat[], spoken: string[], pull: string[] = []): { seat: PanelSeat | null; isSynthesis: boolean } => {
     const open = seats.filter(s => !spoken.includes(s.id));
     if (open.length > 0) {
@@ -85,25 +66,20 @@ export const planPanelTurn = (seats: PanelSeat[], spoken: string[], pull: string
         return { seat: pulled ?? open[0], isSynthesis: false };
     }
     const last = seats[seats.length - 1];
-    // Everyone spoke exactly once AND there is more than one seat: the last
-    // seat closes with the synthesis. A single-seat panel is just its answer.
+    // Everyone has spoken: the last one sums up. With a single member there is nothing to sum up.
     if (last && seats.length >= 2 && spoken.length === seats.length) return { seat: last, isSynthesis: true };
     // The synthesis already happened (or nothing to synthesize) — settled.
     return { seat: null, isSynthesis: false };
 };
 
-/** Room transcript for the NEXT speaker: every prior seat turn rendered
- *  with speaker names so a seat can quote/rebut a peer. */
+/** What was said so far, with names, for the next one. */
 export const formatRoomTranscript = (turns: PanelTurn[], nameFor: (seatId: string) => string): string => {
     if (turns.length === 0) return '';
     const lines = turns.map(t => `${nameFor(t.seatId)}: ${t.text}`);
     return ['The panel has spoken so far (other models, same chart, same request):', ...lines].join('\n\n');
 };
 
-/** Deterministic mention routing: a seat's reply may @mention peers to pull
- *  them in before the round-robin order continues. Matches each known seat
- *  NAME after an @ (multi-word names included), so nothing over-captures.
- *  Returns mentioned seat ids in first-mention order (self excluded). */
+/** Who is called with @name in an answer, in this order, without the speaker. */
 export const parsePanelMentions = (text: string, seats: PanelSeat[], selfId: string): string[] => {
     if (!text.includes('@')) return [];
     const hits: Array<{ at: number; id: string }> = [];
@@ -121,9 +97,6 @@ export const parsePanelMentions = (text: string, seats: PanelSeat[], selfId: str
     return out;
 };
 
-/** True while an accumulated stream could still collapse to a pure pass.
- *  The panel keeps a seat's bubble EMPTY while this holds (runSeatTurn), so
- *  an '(pas…' stream never renders and a proven pass is dropped without ever
- *  having taken a visible turn. */
+/** Could this still become a "(pass)"? Until that is clear, nothing is shown. */
 export const panelCouldStillBePass = (accumulated: string): boolean =>
     isPassReply(accumulated) || '(pass)'.startsWith(accumulated.trim().toLowerCase());

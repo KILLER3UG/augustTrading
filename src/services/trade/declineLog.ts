@@ -1,23 +1,14 @@
 /**
- * declineLog — the HOLD record.
- *
- * Before this, a model that decided NOT to present a plan left no object at
- * all: no row, no candidate, no reason. "Are we skipping winners?" was
- * structurally unanswerable because the skip did not exist. `decline_trade`
- * writes one bounded row per declined setup, and the reason and rejected
- * levels are the evidence a later pass needs.
- *
- * It is deliberately NOT a journal row: a decline has no entry, no stop and no
- * outcome. It is a candidate-shaped record, stored beside the journal and
- * included in backup/export.
+ * Notes every setup the model decided not to trade (`decline_trade`), with the reason and the levels, so that it can be
+ * checked later whether winners are skipped. It isn't a trade in the journal, but backups include it.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
 
-/** The tape's verdict on a skip. `bracket`: the declined entry/stop/target run
- *  through the signal resolver (`r` = what taking it would have made after
- *  costs). `move`: no bracket, so the signed % move in the declined direction
- *  at the horizon. `skip_cost` = the skipped trade would have worked. */
+/**
+ * What the skipped trade would have done. `bracket`: with its entry, stop and target, in R after costs. `move`: without
+ * those, the move in percent. `skip_cost` means it would have won.
+ */
 export interface DeclineGrade {
     at: number;
     kind: 'bracket' | 'move';
@@ -44,12 +35,10 @@ export interface DeclineRecord {
     /** The skill/playbook the turn had open when it declined — the situation
      *  key recall matches on. */
     skillSlug?: string;
-    /** What the skip cost or saved, written by `learning/declineGrading` once
-     *  the tape has played out. Code's grade, never the model's. */
+    /** Worked out by learning/declineGrading later, never by the model. */
     grade?: DeclineGrade;
     /** Who declined: a live desk turn or a scheduled run. */
-    /** `automation` is historical: the scheduled run that wrote it was
-     *  deleted on 2026-10-24, and stored rows still carry the value. */
+    /** `automation` only on older rows. */
     source: 'desk' | 'automation';
     createdAt: string;
 }
@@ -61,23 +50,16 @@ export const MAX_DECLINES = 500;
 const keyFor = (username?: string): string =>
     `${KEY_PREFIX}${(username || 'default').trim() || 'default'}`;
 
-/** The result of reading the HOLD record. `rows` is empty in BOTH the
- *  "nothing was ever declined" and the "the store could not be read" cases —
- *  which is exactly why the old `catch { return []; }` rendered a corrupted
- *  store as an empty history. `error` is the distinction a reader can show. */
+/** What was read. `rows` is empty both when nothing was skipped and when reading failed; `error` tells them apart. */
 export interface DeclineReadResult {
     rows: DeclineRecord[];
     error: string | null;
 }
 
-/** Read the HOLD record, reporting a failed read instead of swallowing it.
- *
- *  Empty means empty ONLY when the key is absent (or holds an empty list): the
- *  desk never declined anything. A key that is present but unreadable —
- *  missing localStorage, a throwing getItem, invalid JSON, a non-list, or a
- *  list with no usable record — is a failure, and says so. A list with SOME
- *  usable record still returns the readable rows: hiding them would trade one
- *  silent loss for another. */
+/**
+ * Reads the list. Empty only when nothing was ever noted. Anything stored that can't be read is an error. If some rows
+ * are good, those are returned.
+ */
 export const tryListDeclines = (username?: string): DeclineReadResult => {
     if (typeof localStorage === 'undefined') {
         return { rows: [], error: 'localStorage is unavailable in this environment' };
@@ -103,17 +85,14 @@ export const tryListDeclines = (username?: string): DeclineReadResult => {
         !!r && typeof r === 'object'
         && typeof (r as DeclineRecord).id === 'string'
         && typeof (r as DeclineRecord).reason === 'string');
-    // A stored list with nothing usable in it is a corrupt store, not an empty
-    // one: the key exists, so bytes were written and are now unreadable.
+    // Something is stored, but none of it can be used.
     if (rows.length === 0 && parsed.length > 0) {
         return { rows: [], error: 'the decline history is corrupted (no readable declines)' };
     }
     return { rows, error: null };
 };
 
-/** The old contract: an empty array on any failure. Kept as a thin wrapper
- *  for the callers that cannot act on an error — the write path and any
- *  backup/export reader — so their behaviour is byte-for-byte unchanged. */
+/** The same without the error, for callers that can't do anything about it. */
 export const listDeclines = (username?: string): DeclineRecord[] =>
     tryListDeclines(username).rows;
 
@@ -122,8 +101,7 @@ const num = (v: unknown): number | undefined => {
     return Number.isFinite(n) && n > 0 ? n : undefined;
 };
 
-/** Record one decline. Returns null when there is no symbol (nothing to log
- *  against) — a decline still needs an instrument to be useful. */
+/** Notes one skipped setup. Null without a coin. */
 export const recordDecline = (
     input: {
         symbol?: unknown;
@@ -180,10 +158,7 @@ export const recordDecline = (
     return record;
 };
 
-/** Attach grades to stored declines (by id). Only the grade field changes —
- *  a decline's reason and levels are history. Returns false when the store
- *  could not be read or written, so a caller never reports a grade that
- *  did not land. */
+/** Adds the results by id; nothing else changes. False when it couldn't be stored. */
 export const writeDeclineGrades = (grades: ReadonlyMap<string, DeclineGrade>, username?: string): boolean => {
     if (grades.size === 0) return true;
     if (typeof localStorage === 'undefined') return false;

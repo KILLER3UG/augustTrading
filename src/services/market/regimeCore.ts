@@ -1,19 +1,8 @@
 /**
- * regimeCore — the regime read as a STATE, not a label, pure math.
- *
- * Two separate axes, because "how trendy" and "how volatile" are different
- * questions a human answers independently:
- *  - direction axis: trend / range / neutral — ADX(14) with an efficiency-
- *    ratio confirm, and a NEUTRAL BAND near the boundaries so a borderline
- *    tape is not forced into a false binary;
- *  - volatility axis: compressed / normal / high — the percentile rank of
- *    ATR(14) and of Bollinger bandwidth over the trailing window.
- *
- * `dwell` (bars since the direction classification last changed) and the
- * stable `regime_id` exist so decisions and samples can be TAGGED per regime
- * — the per-regime win rates the harness cannot report today depend on that
- * tag existing. The coarse packet label (`TechnicalAnalysisService ›
- * calculateRegime`) stays where it is; convergence is a registered follow-up.
+ * The state of the market, in two separate answers:
+ * - direction: trend, range, or neutral when it is not clear (ADX(14) and how direct the move is).
+ * - volatility: compressed, normal or high, compared with the recent past (ATR(14) and Bollinger width).
+ * `dwell` is how many candles the direction has lasted, and `regime_id` names the state for statistics.
  */
 
 import type { Kline } from '../../types/message';
@@ -37,9 +26,7 @@ export interface RegimeRead {
 
 const r4 = (v: number): number => Math.round(v * 10000) / 10000;
 
-/** Wilder ATR series (one value per bar from index `period`). The arithmetic
- *  is `chartIndicators.atrSeries` (O-150) — value-identical; this wrapper keeps
- *  the compact shape (warmup dropped) regime callers index into. */
+/** ATR without the empty values at the start. */
 export const atrSeries = (candles: Kline[], period = 14): number[] => {
     if (candles.length < period + 1) return [];
     return denseSeries(chartAtrSeries(
@@ -127,9 +114,7 @@ export interface AdxRead {
     minusDI: number;
 }
 
-/** Latest Wilder ADX, +DI and -DI — the packet's and the regime read's ONE
- *  source. `null` when there is not enough history to measure (the caller
- *  reports unavailable rather than a neutral 25). */
+/** The newest ADX, +DI and −DI. `null` with too few candles; never pretend it is 25. */
 export const adxRead = (candles: Kline[], period = 14): AdxRead | null => {
     if (candles.length < period * 2) return null;
     const parts = adxParts(candles, period);
@@ -155,11 +140,7 @@ const percentileOf = (value: number, history: number[]): number | null => {
     return Math.round((below / history.length) * 100);
 };
 
-/**
- * Bollinger bandwidth series ((upper−lower)/mid) on SMA20 ± 2σ, one value per
- * bar where a full window exists and the mid is positive. The bands are the
- * chart's (`chartIndicators` › `bollingerSeries`, O-164).
- */
+/** Bollinger width, (upper − lower) / middle, with SMA20 and 2 standard deviations. */
 export const bbwSeries = (candles: Kline[], period = 20): number[] => {
     const bands = bollingerSeries(candles.map(c => c.close), period, 2);
     const out: number[] = [];
@@ -172,10 +153,7 @@ export const bbwSeries = (candles: Kline[], period = 20): number[] => {
     return out;
 };
 
-/**
- * The regime read for one timeframe. `candles` are CLOSED and as-of filtered
- * by the caller; 120+ bars gives the percentiles room (80 minimum).
- */
+/** The state for one timeframe. Pass closed candles only, at least 80, better 120. */
 export const regimeRead = (
     candles: Kline[],
     options: { adxTrend?: number; adxRange?: number; efficiencyConfirm?: number; volHigh?: number; volCompressed?: number } = {},
@@ -193,17 +171,13 @@ export const regimeRead = (
     const eff = efficiencyRatio(closes);
     if (lastAdx === null || eff === null) return null;
 
-    // Direction axis with a neutral band: trend needs BOTH the ADX floor and
-    // the efficiency confirm; range needs ADX at/below the range ceiling;
-    // between the two sits neutral — a state, not a rounding error.
+    // A trend needs both measures. A range needs a low ADX. Everything between is neutral.
     let direction: RegimeRead['direction'];
     if (lastAdx >= adxTrend && eff >= efficiencyConfirm) direction = 'trend';
     else if (lastAdx <= adxRange) direction = 'range';
     else direction = 'neutral';
 
-    // Dwell: walk the classification back bar by bar using the ONE ADX series
-    // (adxSeries output index k maps to candle index L − adx.length + k) and
-    // an efficiency ratio computed per prefix. Bounded, no O(n²) refit.
+    // Goes back candle by candle with the same ADX series. Index k belongs to candle L − adx.length + k.
     const atrs = atrSeries(candles);
     const adxOffset = candles.length - adx.length;
     const classifyAt = (i: number): RegimeRead['direction'] | null => {
@@ -223,8 +197,7 @@ export const regimeRead = (
         if (dwell > 500) break;
     }
 
-    // Volatility axis: percentile of the last ATR and the last bandwidth over
-    // their trailing histories (self-rank included; percentile is coarse).
+    // Where the newest ATR and width are among the earlier ones, in percent.
     const lastAtr = atrs.length ? atrs[atrs.length - 1] : null;
     const atrPct = lastAtr === null ? null : percentileOf(lastAtr, atrs.slice(0, -1));
     const bbws = bbwSeries(candles);

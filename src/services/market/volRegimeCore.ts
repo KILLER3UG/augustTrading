@@ -1,20 +1,12 @@
 /**
- * volRegimeCore — the quantitative volatility / trend-regime pack, pure math
- * over CLOSED bars (zero lookahead: every estimator consumes only bars at or
- * before its index).
- *
- * Contents:
- *  - Yang-Zhang volatility (handles the open/close/high/low covariance a
- *    close-to-close σ ignores) with an empirical percentile over the tape.
- *  - Bollinger-in-Keltner squeeze and NR7 compression flags.
- *  - Expected ±1σ move (dollars + percent) over a horizon.
- *  - Lo–MacKinlay variance ratio (bias-corrected) and a variance-scaling
- *    Hurst exponent — trending vs mean-reverting reads.
- *  - Multi-horizon trend-scanning OLS t-statistics.
- *  - Al Brooks bar-geometry flags: barbwire chop, reversal-overlap trap,
- *    EMA(20) gap-bar streaks and climax bars.
- *
- * Every threshold is declared in the output so a reader can audit it.
+ * Measures of volatility and trend from closed candles. A value never uses later candles. Contains:
+ * - Yang-Zhang volatility and where it is among earlier values
+ * - compression: Bollinger inside Keltner, and NR7
+ * - the expected move (1 standard deviation)
+ * - variance ratio and Hurst exponent: does the market trend or turn back?
+ * - strength of the trend over several lengths
+ * - candle patterns after Al Brooks
+ * The limits used are part of the result.
  */
 
 import type { Kline } from '../../types/message';
@@ -64,9 +56,8 @@ const yangZhangVariance = (bars: Kline[]): number | null => {
 };
 
 /**
- * Yang-Zhang volatility over the trailing `window` bars, plus its empirical
- * percentile among every rolling estimate of the same length on the tape.
- * Percentile is null under `minHistory` estimates (thin tape → no rank).
+ * Yang-Zhang volatility of the last `window` candles, and its place among all earlier ones. The place is null with
+ * fewer than `minHistory` values.
  */
 export const yangZhangVol = (
     candles: Kline[],
@@ -96,20 +87,14 @@ export const yangZhangVol = (
 
 /** Empirical percentile rank of `value` inside `history` (0–100). */
 
-/** Bar-aligned EMA, NaN until bar `period-1` — the chart module's series
- *  (O-150) in the NaN-padded shape this file reads; [] below the window. */
+/** The chart's EMA, with NaN at the start; [] with too few candles. */
 const emaSeries = (closes: number[], period: number): number[] =>
     closes.length < period ? [] : nanSeries(chartEmaSeries(closes, period));
 
-/**
- * Bollinger-inside-Keltner squeeze: BB(20, 2σ) bands sit INSIDE the
- * Keltner channel EMA(20) ± 1.5 × ATR(14) — the classic compression tell.
- */
+/** Compression: Bollinger (20, 2) lies inside EMA(20) ± 1.5 × ATR(14). */
 export const bbKcSqueeze = (candles: Kline[], period = 20): boolean => {
     if (candles.length < period + 14) return false;
-    // Every band is the chart's, read at the last bar over the WHOLE window
-    // (`chartIndicators`, O-164): the same EMA(20), Bollinger(20, 2) and
-    // Wilder ATR(14) the trader sees, not a re-seeded tail.
+    // From all candles, as on the chart, not only the last few.
     const closes = candles.map(c => c.close);
     const kcMid = lastOf(chartEmaSeries(closes, period));
     const bands = bollingerSeries(closes, period, 2);
@@ -148,9 +133,8 @@ export const expectedMove1Sigma = (
 };
 
 /**
- * Lo–MacKinlay variance ratio with the bias correction: VR(k) = σ̂²c(k) /
- * (k·σ̂²a). VR > 1 = persistent/trending, VR < 1 = mean-reverting, ≈ 1 =
- * random walk. Needs `k × 4 + 1` closes minimum so the estimator has room.
+ * Variance ratio after Lo and MacKinlay. Above 1 the market trends, below 1 it turns back, around 1 it is random. Needs
+ * at least `k × 4 + 1` prices.
  */
 export const varianceRatio = (closes: number[], k: number): number | null => {
     const n = closes.length;
@@ -172,17 +156,15 @@ export const varianceRatio = (closes: number[], k: number): number | null => {
         count += 1;
     }
     if (count <= 0) return null;
-    // VR = Var(k-period sums) / (k · Var(1-period returns)) with Lo–MacKinlay
-    // small-sample bias correction (1 − k/m) — ≈ 1 for IID.
+    // The correction for short samples (1 − k/m).
     const biasFactor = Math.max(1e-9, 1 - k / m);
     const varK = acc / (count * biasFactor);
     return Number((varK / (k * varA)).toPrecision(6));
 };
 
 /**
- * Hurst exponent via variance scaling of aggregated log returns:
- * var(block sum of s) ∝ s^(2H) ⇒ H = slope/2 of ln(var) vs ln(s).
- * ≈ 0.5 random walk, < 0.5 mean-reverting, > 0.5 trending.
+ * Hurst exponent: how the variance grows with the length of the move. Around 0.5 is random, below it turns back, above
+ * it trends.
  */
 export const hurstExponent = (closes: number[]): number | null => {
     const n = closes.length;
@@ -224,9 +206,8 @@ interface TrendScanPoint {
 }
 
 /**
- * Trend-scanning OLS t-statistics: fit close ~ bar index over the last `h`
- * bars for each horizon and report the slope's t-stat. The max-|t| horizon
- * is the strongest (linear) trend on the tape.
+ * Fits a line through the last `h` prices, for each length, and returns how strong its slope is (t value). The
+ * strongest one is the trend.
  */
 export const trendScanTStat = (closes: number[], horizons: number[] = [10, 20, 40, 80]): TrendScanPoint[] | null => {
     const usable = horizons.filter(h => h <= closes.length && h >= 5);
@@ -265,10 +246,8 @@ export const strongestTrendScan = (points: TrendScanPoint[]): TrendScanPoint | n
     points.length === 0 ? null : points.reduce((best, p) => (Math.abs(p.tStat) > Math.abs(best.tStat) ? p : best));
 
 /**
- * Barbwire: 3+ consecutive bars heavily overlap (each pair shares ≥ 50% of
- * the smaller bar's range), at least one doji (body ≤ 30% of range) and at
- * least two bars with prominent tails (tails ≥ 50% of range) — the explicit
- * "NO STOP ENTRIES" chop hazard.
+ * Barbwire: at least 3 candles that overlap by half or more, one with a small body (30% of its range or less) and two
+ * with long wicks (half or more). Don't enter on a stop there.
  */
 export const barbwire = (candles: Kline[], minBars = 3): boolean => {
     if (candles.length < minBars) return false;
@@ -286,10 +265,8 @@ export const barbwire = (candles: Kline[], minBars = 3): boolean => {
 };
 
 /**
- * Reversal-overlap trap: a candidate bull reversal whose MIDPOINT is still
- * below… rather, ABOVE the prior bar's LOW (weak bull), or a bear reversal
- * whose midpoint is below the prior bar's HIGH (weak bear) — the trap that
- * looks like a turn but has not cleared the prior bar's geometry.
+ * A turn that is not convincing: the middle of a bullish candle is still above the low before it, or that of a bearish
+ * one below the high before it.
  */
 export const reversalOverlapTrap = (candles: Kline[]): boolean => {
     if (candles.length < 2) return false;
@@ -304,10 +281,8 @@ export const reversalOverlapTrap = (candles: Kline[]): boolean => {
 };
 
 /**
- * EMA(20) gap-bar streak: consecutive closed bars whose full range never
- * touched the EMA. `maGapBarSetup` fires when the streak reached 20 and the
- * newest bar finally re-contacted (or closed through) the EMA — the pullback
- * Al Brooks waits for after an extended gap run.
+ * How many closed candles in a row didn't touch the EMA(20). `maGapBarSetup` is true when there were at least 20 and
+ * the newest one touches it again.
  */
 export const ema20GapStreak = (candles: Kline[]): { streak: number; maGapBarSetup: boolean } => {
     const closes = candles.map(c => c.close);
@@ -322,9 +297,7 @@ export const ema20GapStreak = (candles: Kline[]): { streak: number; maGapBarSetu
     // No-touch streak over the bars BEFORE the newest one, so the newest
     // bar's own contact can flag the pullback setup.
     let streakBefore = 0;
-    // emaSeries pads indices 0..period-2 with NaN. Those bars never touched
-    // the EMA because it did not exist yet — counting them as gap bars let
-    // the 20-bar pullback setup fire after a single real gap bar.
+    // The first candles have no EMA yet and must not count.
     for (let i = candles.length - 2; i >= Math.max(offset, period - 1); i--) {
         if (touches(i)) break;
         streakBefore += 1;
@@ -337,9 +310,8 @@ export const ema20GapStreak = (candles: Kline[]): { streak: number; maGapBarSetu
 };
 
 /**
- * Climax bar: a body ≥ 2.5× the median body of the prior 20 bars arriving
- * after an unbroken same-direction close streak of ≥ 10 bars — the
- * exhaustion tell, not an entry signal.
+ * An exhausted move: a body at least 2.5 times the usual one of the last 20, after 10 or more closes in the same
+ * direction. Not an entry signal.
  */
 export const climaxBar = (candles: Kline[], lookback = 20): { isClimax: boolean; bodyVsMedian: number; trendStreak: number } => {
     if (candles.length < lookback + 2) return { isClimax: false, bodyVsMedian: 0, trendStreak: 0 };

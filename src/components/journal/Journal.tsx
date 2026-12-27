@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import TradeLogContent from './TradeLog';
 import { WeeklyReviewCard } from './WeeklyReviewCard';
@@ -20,15 +19,9 @@ import { JournalProfileBar } from './JournalProfileBar';
 interface JournalProps {
     isVisible: boolean;
     onClose: () => void;
-    /** The Journal covers all logged trades: the ledger and the stats read
-     *  over it. The old models/reasoning/learning/memory tabs are gone
-     *  (2026-10-07) and the saved-analyses tab went with the debate that
-     *  wrote them (2026-10-18) — a stale hash or old bookmark folds to the
-     *  ledger in resolveTab. */
+    /** The page to open: the trades or the numbers. Unknown ones from an old link open the trades (resolveTab). */
     initialTab: 'log' | 'analytics';
-    /** Monotonic counter bumped by App on every openJournal. Re-apply the
-     *  requested tab whenever THIS moves — re-opening the SAME tab while
-     *  mounted changes no prop and was silently dropped by value-diffing. */
+    /** Goes up with every openJournal, so that opening the same page again also works. */
     openNonce?: number;
     /** Active user — scopes per-user lookups (falls back to localStorage). */
     username?: string;
@@ -36,11 +29,9 @@ interface JournalProps {
     // Trade Log Props
     trades: LoggedTrade[];
     onDeleteTrades: (ids: string[]) => void;
-    /** Optional while App's wiring lands in the next slice — the ledger
-     *  degrades to a chat-only audit note until the restore bridge exists. */
+    /** Not used at present. */
     onClearAllTrades?: () => void;
-    /** Undo bridge for the bulk-void gate in TradeLog. Threaded from App's
-     *  `handleRestoreTrades`; absent until that wiring lands. */
+    /** Puts deleted trades back. */
     onRestoreTrades?: (trades: LoggedTrade[]) => void;
     modelIdToName: Record<string, string>;
     onUpdateInsights: (ids: string[]) => void;
@@ -63,10 +54,7 @@ interface TabConfig {
     icon: React.ReactNode;
 }
 
-/** Dead tabs fold to the ledger. 'performance' predates this file's tab
- *  rename; 'learning'/'memory' moved to the Learning surface with the Studio
- *  merge; 'models' and 'reasoning' were deleted outright on 2026-10-07 —
- *  a stale hash or old bookmark lands on the trades, never a blank panel. */
+/** Pages that no longer exist open the trades. */
 const resolveTab = (tab: string): TabId =>
     tab === 'analytics' || tab === 'signals' || tab === 'records' ? tab : 'log';
 
@@ -77,9 +65,7 @@ const TABS: TabConfig[] = [
     { id: 'analytics', label: 'Stats', icon: <ChartBarIcon className="w-4 h-4 shrink-0" aria-hidden="true" /> },
 ];
 
-/** CSV + printable-report export. The journal has TWO headers (the embedded
- *  surface and the sliding overlay) and both need the pair, so it lives once
- *  here — the duplicated copy is how the overlay version lost its aria-labels. */
+/** The export buttons. */
 const ExportTray: React.FC<{ trades: LoggedTrade[] }> = ({ trades }) => {
     const empty = trades.length === 0;
     const cls = 'inline-flex items-center gap-1.5 rounded-control border border-hairline bg-zinc-800/80 px-3 py-1.5 text-ui-xs font-semibold text-zinc-400 transition-colors hover:border-line hover:bg-zinc-700/70 hover:text-zinc-100 disabled:opacity-40';
@@ -136,8 +122,7 @@ const JournalInner: React.FC<JournalProps> = ({
         if (activeTab !== 'log') setDocumentOpen(false);
     }, [activeTab]);
 
-    // Active user for reasoning-record lookups. Threaded from App; falls back
-    // to the legacy localStorage key the analysis pipeline writes.
+    // The active trader, or the one last stored.
     const activeUsername = username
         || (typeof localStorage !== 'undefined' ? (localStorage.getItem('last_active_user') || 'default') : 'default');
 
@@ -199,12 +184,8 @@ const JournalInner: React.FC<JournalProps> = ({
     // Esc closes the overlay (the biggest navigation dead-end in the app).
     useEscapeClose(isVisible, onClose);
 
-    // Remember the last active tab across opens. Re-apply `initialTab` when
-    // it actually CHANGES (a deep-link while mounted with a different tab) OR
-    // when App's openNonce moves (an explicit openJournal — including the
-    // SAME tab/trade re-entered while mounted, which a pure value-diff used
-    // to swallow). Never on a plain visibility flip: the old effect dumped
-    // users back to History every time they reopened.
+    // The last open page is remembered. `initialTab` counts when it changes, or when openNonce goes up, but not just
+    // because the journal is shown again.
     const lastInitialTabRef = useRef<TabId>(resolveTab(initialTab));
     const lastOpenNonceRef = useRef<number>(openNonce ?? 0);
     useEffect(() => {
@@ -222,7 +203,6 @@ const JournalInner: React.FC<JournalProps> = ({
             setActiveTab(next);
         }
     }, [isVisible, initialTab, openNonce]);
-
 
     // Roving-tabindex arrow navigation for the embedded tab strip.
     const tabListRef = useRef<HTMLDivElement>(null);
@@ -275,11 +255,7 @@ const JournalInner: React.FC<JournalProps> = ({
                     <WeeklyReviewCard username={archiveTargetUsername} trades={scopedTrades} />
                     <MonthlyReportCard username={archiveTargetUsername} />
                     <JournalAnalyticsSummary trades={scopedTrades} username={archiveTargetUsername} />
-                    {/* Phase 4 (P-5, owner 2026-11-17): the three standalone
-                        dashboards left — the desk's StatsCard renders
-                        get_setup_history_stats / playbook_attribution /
-                        get_trade_log VERBATIM from the tool receipt (parity
-                        probe P-5). One tap asks the desk for exactly that. */}
+                    {/* Asks the desk for these numbers; its card shows them exactly as the tools return them. */}
                     <section className="rounded-bubble border border-hairline bg-surface-panel/40 p-4" data-testid="journal-stats-ask">
                         <h3 className="text-ui-xs font-semibold text-zinc-500">Stats — ask the desk</h3>
                         <p className="mt-1 text-ui-dense text-zinc-400">
@@ -299,10 +275,6 @@ const JournalInner: React.FC<JournalProps> = ({
         ) : null
     );
 
-    // The legacy overlay branch (backdrop + side-sheet + bottom tab bar) is
-    // deleted (stage 3): tests/journalSurfaceNavigation.test.tsx pins that
-    // App's ONLY <Journal> render is the embedded surface, so that chrome
-    // could never mount. This branch carries the export tray and tab strip.
     return (
         <div className="flex flex-col h-full bg-surface-page overflow-hidden animate-fade-in" data-testid="journal-view">
             <div className="shrink-0 px-5 pt-7 pb-2 sm:px-8 flex items-start justify-between gap-4">
@@ -382,10 +354,7 @@ const Stat: React.FC<{ label: string; value: string; sub?: string }> = ({ label,
 
 const JournalAnalyticsSummary: React.FC<{ trades: LoggedTrade[]; username: string }> = ({ trades, username }) => {
   const stats = useMemo(() => computeJournalStats(trades), [trades]);
-  // Pass-mining counter-metric: the sweep resolves SKIPPED trades
-  // post-hoc; the journal shows the two sides of discipline — passes the
-  // market vindicated (CORRECT_PASS) and passes that cost a move
-  // (MISSED_OPPORTUNITY). Read-only over the stored records.
+  // The skipped trades: how many were right to skip, and how many would have won.
   const [passCounts, setPassCounts] = useState<{ correct: number; missed: number } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -416,9 +385,7 @@ const JournalAnalyticsSummary: React.FC<{ trades: LoggedTrade[]; username: strin
         sub={`best ${stats.bestWinStreak}W / ${-stats.bestLossStreak}L`}
       />
       <Stat label="Top strategy" value={top?.key ?? '—'} sub={top ? `${top.trades} trades · ${top.winRate}% WR` : undefined} />
-      {/* the pass ledger — vindicated skips draft avoid-skills;
-          missed opportunities are a counter-metric ONLY (we never teach
-          the system to take more trades). */}
+      {/* Skips that were right can become a rule to avoid a setup. Missed wins are only counted; August is never taught to trade more. */}
       {passCounts && (passCounts.correct > 0 || passCounts.missed > 0) && (
         <Stat
           label="Passes"

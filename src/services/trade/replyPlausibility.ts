@@ -1,30 +1,13 @@
 /**
- * replyPlausibility — a deterministic check on what a PROSE answer says.
- *
- * WHY. The harness checks a formal plan (`present_trade`, `emit_signal`) in
- * code, and `groundingNotice` flags an answer that looked nothing up. Nothing
- * checked the numbers in a prose answer that DID call tools: a local 2B model
- * (O-161, 2026-12-04) ran its tools and still wrote "Buy short", a stop on the
- * wrong side and a target 90% below the live price, and the reply read as
- * analysis. This is the cheapest honest guard: four rules that stay silent
- * unless something is plainly wrong, one notice on the row, never a rewrite.
- *
- *  1. A direction that contradicts itself ("buy short", "sell long").
- *  2. An entry / stop / target whose stop or nearest target sits on the wrong
- *     side for the stated direction — judged by the canonical
- *     `utils/riskReward` › `plannedRiskRewardSigned`, not a second formula.
- *  3. A LABELLED level (entry, stop, target, TP/SL, support, resistance,
- *     invalidation) more than `PLAUSIBILITY_BAND` from the live mark. Skipped
- *     when the answer names another coin, so ETH levels on a BTC chart are not
- *     flagged.
- *  4. Confidence as a bare number ("0.65", "65%") with no ladder word.
- *
- * Pure: no store, no network. The caller passes the mark it already read.
+ * Looks for plain mistakes in a written answer and adds a note; it never changes the text.
+ * - A direction that contradicts itself ("buy short").
+ * - A stop or target on the wrong side of the entry.
+ * - A named level very far from the live price. Skipped when the answer is about another coin.
+ * A formal plan is checked elsewhere.
  */
 import { plannedRiskRewardSigned } from '../../utils/riskReward';
 
-/** A labelled level further than this fraction from the mark is implausible
- *  for a plan on this chart (a dropped digit, a hallucinated scale). */
+/** A level further from the price than this can't be right for this chart. */
 const PLAUSIBILITY_BAND = 0.3;
 
 /** Rows show this prefix; `utils/turnStatus` reads it as a harness notice. */
@@ -36,9 +19,10 @@ const LABEL = String.raw`(entry|stop[\s-]?loss|stop|sl|invalidation|target|tp\d?
 const ORDINAL = String.raw`(?:\s*#?\d(?![\d.,]*\d)\s*[:.)\-]?)?`;
 /** What a number next to a label is when it is NOT a price. */
 const NOT_A_PRICE = String.raw`(?![\d.,]*\s*(?:%|r\b|x\b|atr|:\d|[mhdw]\b|candles?|closes?|bars?|hours?|days?|minutes?|sessions?|times?|ticks?|levels?|points?|pts?\b|pips?\b|bps|sigma|std))`;
-/** A label, an optional ordinal, up to 24 non-digit characters ("price:",
- *  "=", "at ~"), then a number that is a price, not a count or a ratio. Digits
- *  glued to a letter, or in an id like "#D20", are a name ("my stop line, #D20"), never a price. */
+/**
+ * A name, maybe a number, a few other characters, then the price. Digits after a letter or "#", as in "#D20", are a
+ * name.
+ */
 const LEVEL_RE = new RegExp(String.raw`\b${LABEL}\b${ORDINAL}[^\d\n]{0,24}?(?<!#[a-z]{1,2})${NUM}${NOT_A_PRICE}`, 'gi');
 
 const toNumber = (raw: string): number => Number(raw.replace(/,/g, ''));

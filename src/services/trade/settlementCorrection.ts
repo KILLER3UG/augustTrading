@@ -1,32 +1,13 @@
 /**
- * settlementCorrection — the agent's PROPOSED correction to one journal row,
- * and what the trader did with it.
- *
- * WHY THIS EXISTS. The journal's outcome/PnL/leverage editors are the only way
- * a wrong settlement gets fixed, and they are being retired (the audit's P-6)
- * in favour of "the agent proposes, the trader confirms". This is the half that
- * makes that true rather than aspirational: a proposal is recorded here, the
- * transcript renders it as a card, and a confirm calls the SAME hook a human
- * edit calls (`useTradeJournalActions` › `handleUpdateTradeOutcome` /
- * `handleUpdateTradePnL`). There is no second write path — a correction carries
- * `correctedFrom`, `correctedAt` and `resolutionSource: 'correction'` because
- * that hook writes them, not because this file does.
- *
- * WHY IT HOLDS NO AUTHORITY. The store records intent; it never applies. An
- * unconfirmed proposal is inert, and a dismissed one is inert forever. The only
- * thing that moves a row is the confirm, and the confirm is the trader's tap.
- *
- * Shape follows `proposalDisposition` on purpose: keyed by row id, so a card
- * renders once and resolves, and a second proposal for the same row replaces the
- * first instead of stacking a second card.
+ * A model may propose to correct a trade's result, but only the trader can apply it, on a card. The change goes through
+ * the same function as one made by hand (useTradeJournalActions), which also marks it as a correction. One open
+ * proposal per trade.
  */
 
 import { TradeOutcome } from '../../types/enums';
 import { createPendingDecisionStore } from './proposalStoreFactory';
 
-/** One proposed correction. Every field except `tradeId` and `reason` is
- *  optional, but at least ONE of outcome / pnlAmount / pnlPercent must be set:
- *  a correction that changes nothing is a card that lies about doing work. */
+/** At least one of outcome, pnlAmount and pnlPercent must be set. */
 export interface SettlementCorrectionProposal {
     /** The journal row this corrects. The join key, and the card's identity. */
     tradeId: string;
@@ -36,17 +17,13 @@ export interface SettlementCorrectionProposal {
     pnlAmount?: number;
     /** PnL as a percentage, when the row carries one. */
     pnlPercent?: number;
-    /** The entry the tape shows — for a row logged at a price the fill
-     *  contradicts, or an entry the tracker missed (the capture modal's
-     *  manual fill, as an agent-proposed card arm). */
+    /** The entry the candles show, when the noted one was wrong or missed. */
     correctedEntry?: number;
     /** Why the row is wrong, in the agent's words. Printed on the card. */
     reason: string;
 }
 
-/** What the trader did with the card. `confirmed` is a FACT about the row, not
- *  about this map: the row is the record, and the map only stops the card from
- *  rendering again. */
+/** Only so that the card isn't shown again. The row itself is the record. */
 export type SettlementCorrectionState = 'confirmed' | 'dismissed';
 
 export type SettlementCorrectionRefusal =
@@ -60,14 +37,10 @@ export type SettlementCorrectionCheck =
 
 const MAX_CORRECTIONS = 500;
 
-/** row id → the live proposal; row id → what the trader decided. Kept after
- *  the proposal is applied, so a re-proposed correction does not silently
- *  become confirmable twice. */
+/** Open proposals and decisions, both by trade. Kept after applying, so that the same one can't be confirmed twice. */
 const store = createPendingDecisionStore<string, SettlementCorrectionProposal, SettlementCorrectionState>(MAX_CORRECTIONS);
 
-/** Validate a proposal BEFORE it reaches a card. Pure and exported: the executor
- *  refuses on this, and the contract check pins it, so a proposal that would
- *  render as "changed nothing" cannot be minted in the first place. */
+/** Checks a proposal. One that changes nothing is refused. */
 export const checkSettlementCorrection = (input: unknown): SettlementCorrectionCheck => {
     const raw = (input ?? {}) as Partial<SettlementCorrectionProposal>;
     const tradeId = typeof raw.tradeId === 'string' ? raw.tradeId.trim() : '';
@@ -84,9 +57,7 @@ export const checkSettlementCorrection = (input: unknown): SettlementCorrectionC
     return { ok: true, proposal: { ...raw, tradeId, reason } as SettlementCorrectionProposal };
 };
 
-/** Record a proposal. Returns the stored proposal, or the refusal. A row the
- *  trader already CONFIRMED is not re-opened: the correction they accepted is
- *  the record, and a second card for it would invite a second write. */
+/** Notes a proposal, or returns why not. A trade whose correction was confirmed isn't opened again. */
 export const proposeSettlementCorrection = (input: unknown): SettlementCorrectionCheck => {
     const checked = checkSettlementCorrection(input);
     if (!checked.ok) return checked;
@@ -105,8 +76,7 @@ export const pendingSettlementCorrection = (tradeId: string): SettlementCorrecti
 export const settlementCorrectionStateOf = (tradeId: string): SettlementCorrectionState | undefined =>
     store.state(tradeId);
 
-/** The trader confirmed. Clears the proposal so the card resolves — the ROW is
- *  the record from here, and this map is only the card's memory. */
+/** The trader said yes. The row is the record from here on. */
 export const confirmSettlementCorrection = (tradeId: string): boolean => {
     if (!store.has(tradeId)) return false;
     store.take(tradeId);
@@ -123,9 +93,7 @@ export const dismissSettlementCorrection = (tradeId: string): boolean => {
     return true;
 };
 
-/** Hydration (F10): seed a mirrored pending correction back into the store, or
- *  record the decision evidence says already landed. Keyed by row id, like the
- *  confirm. */
+/** After a reload: brings back a card stored with its message, open or already decided. */
 export const seedSettlementCorrectionForHydration = (proposal: SettlementCorrectionProposal, decidedState?: SettlementCorrectionState): void => {
     if (decidedState) {
         store.seedDecided(proposal.tradeId, decidedState);

@@ -1,17 +1,6 @@
 /**
- * volumeProfileCore — session-grade volume profile, pure math.
- *
- * Everything here works on CLOSED candles the caller has already filtered to
- * the anchor window. Volume is distributed across price bins by the fraction
- * of each candle's range a bin covers (the standard candle approximation —
- * true footprint needs aggTrades, which this harness does not fetch). Ties
- * resolve to the LOWER price bin: deterministic, and stated in the output
- * rather than hidden.
- *
- * This module is the ONE profile definition (O-168 D7): the tool-grade read
- * (anchors, buy/sell split, developing POC, naked POCs, ATR distances) and the
- * packet's coarse read (`TechnicalAnalysisService` › `calculateVolumeProfile`)
- * both stand on `profileGrid`.
+ * Volume by price, from closed candles. Each candle's volume is spread evenly over its range, which is an estimate,
+ * because the single trades aren't loaded. With equal values the lower price wins. The whole app uses this one.
  */
 
 import type { Kline } from '../../types/message';
@@ -47,18 +36,16 @@ export interface VolumeProfileRead {
     buySellKnown: boolean;
 }
 
-/** 6 significant digits — display rounding that survives both a six-figure
- *  instrument and a sub-cent one (a fixed 2-dp floor would not). */
+/** 6 significant digits, which fits both large and very small prices. */
 const sig6 = (v: number): number => Number(v.toPrecision(6));
 
 /** The one resolution every profile uses unless a caller asks for another. */
 export const DEFAULT_PROFILE_BINS = 48;
 
-/** The canonical grid every profile in the app reads — the volume_profile
- *  tool, the chart's profile study and the analysis packet (O-168 D7): volume
- *  spread over equal-height bins by the share of each candle's range a bin
- *  covers, the POC as the argmax (ties to the LOWER bin), and the 70% value
- *  area grown from the POC toward the richer neighbour (ties grow UP). */
+/**
+ * The volume in steps of equal height, the price with the most (POC), and the range with 70% of it. The range grows
+ * from the POC towards the larger neighbour, upwards when they are equal.
+ */
 interface ProfileGrid {
     min: number;
     binHeight: number;
@@ -113,10 +100,7 @@ const pocIndexOf = (vols: number[]): number => {
 
 /** The grid for one window, or null when it has no range or no volume. */
 export const profileGrid = (candles: Kline[], binCount: number): ProfileGrid | null => {
-    // Loop, not spread: the chart calls this on every pan frame, and a
-    // spread over a multi-thousand-bar window both allocates an args array
-    // per call and hits the engine's argument-count limit far below what a
-    // year of 1m bars weighs.
+    // A loop: the chart calls this while it is moved, and Math.min(...) fails with very many candles.
     let min = Infinity;
     let max = -Infinity;
     for (const c of candles) {
@@ -155,10 +139,7 @@ export const gridLevels = (g: ProfileGrid): { poc: number; valueAreaHigh: number
     valueAreaLow: sig6(g.min + g.lo * g.binHeight),
 });
 
-/**
- * Build the profile for one anchor window. `bins` is the resolution; the
- * default (48) keeps a session profile readable inside a tool budget.
- */
+/** Builds the profile. `bins` is the number of steps. */
 export const buildVolumeProfile = (
     candles: Kline[],
     options: { bins?: number } = {},
@@ -238,8 +219,7 @@ const prefixPoc = (min: number, binHeight: number, binCount: number, candles: Kl
     return min + (pocIndexOf(vols) + 0.5) * binHeight;
 };
 
-/** Where price sits relative to a built profile: inside/above/below the value
- *  area, with the POC/VAH/VAL distances the caller converts to ATR units. */
+/** Is the price inside, above or below the 70% range, and how far from its levels? */
 export const pricePositionVsValue = (
     profile: Pick<VolumeProfileRead, 'poc' | 'valueAreaHigh' | 'valueAreaLow'>,
     price: number,
@@ -258,11 +238,7 @@ interface SessionPoc {
     pocShare: number;
 }
 
-/**
- * The POC of each window in `windows`, computed over the candles inside it.
- * Windows with no candles are skipped — a missing session is unavailable,
- * never a zero.
- */
+/** The POC of each window. A window without candles is left out. */
 export const sessionPocs = (
     windows: Array<{ label: string; startMs: number; endMs: number }>,
     candles: Kline[],
@@ -292,11 +268,7 @@ interface NakedPoc extends SessionPoc {
     distanceAtr: number | null;
 }
 
-/**
- * A POC is NAKED when no candle AFTER its session closed window traded
- * through its price (a single touch is a visit — the level has been
- * "used"). Candles must cover the span from each session's end to `asofMs`.
- */
+/** A POC is naked when no later candle touched it. The candles must reach from the end of each session to `asofMs`. */
 export const nakedPocs = (
     pocs: SessionPoc[],
     candlesAfter: Kline[],

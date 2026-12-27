@@ -1,28 +1,8 @@
 /**
- * RightPanel — the shared shell every right-hand panel renders inside.
- *
- * It owns the chrome (tab capsules, drag handle), the two presentations, and
- * the hide-vs-close geometry, and nothing else. Panels pass their own content
- * as children and stay mounted: the hook decides whether the shell is `push`
- * or `fullscreen` and whether it is open, and this component never unmounts a
- * child to show a different one — a panel switched away from must keep its
- * draft.
- *
- * Width: this shell publishes the persisted width as the `--panel-w` custom
- * property and does NOT apply it — where the width lands is the surface's
- * layout decision (`w-[var(--panel-w)]` in the caller's className). A panel
- * inside a stacked mobile mode must be able to ignore it, and an expanded
- * panel must be able to override it, so an inline width here would fight both.
- *
- * Hidden (`isHidden`) means out of flow, not `display: none`: the box keeps
- * its pixel width and its scroll state, which is what preserves the scroll
- * offset and the composer layout for when the panel comes back. The caller's
- * container needs `position: relative` (or a positioned ancestor) for the
- * hidden box to anchor to.
- *
- * The capsules render only when there is more than one open panel. One panel
- * gets no strip at all: a tab bar with a single tab is furniture that tells the
- * user nothing and costs a row of height.
+ * The frame of every panel on the right: tabs, the edge to drag, and its two forms. The content always stays alive,
+ * also when hidden or behind another tab, so that a draft isn't lost. The width is only published as `--panel-w`; the
+ * page decides whether to use it. While hidden the panel keeps its width and scroll position, so its container needs a
+ * position of its own.
  */
 
 import React, { useLayoutEffect, useRef } from 'react';
@@ -53,10 +33,10 @@ interface RightPanelProps {
     className?: string;
     style?: React.CSSProperties;
     testId?: string;
-    /** Chat focus mode: the panel IS the workspace. Drop the resize seam and
-     *  the tab strip (there is nothing beside it to resize or switch to), and
-     *  center its content in a reading column. The children stay mounted —
-     *  Alt+D changes geometry, never conversation state. */
+    /**
+     * The chat fills the window: no edge to drag, no tabs, and the text in a column in the middle. The content stays
+     * alive.
+     */
     focusMode?: boolean;
 }
 
@@ -67,10 +47,8 @@ const RightPanel: React.FC<RightPanelProps> = ({
     label, children, className, style, testId, focusMode = false,
 }) => {
     const openDocks = docks.filter(d => openIds.includes(d.id));
-    // Reopening the dock slides its interior in from the right edge it lives
-    // on. Hiding stays instant: a panel the trader dismissed should be gone.
-    // Web Animations on the interior only — the aside's width and scroll box
-    // are untouched, which is what the hide-vs-close contract protects.
+    // When it opens, the content slides in from the right. Closing is instant. Only the content moves, not the panel's
+    // width.
     const interiorRef = useRef<HTMLDivElement>(null);
     const wasHiddenRef = useRef(isHidden);
     useLayoutEffect(() => {
@@ -97,11 +75,8 @@ const RightPanel: React.FC<RightPanelProps> = ({
                 '--panel-w': `${width}px`,
                 ...style,
                 ...(isHidden ? {
-                    /* Out of flow at the SAME pixel width: the interior never
-                     * reflows while hidden, so the scroll offset and the
-                     * composer layout are exactly as they were. The explicit
-                     * width is what keeps that true; `display: none` would
-                     * destroy the scroll box (see the hide-vs-close tests). */
+                    /* With the same width as before, so that the scroll position stays. `display: none` would lose
+                       it. */
                     position: 'absolute',
                     right: 0,
                     top: 0,
@@ -112,8 +87,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
                     zIndex: -1,
                 } : null),
             } as React.CSSProperties}
-            /* No transition while dragging: an easing width lags the pointer,
-               which reads as a broken handle. Restored the moment it lands. */
+            /* No animation while dragging, or the edge would lag behind the mouse. */
             className={[
                 presentation === 'fullscreen'
                     ? 'absolute inset-0 z-modal flex min-h-0 w-full flex-col bg-surface-panel'
@@ -161,8 +135,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
             )}
 
             <div ref={interiorRef} className="flex min-h-0 flex-1 flex-row">
-                {/* The handle is hidden when the panel is closed — there is nothing
-                    to resize — and in fullscreen, where there is no edge to drag. */}
+                {/* Not when closed or full, where there is nothing to drag. */}
                 {!focusMode && !isHidden && presentation === 'push' && (
                     <div
                         role="separator"
@@ -171,12 +144,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
                         onPointerDown={onResizeStart}
                         onDoubleClick={onResizeReset}
                         title="Drag to resize · double-click to reset"
-                        /* The seam is a HAIRLINE, like every other separator in
-                           the app. It was a filled strip with a border on BOTH
-                           sides, which drew a little gutter between the chart and
-                           the dock — and the chart side went flat in E-56, so the
-                           two halves of one window no longer matched. The grab
-                           target keeps its width; only the paint changes. */
+                        /* A thin line, but wide enough to take hold of. */
                         className="group/resize hidden w-1.5 shrink-0 cursor-col-resize touch-none items-center justify-center border-l border-hairline text-zinc-600 transition-colors hover:text-zinc-300 lg:flex"
                     >
                         <span aria-hidden className="block h-6 w-px bg-current opacity-0 transition-opacity group-hover/resize:opacity-70" />

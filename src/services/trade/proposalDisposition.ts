@@ -1,17 +1,6 @@
 /**
- * proposalDisposition — the ONE memory of what the trader already did with a
- * presented plan.
- *
- * A plan's card is per-row: clicking "Log this trade" must not write a second
- * journal row on a re-click, and dismissing it must not bring it back on the
- * next render. That state lived in `ChatTranscriptList` at module scope so it
- * survived a dock unmount/remount — which is also exactly why the Agents surface
- * could not share it: the store was welded to the dock's file. Stage 20b puts
- * the card in both homes, so the map lives here and both surfaces read it.
- *
- * Keyed by the ROW id, which `entriesForSession` guarantees is the same id in
- * both homes (`liveEntryFromMessage` projects by `m.id`), so logging a plan on
- * the chart marks it logged in Chat and vice versa — one decision, one record.
+ * What the trader did with a plan card, logged or dismissed, so that a second click doesn't log it twice. Chat and dock
+ * share it by the id of the row, which is the same in both.
  */
 
 export type ProposalState = 'logged' | 'dismissed';
@@ -31,25 +20,15 @@ export const rememberProposalState = (rowId: string, state: ProposalState): void
     disposition.set(rowId, state);
 };
 
-/** Forget one disposition — the UNDO path. Reversing an approval must put the
- *  card back to undecided: the row was deleted and the receipt message
- *  removed, so a stale 'logged' here would hide a card the trader can act on
- *  again (re-approve or reject). */
+/** For Undo: the card is open again. */
 export const forgetProposalState = (rowId: string): void => { disposition.delete(rowId); };
 
 /** Test hook: forget every recorded proposal disposition. */
 export const __clearProposalStateForTests = (): void => { disposition.clear(); };
 
 /**
- * Where a row's trade-plan card goes, decided once for both homes.
- *
- * The card belongs to the turn's ANSWER, the way a presented file sits under
- * the reply in Claude desktop: it mounts only once the turn settles, directly
- * under the final text. While the turn still runs, the model may keep
- * thinking and writing after `present_trade`, so a card mounted at the call
- * ended up wedged between later steps and prose — and the footer that mounts
- * on settle then landed between the answer and its own card. While running,
- * the row shows one compact `pending` line instead.
+ * Where the plan card goes: below the finished answer. While the answer is running, the model may still write after
+ * presenting the plan, so only a short `pending` line shows.
  */
 export type ProposalSlot = 'none' | 'pending' | 'card' | 'logged';
 

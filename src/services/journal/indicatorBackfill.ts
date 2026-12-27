@@ -1,18 +1,10 @@
 /**
- * indicatorBackfill — zero-lookahead historical indicator & post-exit aftermath
- * backfill for older trades and archived training records.
- *
- * STRICT HONESTY & ZERO-LOOKAHEAD RULES:
- *  - Fetches historical candles strictly ending at `asOfMs`, and passes them
- *    through `computeIndicatorSnapshotFromKlines` which discards every bar
- *    whose close time exceeds `asOfMs`.
- *  - NEVER backfills `indicatorsAtEntry` when `decision.hasEntryTimestamp === false`
- *    (a log/close timestamp must never masquerade as entry time).
- *  - Stamps `source: 'backfill_candles'` and NEVER populates live-only fields
- *    (order book imbalance, live funding rate, live OI snapshot) from current
- *    wall-clock reads.
- *  - Post-exit aftermath reads strictly closed candles AFTER `closedAt` and
- *    only re-runs when a newly elapsed horizon (+1h, +4h, +12h, +24h) is missing.
+ * Fills in the indicators of older trades from past candles.
+ * - Only candles closed by then are used.
+ * - No entry values when only the time of writing is known.
+ * - Marked `backfill_candles`. Order book, funding and open interest are left empty, since today's values would be
+ * wrong.
+ * - What happened after the exit is added at 1, 4, 12 and 24 hours, each when its time has passed.
  */
 
 import type { TradeIndicatorSnapshot } from '../../types/paper';
@@ -67,10 +59,7 @@ export interface BackfillSnapshotRequest {
     fetchCandles?: typeof fetchFuturesOHLCVFromTime;
 }
 
-/**
- * Pure-injectable zero-lookahead historical indicator snapshot builder.
- * Never reads live derivatives/book endpoints — sets `source: 'backfill_candles'`.
- */
+/** The indicators at a past moment, from candles only. */
 export const backfillSnapshotAt = async (
     req: BackfillSnapshotRequest,
 ): Promise<TradeIndicatorSnapshot | undefined> => {
@@ -164,10 +153,8 @@ export const hasNewlyElapsedAftermathHorizon = (
 };
 
 /**
- * Syncs live stores into the unified training archive, then backfills missing
- * historical entry/exit indicator snapshots and post-exit aftermaths up to
- * `maxRecords` items per pass (newest-first so old unfillable records never
- * starve recent trades).
+ * Copies the trades into the training archive and fills in what is missing, at most `maxRecords` per call, the newest
+ * first, so that old ones without data don't block the others.
  */
 export const backfillTrainingCorpus = async (opts: {
     user?: string;

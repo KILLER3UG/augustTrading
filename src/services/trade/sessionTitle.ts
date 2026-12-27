@@ -1,30 +1,8 @@
 /**
- * sessionTitle — the model names a chat, once, in the background.
- *
- * The instant fallback (`titleFromMessage` in the dock, `conversationTitle` on
- * the Chat surface) is what makes a thread readable the moment it exists. This
- * module is the SECOND half: after the first exchange settles, one small
- * non-streaming call asks the configured background/memory model for a short
- * name and hands the answer through the pure sanitizer in
- * `utils/conversationTitle.ts`. The caller applies it only if the row still
- * carries that fallback — a trader's rename is never overwritten.
- *
- * NON-NEGOTIABLE: this never blocks, delays or reorders a chat turn. Callers
- * fire it and forget (`void generateSessionTitle(...).then(...).catch(...)`);
- * nothing in a send path awaits it, and a null/throw leaves the existing title
- * exactly as it was.
- *
- * The provider is the SAME one the app already uses for background work
- * (`MemoryModelService.resolveMemoryConfig`, i.e. Settings → Memory model —
- * the `memoryConfig` the React tree hydrates from the profile's
- * `settings.memoryProvider`). It falls back to the caller's active chat
- * provider only when no background provider resolves. No model is hardcoded
- * and no new provider path exists: the call rides `getQuickResponse`, the one
- * non-streaming transport every background pass uses.
- *
- * Both provider imports are lazy so this module (imported by the dock commit
- * path and the conversation store) stays tiny and the transport subtree loads
- * only when a title is actually asked for.
+ * Has a model name a chat, once, after the first answer. Until then the first line of the question is the name. The
+ * caller uses the result only if that is still the name, so a trader's own name stays. This never holds up a turn:
+ * nobody waits for it, and if it fails nothing changes. It uses the model for background work from Settings, else the
+ * chat's own.
  */
 
 import type { ProviderConfig } from '../../types/provider';
@@ -41,9 +19,7 @@ export { SESSION_TITLE_MAX_CHARS, SESSION_TITLE_MAX_WORDS, SESSION_TITLE_MIN_WOR
 
 const SYSTEM_INSTRUCTION = 'You name trading conversations. Answer with the title only — no explanation, no quotes and no markdown.';
 
-/** How much of the exchange the title call reads. A title needs the subject,
- *  not the whole argument; the caps also keep a 40k-char analysis from making
- *  a cheap background call expensive. */
+/** A name needs only the subject, so little of the text is sent. */
 const MAX_QUESTION_CHARS = 1_200;
 const MAX_ANSWER_CHARS = 1_800;
 
@@ -67,19 +43,15 @@ export interface GenerateSessionTitleInput {
     question: string;
     /** The settled answer that followed it. */
     answer: string;
-    /** The active chat provider — a FALLBACK only, used when no
-     *  background/memory provider resolves. Never a hardcoded model. */
+    /** Used when no model for background work is set. */
     fallback?: ProviderConfig | null;
     /** The trader whose profile names the memory provider. */
     username?: string;
 }
 
 /**
- * Ask the configured background model to name one conversation. Resolves to a
- * sanitized title, or null when there is nothing to name, no provider, the
- * call fails, or the answer breaks the brief. Never throws on a provider
- * problem it can report as null — but callers still attach `.catch`, because a
- * title must never cost the turn that produced it.
+ * Returns a cleaned name, or null when there is nothing to name, no provider, or no good answer. Callers still need a
+ * `.catch`.
  */
 export const generateSessionTitle = async ({
     question,
@@ -103,10 +75,7 @@ export const generateSessionTitle = async ({
     const config = resolved ?? fallback;
     if (!config) return null;
     const raw = await getQuickResponse(config, titlePrompt(asked, replied), SYSTEM_INSTRUCTION, {
-        // A title is a handful of tokens; the ceiling is generous only so a
-        // reasoning model cannot spend its whole budget on hidden thinking and
-        // return an empty visible answer (the same failure the quick-response
-        // callers already guard against).
+        // More than a name needs, so that a reasoning model has room for its thinking.
         maxTokens: 120,
         temperature: 0.2,
     });

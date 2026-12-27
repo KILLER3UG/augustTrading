@@ -1,25 +1,6 @@
 /**
- * The shell rail — the one navigation column the reference has.
- *
- * It lives beside the content, runs the full height of the window and is the
- * SAME column on every surface (the workspace merge left one desk): the
- * [Desk | Chat] layout pill and the collapse toggle head it, the conversation
- * column (New chat / Pinned / Recent — ConversationGroups) fills it, and the
- * account row closes it. The narrow icon strip died with the owner's 1.2
- * ruling: the pill routes the two desk modes (Desk → trade, Chat → agents),
- * the account row carries the one Settings entry, and Alt+1/Alt+4 keep the
- * keyboard routes — three controls that each said "surface" was two of them
- * too many.
- *
- * The collapsed fallback is the header's compact bar (`SidebarToggle` +
- * `LayoutMiniToggle`): a put-away rail has no edge to click.
- *
- * The Approvals row died with the Approvals tab (2026-11-03): its queues
- * apply themselves, so a row with nothing behind it was the O-80 lie.
- * The Workspaces/Rooms sections are gone (mock-redesign-v3): the conversation
- * list is the only list; workspace switching lives in Settings → Accounts.
- * Journal, Learning, Skills and Memory are sections of the Settings modal,
- * so the account row's gear is the one entry instead of four rows.
+ * The column on the left: the switch between desk and chat, the list of conversations and the account row. It is the
+ * same on every page. When it is closed, the header has the button to open it.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SidebarToggle from './SidebarToggle';
@@ -34,8 +15,7 @@ interface ShellRailProps {
     surface: AppSurface;
     onSelectSurface: (surface: AppSurface) => void;
     onNewChat: () => void;
-    /** Legacy props — workspace switching moved to Settings → Accounts.
-     *  Kept optional so App's existing call site compiles untouched. */
+    /** Not used here any more; kept so that the caller needs no change. */
     conversations: Conversation[];
     activeConversationId: string | null;
     onOpenConversation: (id: string) => void;
@@ -63,8 +43,7 @@ interface ShellRailProps {
      *  not a column that squeezes it. */
     overlay?: boolean;
     onCloseOverlay?: () => void;
-    /** On Electron the unified TitleBar hosts the layout pill + collapse toggle,
-     *  so the rail omits its duplicate top row to avoid stacked header chrome. */
+    /** On the desktop the title bar already has these buttons. */
     hideTopControls?: boolean;
 }
 
@@ -77,16 +56,9 @@ const ShellRail: React.FC<ShellRailProps> = ({
     width, isResizing, onResizeStart, onResizeReset, onCollapse,
     saveStatus, overlay = false, onCloseOverlay, hideTopControls = false,
 }) => {
-    // One column on every surface: the workspace merge left ONE desk, so the
-    // conversation list (New chat / Pinned / Recent) and the account row ride
-    // beside the layout pill everywhere — there is no second surface left that
-    // would carry a duplicate list.
+    // The same list on every page.
     const railRef = useRef<HTMLElement | null>(null);
-    // The trader's own pins (F10 / the UI audit's dead Pinned section): the
-    // ids live in the conversationPins store; this column renders them as the
-    // Pinned group and flips them from the row menu. Refreshed on the
-    // profile and on any list-length change (a delete can remove a pinned
-    // row; a rename never changes ids).
+    // The pinned conversations. Read again when the trader or the length of the list changes.
     const [pinnedIds, setPinnedIds] = useState<ReadonlySet<string>>(
         () => new Set(readConversationPins(activeUsername ?? undefined)));
     useEffect(() => {
@@ -122,19 +94,13 @@ const ShellRail: React.FC<ShellRailProps> = ({
                         : 'relative shrink-0'
                 } ${isResizing ? '' : 'transition-[width] duration-150 ease-[var(--ease-out-expo)]'}`}
             >
-                {/* The conversation column: the [Desk | Chat] pill + the rail's
-                    collapse toggle head it (the pill IS the surface switch —
-                    the icon strip died with ruling 1.2), New chat / Pinned /
-                    Recent fill it, the account row closes it. The resize edge
-                    is the column's own. */}
+                {/* The switch on top, the list, then the account row. The column has its own edge to drag. */}
                 <div className="flex min-w-0 flex-1 flex-col" style={{ width }}>
                     {!hideTopControls && (
                         <div className="flex shrink-0 items-center gap-1 px-3 pb-2 pt-3">
                             <LayoutPill surface={surface} onSelectSurface={onSelectSurface} />
                             <span aria-hidden="true" className="flex-1" />
-                            {/* The collapse-to-zero control the ruling pairs with
-                                the pill: the same one toggle the header carries,
-                                so both states share a component and a testid. */}
+                            {/* The button to close the column, the same as in the header. */}
                             <SidebarToggle expanded onToggle={onCollapse} />
                         </div>
                     )}
