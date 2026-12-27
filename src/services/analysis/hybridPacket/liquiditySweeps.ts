@@ -1,7 +1,7 @@
 /** Checks whether the last closed candle swept or broke a key level. */
 import type { HarnessTimeframe } from '../../../constants/harnessDataContract';
+import { fmtPricePlain } from '../../../utils/formatters';
 import type { Kline } from '../MarketDataService';
-import { fmtPrice } from './markdown';
 
 interface SweepLevel {
     price: number;
@@ -30,19 +30,19 @@ const OPENED_NEAR = 0.005;
 
 const readLevel = ({ open, high, low, close }: Kline, { price, label }: SweepLevel): SweepRead | null => {
     const beyond = price * BEYOND;
-    const at = `$${fmtPrice(price)}`;
-    const closed = `$${fmtPrice(close)}`;
+    const at = `$${fmtPricePlain(price)}`;
+    const closed = `$${fmtPricePlain(close)}`;
 
     if (high > price + beyond && close < price) {
         return {
             type: 'sweep_reject', direction: 'bearish',
-            text: `wick swept ABOVE ${label} (${at} → high $${fmtPrice(high)}) and closed BELOW (${closed}) — rejection`,
+            text: `wick swept ABOVE ${label} (${at} → high $${fmtPricePlain(high)}) and closed BELOW (${closed}) — rejection`,
         };
     }
     if (low < price - beyond && close > price) {
         return {
             type: 'sweep_reject', direction: 'bullish',
-            text: `wick swept BELOW ${label} (${at} → low $${fmtPrice(low)}) and closed ABOVE (${closed}) — rejection`,
+            text: `wick swept BELOW ${label} (${at} → low $${fmtPricePlain(low)}) and closed ABOVE (${closed}) — rejection`,
         };
     }
     if (close > price + beyond && low >= price && open <= price * (1 + OPENED_NEAR)) {

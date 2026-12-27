@@ -1,5 +1,6 @@
 /** The packet's text on level sweeps, candles and chart patterns. */
 import type { HarnessTimeframe } from '../../../constants/harnessDataContract';
+import { fmtPricePlain, priceDecimals } from '../../../utils/formatters';
 import { patternStatus, type DetectedPattern } from '../../../utils/patternDetection';
 import type { CandlePatternScan } from '../candlePatterns/scanCandlePatterns';
 import { formatCandleHistoryInsight } from './candleHistory';
@@ -9,10 +10,7 @@ import type { HybridDataPacket } from './types';
 
 const CANDLES_SHOWN = 8;
 
-const fmtCandlePrice = (v: number): string => {
-    if (!Number.isFinite(v)) return '?';
-    return v.toFixed(v >= 1000 ? 0 : v >= 1 ? 2 : 6);
-};
+const fmtCandlePrice = (v: number): string => Number.isFinite(v) ? fmtPricePlain(v) : '?';
 
 const candlePatternRows = (timeframe: HarnessTimeframe, scan: CandlePatternScan): Cell[][] => {
     if (scan.windowSize === 0) return [[timeframe, '—', 'insufficient data', '—', '—', '—']];
@@ -36,7 +34,7 @@ const candlePatternRows = (timeframe: HarnessTimeframe, scan: CandlePatternScan)
 const chartPatternRows = (timeframe: HarnessTimeframe, patterns: DetectedPattern[]): Cell[][] =>
     [...patterns].sort((a, b) => b.confidence - a.confidence).slice(0, 2).map(p => {
         const assumed = patternStatus(p) === 'assumption';
-        const anchors = p.anchors?.length ? ` · anchors ${p.anchors.map(a => a.price.toFixed(2)).join(' / ')}` : '';
+        const anchors = p.anchors?.length ? ` · anchors ${p.anchors.map(a => a.price.toFixed(priceDecimals(a.price))).join(' / ')}` : '';
         return [
             timeframe,
             p.name,

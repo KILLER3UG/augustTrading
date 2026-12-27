@@ -43,7 +43,8 @@ const highLowBetween = (candles: Kline[], start: number, end: number): HighLow |
     return range && { high: range.high, low: range.low };
 };
 
-export const buildMarketContext = (klines1h: Kline[], now = new Date()): MarketContext => {
+/** 300 candles of 4h reach back 50 days. The previous month can start before that, so it is read from 1d. */
+export const buildMarketContext = (klines4h: Kline[], klines1d: Kline[], now = new Date()): MarketContext => {
     const [year, month] = [now.getUTCFullYear(), now.getUTCMonth()];
     const daysSinceMonday = (now.getUTCDay() + 6) % 7;
     const weekStart = Date.UTC(year, month, now.getUTCDate()) - daysSinceMonday * DAY_MS;
@@ -51,10 +52,10 @@ export const buildMarketContext = (klines1h: Kline[], now = new Date()): MarketC
     const end = now.getTime() + DAY_MS;
 
     return {
-        week: rangeBetween(klines1h, weekStart, end),
-        prevWeek: highLowBetween(klines1h, weekStart - 7 * DAY_MS, weekStart),
-        month: rangeBetween(klines1h, monthStart, end),
-        prevMonth: highLowBetween(klines1h, Date.UTC(year, month - 1, 1), monthStart),
+        week: rangeBetween(klines4h, weekStart, end),
+        prevWeek: highLowBetween(klines4h, weekStart - 7 * DAY_MS, weekStart),
+        month: rangeBetween(klines4h, monthStart, end),
+        prevMonth: highLowBetween(klines1d, Date.UTC(year, month - 1, 1), monthStart),
     };
 };
 

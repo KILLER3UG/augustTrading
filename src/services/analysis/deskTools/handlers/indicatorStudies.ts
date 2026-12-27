@@ -44,7 +44,7 @@ function structureStudy(klines: Kline[], interval: StudyInterval) {
         support: nearest(levels.support),
         resistance: nearest(levels.resistance),
         pivots: levels.pivotPoints,
-        fib: levels.fibLevels.levels.filter(isMainFibLevel).map(f => `${f.ratio}: ${f.price}`),
+        fib: (levels.fibLevels?.levels ?? []).filter(isMainFibLevel).map(f => `${f.ratio}: ${f.price}`),
         psychological: levels.psychologicalLevels.slice(0, 3),
     };
 }

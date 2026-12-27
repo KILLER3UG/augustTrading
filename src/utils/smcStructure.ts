@@ -15,6 +15,7 @@
 
 import { Kline } from '../types';
 import { atrSeries, lastOf } from '../services/trade/chartIndicators';
+import { fmtPricePlain } from './formatters';
 
 /**
  * ATR(14) over completed candles — the standard stop-math yardstick.
@@ -121,10 +122,9 @@ export const detectEqualLevels = (
 
     const equalHighs = pool(highs, 'high');
     const equalLows = pool(lows, 'low');
-    const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     const lines = [
-        ...equalHighs.map(h => `EQ HIGHS $${px(h.level)} ×${h.touches} — buy-side liquidity pool above (sweep bait)`),
-        ...equalLows.map(l => `EQ LOWS $${px(l.level)} ×${l.touches} — sell-side liquidity pool below (sweep bait)`),
+        ...equalHighs.map(h => `EQ HIGHS $${fmtPricePlain(h.level)} ×${h.touches} — buy-side liquidity pool above (sweep bait)`),
+        ...equalLows.map(l => `EQ LOWS $${fmtPricePlain(l.level)} ×${l.touches} — sell-side liquidity pool below (sweep bait)`),
     ];
     return { equalHighs, equalLows, lines };
 };
@@ -174,9 +174,8 @@ export const detectFvg = (
 };
 
 const formatFvgLines = (gaps: Fvg[]): string[] => {
-    const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     return gaps.slice(0, 3).map(g =>
-        `${g.direction === 'bullish' ? 'BISI' : 'SIBI'} FVG $${px(g.bottom)}–$${px(g.top)} (CE $${px(g.midpoint)})${g.mitigated ? ' — mitigated' : ' — unmitigated'}`
+        `${g.direction === 'bullish' ? 'BISI' : 'SIBI'} FVG $${fmtPricePlain(g.bottom)}–$${fmtPricePlain(g.top)} (CE $${fmtPricePlain(g.midpoint)})${g.mitigated ? ' — mitigated' : ' — unmitigated'}`
     );
 };
 
@@ -226,9 +225,8 @@ const detectOrderBlocks = (
 };
 
 const formatObLines = (obs: OrderBlock[]): string[] => {
-    const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     return obs.map(o =>
-        `${o.direction} OB $${px(o.bottom)}–$${px(o.top)} (${o.displacementAtr.toFixed(1)}×ATR displacement leg)`
+        `${o.direction} OB $${fmtPricePlain(o.bottom)}–$${fmtPricePlain(o.top)} (${o.displacementAtr.toFixed(1)}×ATR displacement leg)`
     );
 };
 
@@ -268,8 +266,7 @@ export const computePremiumDiscount = (
 
 const formatPremiumDiscountLine = (pd: PremiumDiscount | null): string => {
     if (!pd) return '';
-    const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
-    return `Dealing range $${px(pd.rangeLow)}–$${px(pd.rangeHigh)} · price ${pd.positionPct.toFixed(0)}% up the range — ${pd.zone.toUpperCase()} (rule: don't buy premium / sell discount against bias)`;
+    return `Dealing range $${fmtPricePlain(pd.rangeLow)}–$${fmtPricePlain(pd.rangeHigh)} · price ${pd.positionPct.toFixed(0)}% up the range — ${pd.zone.toUpperCase()} (rule: don't buy premium / sell discount against bias)`;
 };
 
 // ─── d2) Premium / discount ACROSS timeframes ───────────────────────────────
@@ -347,7 +344,7 @@ export const formatMtfPremiumDiscountLine = (read: MtfPremiumDiscount): string =
     const detail = read.rows
         .map(r => `${r.timeframe} ${r.pd.positionPct.toFixed(0)}% ${word(r.pd.zone)}${r.pd.positionPct > 100 ? ' (above range)' : r.pd.positionPct < 0 ? ' (below range)' : ''}`)
         .join(' · ');
-    // A POSITION PERCENT, not a price — it must not carry the px() formatter's
+    // A POSITION PERCENT, not a price — it must not carry the fmtPricePlain() formatter's
     // dollar sign, or the seat reads "mean $55.00%" as a level.
     const eq = read.averagePositionPct === null
         ? ''
@@ -552,14 +549,13 @@ export const detectSweepReversals = (
 };
 
 const formatSweepReversal = (r: SweepReversal): string => {
-    const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
-    const zone = `$${px(Math.min(r.zone.top, r.zone.bottom))}–$${px(Math.max(r.zone.top, r.zone.bottom))}`;
-    const invalid = px(r.extreme);
+    const zone = `$${fmtPricePlain(Math.min(r.zone.top, r.zone.bottom))}–$${fmtPricePlain(Math.max(r.zone.top, r.zone.bottom))}`;
+    const invalid = fmtPricePlain(r.extreme);
     if (r.status === 'confirmed') {
-        return `${r.side.toUpperCase()} sweep-reversal: took ${r.levelLabel} $${px(r.level)} to $${px(r.extreme)}, closed back ${r.side === 'bearish' ? 'under' : 'over'} it and through structure $${px(r.confirmationLevel)} in ${r.barsElapsed} bar(s) — reversal zone ${zone}, invalid beyond $${invalid}`;
+        return `${r.side.toUpperCase()} sweep-reversal: took ${r.levelLabel} $${fmtPricePlain(r.level)} to $${fmtPricePlain(r.extreme)}, closed back ${r.side === 'bearish' ? 'under' : 'over'} it and through structure $${fmtPricePlain(r.confirmationLevel)} in ${r.barsElapsed} bar(s) — reversal zone ${zone}, invalid beyond $${invalid}`;
     }
     const missing = !r.reclaimed ? 'not reclaimed' : 'structure not broken';
-    return `${r.side.toUpperCase()} sweep RECHECK (developing): took ${r.levelLabel} $${px(r.level)} to $${px(r.extreme)}, ${missing} ($${px(r.confirmationLevel)}) after ${r.barsElapsed} bar(s) — zone ${zone}`;
+    return `${r.side.toUpperCase()} sweep RECHECK (developing): took ${r.levelLabel} $${fmtPricePlain(r.level)} to $${fmtPricePlain(r.extreme)}, ${missing} ($${fmtPricePlain(r.confirmationLevel)}) after ${r.barsElapsed} bar(s) — zone ${zone}`;
 };
 
 
@@ -573,7 +569,7 @@ interface DolTarget {
 }
 
 /**
- * Draw on liquidity: nearest UNTESTED PDH/PDL/PWH/PWL + weekly open. Inputs
+ * Draw on liquidity: nearest UNTESTED PWH/PWL/PMH/PML + weekly open. Inputs
  * come from the packet's marketContext — pure here so tests can pin levels.
  * "Untested" = current price has not traded through the level since the
  * period opened.
@@ -598,10 +594,9 @@ const buildDolTargets = (
 };
 
 const formatDolLines = (targets: DolTarget[], currentPrice: number): string[] => {
-    const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     return targets.map(t => {
         const dist = currentPrice > 0 ? ((t.price - currentPrice) / currentPrice) * 100 : 0;
-        return `${t.tier} ${t.label} $${px(t.price)} (${dist >= 0 ? '+' : ''}${dist.toFixed(2)}% away)`;
+        return `${t.tier} ${t.label} $${fmtPricePlain(t.price)} (${dist >= 0 ? '+' : ''}${dist.toFixed(2)}% away)`;
     });
 };
 
@@ -641,17 +636,16 @@ const computeSessionCvd = (klines: Kline[]): CvdRead | null => {
     const divergences: string[] = [];
     const highIdx = ks.reduce((best, k, i) => (k.high > ks[best].high ? i : best), 0);
     const lowIdx = ks.reduce((best, k, i) => (k.low < ks[best].low ? i : best), 0);
-    const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     if (highIdx > ks.length * 0.7 && highIdx !== 0) {
         const earlierHighIdx = ks.slice(0, highIdx).reduce((b, k, i) => (k.high > ks[b].high ? i : b), 0);
         if (series[highIdx] < series[earlierHighIdx]) {
-            divergences.push(`bearish CVD div: price new high $${px(ks[highIdx].high)} but CVD lower than at $${px(ks[earlierHighIdx].high)}`);
+            divergences.push(`bearish CVD div: price new high $${fmtPricePlain(ks[highIdx].high)} but CVD lower than at $${fmtPricePlain(ks[earlierHighIdx].high)}`);
         }
     }
     if (lowIdx > ks.length * 0.7 && lowIdx !== 0) {
         const earlierLowIdx = ks.slice(0, lowIdx).reduce((b, k, i) => (k.low < ks[b].low ? i : b), 0);
         if (series[lowIdx] > series[earlierLowIdx]) {
-            divergences.push(`bullish CVD div: price new low $${px(ks[lowIdx].low)} but CVD higher than at $${px(ks[earlierLowIdx].low)}`);
+            divergences.push(`bullish CVD div: price new low $${fmtPricePlain(ks[lowIdx].low)} but CVD higher than at $${fmtPricePlain(ks[earlierLowIdx].low)}`);
         }
     }
     return { sessionCvd: last, trend, divergences };
@@ -739,9 +733,8 @@ const projectMeasuredMove = (klines: Kline[]): MeasuredMove | null => {
 
 const formatMeasuredMoveLine = (mm: MeasuredMove | null, currentPrice: number): string => {
     if (!mm) return '';
-    const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     const dist = currentPrice > 0 ? ((mm.projection - currentPrice) / currentPrice) * 100 : 0;
-    return `AB=CD measured-move target $${px(mm.projection)} (${dist >= 0 ? '+' : ''}${dist.toFixed(2)}% from spot) · leg width ${mm.rangeAtr.toFixed(1)}×ATR`;
+    return `AB=CD measured-move target $${fmtPricePlain(mm.projection)} (${dist >= 0 ? '+' : ''}${dist.toFixed(2)}% from spot) · leg width ${mm.rangeAtr.toFixed(1)}×ATR`;
 };
 
 // ─── h) Seasonality / session flags ─────────────────────────────────────────
@@ -798,7 +791,7 @@ export interface SmcStructureRead {
     orderBlocks: OrderBlock[];
     /** 4h premium/discount dealing-range position. */
     premiumDiscount: PremiumDiscount | null;
-    /** Nearest untested PDH/PDL/PWH/PWL + weekly-open draws. */
+    /** Nearest untested PWH/PWL/PMH/PML + weekly-open draws. */
     dolTargets: DolTarget[];
     /** Session CVD from 1h taker-buy volume (null when field absent). */
     cvd: CvdRead | null;

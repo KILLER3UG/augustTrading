@@ -57,7 +57,7 @@ const drawLevels = (
     const below = (label: string, level: number) => ({ label, price: level, tested: price <= level });
     return [
         ...(prevWeek ? [above('PWH', prevWeek.high), below('PWL', prevWeek.low)] : []),
-        ...(prevMonth ? [above('PDH', prevMonth.high), below('PDL', prevMonth.low)] : []),
+        ...(prevMonth ? [above('PMH', prevMonth.high), below('PML', prevMonth.low)] : []),
         ...(week ? [{ label: 'weekly open', price: week.open, tested: false }] : []),
     ];
 };
@@ -74,7 +74,7 @@ const calculatePacket = (
     const advancedVolume = calculateAdvancedVolume(klines['1h']);
     const momentum = { '1h': calculateMomentum(klines['1h']), '4h': calculateMomentum(klines['4h']) };
     const detectedPatterns = perTimeframe(tf => scanCandlePatterns(klines[tf], 30));
-    const marketContext = buildMarketContext(klines['1h']);
+    const marketContext = buildMarketContext(klines['4h'], klines['1d']);
 
     const sweepLevels = (tf: HarnessTimeframe) => {
         const { recentSwingHigh, recentSwingLow } = detectedPatterns[tf];

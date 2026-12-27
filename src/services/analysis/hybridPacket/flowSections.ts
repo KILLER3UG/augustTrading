@@ -1,4 +1,5 @@
 /** The packet's text on futures positioning, the order book, volume and the session. */
+import { priceDecimals } from '../../../utils/formatters';
 import { fundingCarrySnapshotLine } from '../../../utils/trustSurface';
 import type { DerivativesData, LiquidationData, OrderBookData } from '../MarketDataService';
 import { fmtChange, fmtMillions, mdTable, words, type Cell } from './markdown';
@@ -47,7 +48,7 @@ const orderBookLines = (book: OrderBookData): string[] => [
     mdTable(
         ['Spread', 'Spread %', 'Bid 1%', 'Ask 1%', 'Imbalance', 'Dominant'],
         [[
-            `$${book.spread.toFixed(2)}`,
+            `$${book.spread.toFixed(priceDecimals(book.spread))}`,
             `${book.spreadPercent.toFixed(3)}%`,
             fmtMillions(book.bidDepth),
             fmtMillions(book.askDepth),

@@ -88,7 +88,7 @@ export async function runKeyLevels(symbol: string, interval: string): Promise<st
             ? { price: roundPrice(vwap.vwap), anchor: vwap.anchor, position: vwap.pricePosition }
             : null,
         pivots: enhanced.pivotPoints?.daily ?? null,
-        fib: enhanced.fibLevels.levels
+        fib: (enhanced.fibLevels?.levels ?? [])
             .filter(isMainFibLevel)
             .map(f => ({ ratio: f.ratio, price: roundPrice(f.price) })),
         psychological: enhanced.psychologicalLevels.slice(0, 3).map(roundPrice),
