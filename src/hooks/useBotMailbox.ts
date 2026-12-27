@@ -18,7 +18,7 @@ import type { ProviderConfig } from '../types/provider';
 import type { Message } from '../types';
 import { MessageRole } from '../types/enums';
 import { streamQuickResponse } from '../services/providers/GenericAnalysisService';
-import { tryFetchHybridDataFromPromptWithCalibration } from '../services/analysis/HybridIntelligenceService';
+import { fetchMarketPrompt } from '../services/analysis/hybridPacket/roomPrompt';
 import {
     readBotSystemMarkdown,
     readBotMemoryMarkdown,
@@ -181,8 +181,8 @@ export const useBotMailbox = ({
             let hybridInjection = '';
             if (hybridEnabled) {
                 try {
-                    const hybridResult = await tryFetchHybridDataFromPromptWithCalibration(prompt);
-                    if (hybridResult) hybridInjection = hybridResult.enhancedInjection || hybridResult.promptInjection;
+                    const marketPrompt = await fetchMarketPrompt(prompt);
+                    if (marketPrompt) hybridInjection = marketPrompt;
                 } catch { /* offline / no symbol — the turn runs without live data */ }
             }
             // WS-3: the bot reads the shared notebook too — a budgeted retrieval

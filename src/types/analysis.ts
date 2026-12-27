@@ -243,7 +243,7 @@ export interface TradeAnalysis {
   levelProbabilities?: LevelProbabilities;
   /**
    * Snapshot of market data at the time of analysis.
-   * Type is HybridDataPacket (from HybridIntelligenceService), but using 'unknown' to avoid strict circular dependency.
+   * Type is HybridDataPacket (services/analysis/hybridPacket/types), but using 'unknown' to avoid strict circular dependency.
    */
   marketSnapshot?: unknown;
   /**

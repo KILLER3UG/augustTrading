@@ -1,15 +1,11 @@
-/**
- * AutoCaptureService
- * Automatically captures current market data when logging a trade outcome.
- * Uses HybridIntelligenceService to fetch the same comprehensive data.
- * 
- * ENHANCED: Now includes historical TP/SL verification with full indicator snapshots
- */
+/** Checks where the market went after a trade: was the target or the stop hit, and what the indicators showed then. */
 
 import { TradeAnalysis } from '../../types';
 import { parsePrice } from '../../utils/analysisUtils';
 import { BenchmarkAlpha, settleBenchmarkAlpha } from '../analysis/benchmarkAlpha';
-import { fetchHybridData, generateHybridPromptInjection, HybridDataPacket } from '../analysis/HybridIntelligenceService';
+import { fetchHybridData } from '../analysis/hybridPacket/fetchHybridData';
+import { formatHybridPacket } from '../analysis/hybridPacket/packetText';
+import type { HybridDataPacket } from '../analysis/hybridPacket/types';
 import { fetchFuturesOHLCVFromTime, Kline, normalizeSymbol } from '../analysis/MarketDataService';
 import { scanTradeOutcome, resolveOutcomeFromScan, computeTradeExcursions, realizedRFromPrices, formatDurationMs } from '../backtesting/outcomeEngine';
 import { intervalMsOf } from '../../utils/chartIntervals';
@@ -637,7 +633,7 @@ export const captureTradeSnapshot = async (symbol: string): Promise<AutoCaptureR
 
     try {
         const data = await fetchHybridData(symbol);
-        const promptInjection = generateHybridPromptInjection(data);
+        const promptInjection = formatHybridPacket(data);
 
         devLog(`[AutoCapture] Successfully captured data for ${symbol}`);
         devLog(`  - Price: $${data.marketData.currentPrice}`);

@@ -12,7 +12,7 @@ import type { ReasoningEffort } from '../services/providers/reasoningControls';
 import { getActiveUsername } from '../utils/activeUser';
 
 // Analysis / validation / backtesting services
-import type { HybridDataPacket } from '../services/analysis/HybridIntelligenceService';
+import type { HybridDataPacket } from '../services/analysis/hybridPacket/types';
 import { extractSymbolFromPrompt } from '../services/analysis/MarketDataService';
 import type { LiveBacktestResult } from '../services/backtesting/LiveBacktestService';
 import type { SLOptimization } from '../services/backtesting/StopLossOptimizerService';

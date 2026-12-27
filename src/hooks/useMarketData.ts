@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { HybridDataPacket } from '../services/analysis/HybridIntelligenceService';
+import type { HybridDataPacket } from '../services/analysis/hybridPacket/types';
 import { LiveBacktestResult } from '../services/backtesting/LiveBacktestService';
 import { SLOptimization } from '../services/backtesting/StopLossOptimizerService';
 import { pingBinanceAPI } from '../services/analysis/MarketDataService';

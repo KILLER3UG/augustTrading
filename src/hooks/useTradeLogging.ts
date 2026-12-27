@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { HybridDataPacket } from '../services/analysis/HybridIntelligenceService';
+import type { HybridDataPacket } from '../services/analysis/hybridPacket/types';
 import type { SLOptimizationData } from '../services/backtesting/StopLossOptimizerService';
 import {
     buildEntryNotHitRow, buildPendingRow, buildSettledRow, type JournalRowContext, type SettlementFeedback,

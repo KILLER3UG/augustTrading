@@ -2,12 +2,12 @@
 
 import type { ChartSnapshot } from '../../../components/trade/chart/chartTypes';
 import type { DeskToolResult } from '../../analysis/DeskToolsService';
-import type { HybridDataPacket } from '../../analysis/HybridIntelligenceService';
+import type { HybridDataPacket } from '../../analysis/hybridPacket/types';
 import { intervalSeconds } from '../../../utils/chartIntervals';
 import { describeDrawingsForModel, drawingFromChartTool, drawingsFromDetectedPattern, drawingsFromLevelTool } from '../chartDrawings';
 import { drawToolLevelsFromCall } from '../drawToolLevels';
 import { describeLevelAccuracyForModel, levelAccuracy, scoreDrawnShape } from '../tradePlanLevels';
-import { fetchHybridData } from '../../analysis/HybridIntelligenceService';
+import { fetchHybridData } from '../../analysis/hybridPacket/fetchHybridData';
 import type { PanelToolRun } from './run';
 
 /** How the levels the model drew earlier have held up, added to its receipt so it can learn from them.

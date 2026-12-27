@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { HybridDataPacket } from '../services/analysis/HybridIntelligenceService';
+import type { HybridDataPacket } from '../services/analysis/hybridPacket/types';
 import type { SettlementFeedback } from '../services/tracking/journalRow';
 import { captureOutcomeComparison } from '../services/ui/AutoCaptureService';
 import { TradeOutcome, type Message } from '../types';

@@ -1,6 +1,7 @@
 /** The chart context block a dock message carries. */
 
-import { fetchHybridData, generateHybridPromptInjection } from '../../analysis/HybridIntelligenceService';
+import { fetchHybridData } from '../../analysis/hybridPacket/fetchHybridData';
+import { formatHybridPacket } from '../../analysis/hybridPacket/packetText';
 import { buildTier0UserTurnContext, buildTradeChatContext, describeChartSnapshotForModel } from '../tradeChatContext';
 import { describeDrawingsForModel } from '../chartDrawings';
 import { computeAtr14, computeChartRevision, evaluateChartDrawings } from '../chartGeometry';
@@ -102,7 +103,7 @@ export const buildContextBlock = async (deps: ChatTurnRunnerDeps, forSid?: strin
     }
     try {
         const packet = await fetchHybridData(symbol);
-        const markdown = generateHybridPromptInjection(packet, { compact: true });
+        const markdown = formatHybridPacket(packet, { compact: true });
         const atMs = Date.now();
         if (!forSid || chatStore.getActiveId() === forSid) {
             setContextAt(atMs);

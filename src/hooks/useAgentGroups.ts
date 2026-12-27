@@ -27,7 +27,7 @@ import { MessageRole } from '../types/enums';
 import { Message } from '../types/message';
 import { ProviderConfig } from '../types/provider';
 import { streamQuickResponse } from '../services/providers/GenericAnalysisService';
-import { tryFetchHybridDataFromPromptWithCalibration } from '../services/analysis/HybridIntelligenceService';
+import { fetchMarketPrompt } from '../services/analysis/hybridPacket/roomPrompt';
 import { AgentBot, findBotById } from '../services/agents/agentRoster';
 import { readBotSystemMarkdown, readBotMemoryMarkdown } from '../services/bots/BotMemoryService';
 import { settleMessageRow } from '../utils/rowSettlement';
@@ -160,9 +160,9 @@ export const useAgentGroups = ({
         let hybridInjection = '';
         if (hybridEnabled) {
             try {
-                const hybridResult = await tryFetchHybridDataFromPromptWithCalibration(trimmed);
+                const marketPrompt = await fetchMarketPrompt(trimmed);
                 if (runNonce.current !== nonce) return;
-                if (hybridResult) hybridInjection = hybridResult.enhancedInjection || hybridResult.promptInjection;
+                if (marketPrompt) hybridInjection = marketPrompt;
             } catch { /* offline / no symbol — the room runs without live data */ }
         }
 
