@@ -4,7 +4,7 @@ import { runGetChartStudies, runGetChartView } from './handlers/chartHandlers';
 import { conversationTools } from './handlers/conversationHandlers';
 import { goalTools } from './handlers/goalHandlers';
 import { marketReadTools } from './handlers/marketReadHandlers';
-import { runMemoryWriteTool } from './handlers/memoryWriteHandlers';
+import { memoryTools } from './handlers/memoryHandlers';
 import { notebookTools } from './handlers/notebookHandlers';
 import { paperTools } from './handlers/paperHandlers';
 import { profileTools } from './handlers/profileHandlers';
@@ -20,10 +20,6 @@ import { standingWorkTools } from './handlers/standingWorkHandlers';
 import { tradeMathTools } from './handlers/tradeMathHandler';
 import { tradeRecordTools } from './handlers/tradeRecordHandlers';
 
-/** For a file whose one function runs several tools and picks by `call.name`. */
-const oneHandlerFor = (handler: DeskToolHandler, names: string[]): DeskToolHandlers =>
-    Object.fromEntries(names.map(name => [name, handler]));
-
 /** Loaded on first use, to keep the startup code small. */
 const runDeskSettings: DeskToolHandler = async (call, context) => {
     const { runDeskSettingsTool } = await import('./handlers/deskSettingsHandlers');
@@ -33,6 +29,7 @@ const runDeskSettings: DeskToolHandler = async (call, context) => {
 /** Every desk tool a model can call. The definitions that models see are in `definitions.ts`. */
 const TOOL_HANDLERS: DeskToolHandlers = {
     ...conversationTools,
+    ...memoryTools,
     ...notebookTools,
     ...skillTools,
     ...goalTools,
@@ -50,10 +47,6 @@ const TOOL_HANDLERS: DeskToolHandlers = {
     ...proposalTools,
     ...reviewTools,
     ...chartControlTools,
-    ...oneHandlerFor(runMemoryWriteTool, [
-        'remember', 'memory_add', 'memory_read', 'memory_delete', 'read_memory', 'memory_update', 'forget',
-        'memory',
-    ]),
     get_chart_view: async (call, context, fallback) => ({ content: await runGetChartView(call, context, fallback) }),
     get_chart_studies: async (call, context, fallback) => ({ content: await runGetChartStudies(call, context, fallback) }),
     desk_settings_read: runDeskSettings,

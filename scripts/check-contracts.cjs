@@ -2073,16 +2073,11 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('memory export: the entry heading uses that title, not the slug',
         me.memoryExportMarkdown(titled, Date.now()).includes('### August signals'),
         me.memoryExportMarkdown(titled, Date.now()).slice(0, 160));
-    // The PROPERTY: the row's label is the model's own short title, from
-    // whichever argument that tool exposes (`remember.name`, `memory_add.title`).
-    // The old check pinned the exact expression text, so adding the second
-    // argument read as a regression even though the stored value got BETTER.
-    // The memory write path lives in its handler module since the executor
-    // split; a concatenated read would find the goal tools' title line first.
-    const deskTitleLine = readDeskModule('handlers/memoryWriteHandlers.ts')
-        .split('\n').find(l => /^\s*title: asString\(call\.arguments\./.test(l)) || '';
+    // The row's label is the short title that the model gave: `title`, or `name` in `remember`.
+    const deskTitleLine = readDeskModule('handlers/memoryArgs.ts')
+        .split('\n').find(l => /^\s*title: .*args\.name/.test(l)) || '';
     ok('memory writes: both model paths store the short title',
-        /call\.arguments\.name/.test(deskTitleLine) && /call\.arguments\.title/.test(deskTitleLine)
+        /args\.name/.test(deskTitleLine) && /args\.title/.test(deskTitleLine)
         && /title: memoryEntryLabel\(fact\.name\)/.test(read('src/services/learning/traderLearner.ts')),
         deskTitleLine.trim());
 
@@ -8521,8 +8516,7 @@ const checkAgentMemorySkills = async () => {
         && newTools.every(n => surfaceNames.includes(n)));
     ok('agent tools: receipts and digests get their own TOOL_BUDGETS',
         /memory: 1600/.test(deskSrc) && /session_search: 3000/.test(deskSrc) && /skill_manage: 2400/.test(deskSrc));
-    const memorySrc = readDeskModule('handlers/memoryWriteHandlers.ts');
-    const memoryCase = memorySrc.slice(memorySrc.indexOf("case 'memory':"), memorySrc.indexOf('default:', memorySrc.indexOf("case 'memory':")));
+    const memoryCase = readDeskModule('handlers/curatedMemoryTool.ts');
     ok('agent tools: the memory case refuses bad actions and applies the privacy gate',
         /is not add \| patch \| remove/.test(memoryCase) && /filterMemoryWrite/.test(memoryCase)
         && /sensitiveMemoryEnabled/.test(memoryCase));
