@@ -203,7 +203,7 @@ the shipped similarity and the shipped 3-case minimum):
 - `floor5`: the coin plus a structural match (regime or playbook), or any other pair worth 5.
 - `floor3+differs`: `floor3`, but the hold fires only when the 95% Wilson interval of the similar
   cases' hit rate excludes the direction's base rate
-  (`src/services/learning/caseBook.ts` › `recordDiffersFromBase`). A record that agrees with the
+  (`src/services/learning/caseBook/similarCases.ts` › `recordDiffersFromBase`). A record that agrees with the
   base rate is not news.
 - `floor5+differs`: both.
 
@@ -261,7 +261,7 @@ candidate, judged on the confirmation window alone because nothing is picked:
   `bench:harness --backup <file>` runs all five candidates on it.
 - What did ship is grounding, not prediction: the recall block now states the direction's base
   rate beside the record and says when the record sits within its own noise of it
-  (`src/services/learning/caseBook.ts` › `recallBlock`, `recordDiffersFromBase`). The seat can
+  (`src/services/learning/caseBook/recallHold.ts` › `recallBlock`). The seat can
   no longer read 12 of 30 as a finding when the base rate is 45%.
 
 ## Holdout trial: the price-cross acceptance rule (declared 2026-12-04, before any run)

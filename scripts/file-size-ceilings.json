@@ -37,7 +37,6 @@
   "src/services/infrastructure/SqliteService.ts": 783,
   "src/services/infrastructure/dbService.ts": 627,
   "src/services/infrastructure/messageImageStore.ts": 481,
-  "src/services/learning/caseBook.ts": 460,
   "src/services/market/setupReplayCore.ts": 457,
   "src/services/providers/GenericAnalysisService.ts": 1109,
   "src/services/providers/GenericProviderService.ts": 2850,

@@ -185,7 +185,7 @@ const main = async () => {
 
     const m = ab.loadModules([
         `export * as rb from './src/services/learning/recallBenchmarkCore';`,
-        `export * as cb from './src/services/learning/caseBook';`,
+        `export * as rh from './src/services/learning/caseBook/recallHold';`,
         `export * as dr from './src/services/learning/deskReview';`,
     ]);
     ab.installStorage();
@@ -196,7 +196,7 @@ const main = async () => {
     const histStart = histEnd - HISTORY_DAYS * DAY;
     const historySamples = ab.sampleSlots(grid(histStart, histEnd), historyN, rng);
     const evalSamples = ab.sampleSlots(grid(evalStart, evalEnd), perArm, rng);
-    console.log(`learning-benchmark: ${historySamples.length} history + ${evalSamples.length} eval samples, seed ${seed}, anchor ${new Date(anchorMs).toISOString()}, horizon ${HORIZON_HOURS}h, hold at ≥${m.cb.RECALL_HOLD_MIN_CASES} similar cases`);
+    console.log(`learning-benchmark: ${historySamples.length} history + ${evalSamples.length} eval samples, seed ${seed}, anchor ${new Date(anchorMs).toISOString()}, horizon ${HORIZON_HOURS}h, hold at ≥${m.rh.RECALL_HOLD_MIN_CASES} similar cases`);
     console.log(`  history window ${new Date(histStart).toISOString().slice(0, 10)} → ${new Date(histEnd).toISOString().slice(0, 10)}; eval window ${new Date(evalStart).toISOString().slice(0, 10)} → ${new Date(evalEnd).toISOString().slice(0, 10)}`);
     console.log(`  comparisons (PRE-DECLARED): ${COMPARISONS.map(c => c.label).join('; ')}`);
     console.log(`  tape cache: ${noCache ? 'DISABLED (--no-cache)' : `on (${path.relative(ROOT, TAPE_CACHE_HINT)})`}`);
@@ -335,7 +335,7 @@ const main = async () => {
 
     const artifact = {
         kind: 'learning-benchmark', seed, anchor: new Date(anchorMs).toISOString(), anchorIsDefault: args.anchor === undefined, dryRun,
-        model: dryRun ? null : cfg.model, perArm, historyN, holdMinCases: m.cb.RECALL_HOLD_MIN_CASES,
+        model: dryRun ? null : cfg.model, perArm, historyN, holdMinCases: m.rh.RECALL_HOLD_MIN_CASES,
         temperature: temperature === null ? 'omitted' : temperature,
         windows: { histStart, histEnd, evalStart, evalEnd },
         historySamples, evalSamples, history, review, lessons, rows, holds, stats, comparisons, skipped: skipLog, integrityFailures,

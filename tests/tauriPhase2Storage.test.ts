@@ -68,7 +68,7 @@ const withoutDesktopStore = async <T>(fn: () => Promise<T>): Promise<T> => {
     }
 };
 
-const archive = () => import('../src/services/learning/caseBookArchiveStore');
+const archive = () => import('../src/services/learning/caseBook/caseArchiveStore');
 const images = () => import('../src/services/infrastructure/messageImageStore');
 
 const caseAt = (i: number) => ({
@@ -137,7 +137,7 @@ describe('case-book archive on the desktop file store', () => {
 
     it('lists records under the ExportService namespace and migrates legacy users', async () => {
         const { appendCaseArchive, listCaseArchiveRecords, __resetCaseArchiveForTests } = await archive();
-        const { caseArchiveKey } = await import('../src/services/learning/caseBookArchiveCore');
+        const { caseArchiveKey } = await import('../src/services/learning/caseBook/mergeCaseArchive');
         await __resetCaseArchiveForTests();
 
         await appendCaseArchive('phase2-file-user', [caseAt(1)]);
@@ -157,7 +157,7 @@ describe('case-book archive on the desktop file store', () => {
 
     it('restores by merging, and rejects a foreign key', async () => {
         const { appendCaseArchive, readCaseArchive, restoreCaseArchive, __resetCaseArchiveForTests } = await archive();
-        const { caseArchiveKey } = await import('../src/services/learning/caseBookArchiveCore');
+        const { caseArchiveKey } = await import('../src/services/learning/caseBook/mergeCaseArchive');
         await __resetCaseArchiveForTests();
         const user = 'phase2-restore';
         await appendCaseArchive(user, [caseAt(1)]);

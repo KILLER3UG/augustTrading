@@ -198,7 +198,7 @@ import { ProviderConfig } from '../../types/provider';
 import { validateProviderUrl } from '../../utils/providerUrlValidation';
 import { redactMcpServersForExport } from '../../utils/mcpClientCore';
 import { saveProviderConfigs } from './ProviderConfigService';
-import { CASE_ARCHIVE_KEY_PREFIX } from '../learning/caseBookArchiveCore';
+import { CASE_ARCHIVE_KEY_PREFIX } from '../learning/caseBook/mergeCaseArchive';
 import { resetForUserSwitch } from '../trade/chatStore';
 import { readTrackingSnapshot } from '../tracking/positionStore';
 
@@ -864,7 +864,7 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
     // forgot what it learned. Records travel under their backup namespace and
     // are put back by importPreferencesData, not as Preferences rows.
     try {
-        const { listCaseArchiveRecords } = await import('../learning/caseBookArchiveStore');
+        const { listCaseArchiveRecords } = await import('../learning/caseBook/caseArchiveStore');
         const records = await listCaseArchiveRecords();
         for (const [key, value] of Object.entries(records)) {
             putSweptValue(backup, notices, key, value);
@@ -1224,7 +1224,7 @@ export const importPreferencesData = async (
             // own IndexedDB store. Intercept it BEFORE the allow-list, which is
             // about what may be written into Preferences.
             if (key.startsWith(`${CASE_ARCHIVE_KEY_PREFIX}:`)) {
-                const { restoreCaseArchive } = await import('../learning/caseBookArchiveStore');
+                const { restoreCaseArchive } = await import('../learning/caseBook/caseArchiveStore');
                 const restored = await restoreCaseArchive(key, value);
                 if (restored.ok) report.keysWritten += 1;
                 else {

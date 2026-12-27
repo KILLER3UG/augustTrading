@@ -9,7 +9,8 @@ import { calibrateByDimensions, type SignalCalibrationBucket } from '../signals/
 import { readSignals } from '../signals/signalLedger';
 import { appendAutonomyRecord } from '../trade/autonomyLedger';
 import { recordCall, type BackgroundSeat } from '../trade/autonomySettings';
-import { caseSituationKey, readAllCases } from './caseBook';
+import { readAllCases } from './caseBook/gradedCases';
+import { caseSituationKey } from './caseBook/tradeCase';
 import { isMemoryWriteAllowed } from './memorySwitch';
 import { getSkill, skillLibraryVersion } from './skills/skillFiles';
 import { skillIndexRows, usableSkillRows } from './skills/skillIndex';

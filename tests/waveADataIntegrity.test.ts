@@ -53,8 +53,8 @@ const caseAt = (i: number) => ({
 test('case-book archive keeps history the display ledger prunes, and dedupes', async () => {
     const user = 'waveA-archive-user';
     const { appendCaseArchive, readCaseArchive, __resetCaseArchiveForTests } =
-        await import('../src/services/learning/caseBookArchiveStore');
-    const { mergeCaseArchive } = await import('../src/services/learning/caseBookArchiveCore');
+        await import('../src/services/learning/caseBook/caseArchiveStore');
+    const { mergeCaseArchive } = await import('../src/services/learning/caseBook/mergeCaseArchive');
     await __resetCaseArchiveForTests();
 
     const all = Array.from({ length: 200 }, (_, i) => caseAt(i));
@@ -80,7 +80,7 @@ test('case-book archive keeps history the display ledger prunes, and dedupes', a
 
     // And through the real read path: a graded live decline joins the archive.
     const { recordDecline, writeDeclineGrades } = await import('../src/services/trade/declineLog');
-    const cb = await import('../src/services/learning/caseBook');
+    const cb = await import('../src/services/learning/caseBook/gradedCases');
     const decline = recordDecline({ symbol: 'SOLUSDT', direction: 'Long', reason: 'waveA', session: 'Asia', source: 'desk' }, user);
     assert.ok(decline);
     writeDeclineGrades(new Map([[decline.id, { at: 1, kind: 'move', verdict: 'skip_cost', movePct: 1.2 }]]), user);
@@ -214,7 +214,7 @@ test('memoryOffload drains a backlog wider than its per-pass cap, oldest first',
 });
 
 test('isArchivedCase rejects non-finite grades', async () => {
-    const { isArchivedCase } = await import('../src/services/learning/caseBookArchiveCore');
+    const { isArchivedCase } = await import('../src/services/learning/caseBook/mergeCaseArchive');
     const valid = caseAt(0);
     assert.equal(isArchivedCase(valid), true);
     assert.equal(isArchivedCase({ ...valid, r: Number.NaN }), false);

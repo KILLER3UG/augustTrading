@@ -19,7 +19,10 @@ import { clipNote, clipReceipt, harnessNoteLegend, MINIMAL_CLIP_NOTE } from '../
 import { GIVE_WAY, clipWithinBudget, withheldItems } from './clipToolResult';
 import { RECEIPT_CHARS, isReadBackTool, storeToolArtifact } from '.././toolArtifactStore';
 import { type SeatToolGrant } from '../../../utils/toolKinds';
-import * as cb from '../../learning/caseBook';
+import { readAllCases } from '../../learning/caseBook/gradedCases';
+import { recallBlock, recallHoldHead, recallHoldPasses } from '../../learning/caseBook/recallHold';
+import { similarCases } from '../../learning/caseBook/similarCases';
+import { coinOf, normaliseRegime } from '../../learning/caseBook/tradeCase';
 import { classifyUtcSession } from '../../learning/executionAutopsyCore';
 import { adoptedRulesFor, deskRuleLine } from '../../learning/deskRules';
 
@@ -353,7 +356,7 @@ export const beforeCommitHoldFor = async (
     }
 };
 
-export { RECALL_HOLD_MIN_CASES } from '../../learning/caseBook';
+export { RECALL_HOLD_MIN_CASES } from '../../learning/caseBook/recallHold';
 
 /** The recall hold (see the call site in the round loop). Returns the held
  *  result, or null to let the call run. Never throws: a failed read lets the
@@ -371,14 +374,14 @@ export const recallHoldFor = async (
         if (rawDir !== 'long' && rawDir !== 'short') return null;
         const symbol = String((call.name === 'emit_signal' ? args.coin : args.symbol) || defaultSymbol || '');
         if (!symbol) return null;
-        const key = `${cb.coinOf(symbol)}:${rawDir}`;
+        const key = `${coinOf(symbol)}:${rawDir}`;
         if (shown.has(key)) return null;
         shown.add(key);
-        let regime: ReturnType<typeof cb.normaliseRegime>;
+        let regime: ReturnType<typeof normaliseRegime>;
         try {
-            const sameCoin = !defaultSymbol || cb.coinOf(defaultSymbol) === cb.coinOf(symbol);
+            const sameCoin = !defaultSymbol || coinOf(defaultSymbol) === coinOf(symbol);
             const closes = sameCoin ? (getChartSnapshot?.()?.evalCandles ?? []).map(c => c.close) : [];
-            if (closes.length >= 30) regime = cb.normaliseRegime((await import('../../trade/regime')).trendBias(closes));
+            if (closes.length >= 30) regime = normaliseRegime((await import('../../trade/regime')).trendBias(closes));
         } catch { regime = undefined; }
         const playbook = typeof args.skillSlug === 'string' ? args.skillSlug
             : typeof args.skill_slug === 'string' ? args.skill_slug
@@ -388,19 +391,19 @@ export const recallHoldFor = async (
             dir: rawDir as 'long' | 'short',
             situation: { regime, session: classifyUtcSession(Date.now()), ...(playbook ? { playbook } : {}) },
         };
-        const summary = cb.similarCases(await cb.readAllCases(), query);
+        const summary = similarCases(await readAllCases(), query);
         const rules = adoptedRulesFor({ dir: query.dir, situation: query.situation });
         // A matched adopted rule is the trader's own decision and holds at any
         // bucket size. A raw similar-case hold needs evidence: the floor AND a
-        // record that separates from the base rate (caseBook › recallHoldPasses).
-        if (rules.length === 0 && !cb.recallHoldPasses(summary)) return null;
+        // record that separates from the base rate (`recallHoldPasses`).
+        if (rules.length === 0 && !recallHoldPasses(summary)) return null;
         return {
             toolCallId: call.id,
             name: call.name,
             ok: true,
             content: [
-                cb.recallHoldHead(call.name),
-                summary.n > 0 ? cb.recallBlock(query, summary) : 'No graded case matches this situation closely yet.',
+                recallHoldHead(call.name),
+                summary.n > 0 ? recallBlock(query, summary) : 'No graded case matches this situation closely yet.',
                 ...(rules.length > 0 ? [`Your adopted desk rule(s) cover this situation (context, not a veto):\n${rules.map(r => `- ${deskRuleLine(r)}`).join('\n')}`] : []),
                 `Weigh it, then call ${call.name} again (as it was, or revised), or call decline_trade if the record says skip. Say in your reply what the record showed.`,
             ].join('\n\n'),

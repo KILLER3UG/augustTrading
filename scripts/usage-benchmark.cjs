@@ -43,7 +43,7 @@ const main = async () => {
         `export * as fu from './src/services/learning/featureUsage';`,
         `export * as dr from './src/services/learning/deskReview';`,
         `export * as rules from './src/services/learning/deskRules';`,
-        `export * as cb from './src/services/learning/caseBook';`,
+        `export * as gc from './src/services/learning/caseBook/gradedCases';`,
         `export * as sig from './src/services/signals/signalLedger';`,
         `export * as acc from './src/services/signals/signalAccuracy';`,
     ]);
@@ -74,7 +74,7 @@ const main = async () => {
     if (all.length >= 4 && everAdopted.length === 0 && oldest !== null && nowMs - oldest >= 60 * DAY) {
         console.log('  → ENHANCE: 4+ rules proposed over 60+ days and none adopted — the shadow test is not reaching decisions (compare npm run bench:harness -- --only rules --backup <file>)');
     }
-    const cases = await m.cb.readAllCases(user);
+    const cases = await m.gc.readAllCases(user);
     const declines = cases.filter(c => c.kind === 'decline');
     const recentDeclines = declines.filter(c => c.at > nowMs - days * DAY);
     console.log(`graded skips: ${recentDeclines.length} in the window (${recentDeclines.filter(c => c.worked).length} would have worked — skips that cost); ${declines.length} on file`);

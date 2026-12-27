@@ -233,7 +233,7 @@ has to log anything for the loop to run.
 
 - **Record.** Three stores feed one case book: signals the resolver settled, skips
   (`decline_trade`, stamped with regime, session and the skill read) and the scheduled scanner's
-  picks. `src/services/learning/caseBook.ts` › `readAllCases` folds them into `TradeCase`s, each
+  picks. `src/services/learning/caseBook/gradedCases.ts` › `readAllCases` folds them into `TradeCase`s, each
   with a situation (`caseSituationKey`: `dir · regime · session[ · playbook]`).
 - **Grade.** In code, on the heartbeat. A skip is graded 12h later on the tape
   (`src/services/learning/declineGrading.ts` › `gradeDueDeclines`): bracketed skips through the
@@ -260,7 +260,7 @@ has to log anything for the loop to run.
 **Measuring it.** `npm run bench:learning` replays the recall hold and the review's lessons on
 past data with the model's own graded record, as-of each decision
 (`src/services/learning/recallBenchmarkCore.ts` › `recordAsOf`, `planHold`); the hold threshold,
-message head and review prompt are the ones the desk ships (`src/services/learning/caseBook.ts` ›
+message head and review prompt are the ones the desk ships (`src/services/learning/caseBook/recallHold.ts` ›
 `RECALL_HOLD_MIN_CASES`, `recallHoldHead`; `src/services/learning/deskReview.ts` ›
 `REVIEW_SYSTEM`). `npm run bench:harness` measures the record's information and the shadow test
 without a key. Every line is in [benchmarks.md](../engineering/benchmarks.md).

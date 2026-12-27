@@ -22,7 +22,10 @@
  * own case book (exported backup, `--backup`) is the evidence.
  */
 import type { ChatMessage } from '../providers/GenericProviderService';
-import { caseInSituation, caseSimilarity, coinOf, MIN_SIMILARITY, RECALL_HOLD_MIN_CASES, recordDiffersFromBase, shrunkRecordRate, situationTable, type TradeCase } from './caseBook';
+import { RECALL_HOLD_MIN_CASES } from './caseBook/recallHold';
+import { caseSimilarity, MIN_SIMILARITY, recordDiffersFromBase, shrunkRecordRate } from './caseBook/similarCases';
+import { situationTable } from './caseBook/situationTable';
+import { caseInSituation, coinOf, type TradeCase } from './caseBook/tradeCase';
 import { gradeDeskRule, type DeskRule } from './deskRules';
 import { stepTrigger, TRIGGER_COOLDOWN_MS, type StandingTrigger, type TriggerCondition, type TriggerObservation } from '../trade/triggerCore';
 import { atrSeries } from '../trade/chartIndicators';

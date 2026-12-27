@@ -32,10 +32,9 @@
  * STORAGE. `desk_review_v1:<user>` in localStorage.
  */
 import { getActiveUsername } from '../../utils/activeUser';
-import {
-    readAllCases, situationTable, caseSituationKey,
-    type SituationRow, type TradeCase,
-} from './caseBook';
+import { readAllCases } from './caseBook/gradedCases';
+import { situationTable, type SituationRow } from './caseBook/situationTable';
+import { caseSituationKey, type TradeCase } from './caseBook/tradeCase';
 import {
     advanceDeskRules, proposeDeskRule, readDeskRules, retireDeskRule, deskRuleLine,
     type DeskRuleAction, type RuleTransition,

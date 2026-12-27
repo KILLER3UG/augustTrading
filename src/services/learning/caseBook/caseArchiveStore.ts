@@ -1,33 +1,11 @@
 /**
- * caseBookArchiveStore — the durable half of the case-book archive.
+ * Where the archive of graded calls is kept: one file per user on desktop, IndexedDB on the web.
  *
- * STORAGE. On desktop (`window.electronAPI.store`, Tauri or Electron) the
- * archive is plain atomic files in the desktop file store, one per user:
- * `case_book/<escaped-user>` holds the JSON of `{ user, envelope, updatedAt }`.
- * The record carries its own `user` so a listing never has to un-escape a
- * filename (the escaping is injective, but a truncated segment is not
- * reversible). Off desktop it is the dedicated IndexedDB database
- * (`august-case-book`, one `archives` object store keyed by user), the same
- * pattern as the message-image side store: the profile database
- * (`FuturesAI-DB`) is the trader's profile, and bumping ITS schema version for
- * a learning archive would put every profile read at risk.
- *
- * MIGRATION. The first read of a user whose file is missing falls back to the
- * pre-file IndexedDB record and writes it to the file, so an existing archive
- * moves over seamlessly and a backup never sees a half-migrated desk.
- *
- * FALLBACK. Node unit tests have no `indexedDB`; there the store is an
- * in-memory map with the same API. That is the ONLY degradation, and
- * `__resetCaseArchiveForTests` clears it so tests cannot leak into each other.
- *
- * BACKUP. The archive is not localStorage, so the Preferences sweep cannot see
- * it. `ExportService` asks `listCaseArchiveRecords` for the backup sidecar and
- * puts each record back through `restoreCaseArchive`, which is what keeps a
- * restored profile's learned history whole.
+ * Backups include it through `listCaseArchiveRecords` and `restoreCaseArchive`.
  */
 import { openDB, type IDBPDatabase } from 'idb';
-import { desktopStore, hash32, type DesktopStoreBridge } from '../infrastructure/desktopFileStore';
-import type { TradeCase } from './caseBook';
+import { desktopStore, hash32, type DesktopStoreBridge } from '../../infrastructure/desktopFileStore';
+import type { TradeCase } from './tradeCase';
 import {
     CASE_ARCHIVE_VERSION,
     caseArchiveKey,
@@ -35,14 +13,13 @@ import {
     parseCaseArchive,
     userFromCaseArchiveKey,
     type CaseArchiveEnvelope,
-} from './caseBookArchiveCore';
+} from './mergeCaseArchive';
 
 const DB_NAME = 'august-case-book';
 const STORE_NAME = 'archives';
 const DB_VERSION = 1;
-/** Desktop file-store root. One file per user under it. */
 const FILE_ROOT = 'case_book';
-/** The file store refuses a path segment longer than this (crates/august-runtime/src/store.rs). */
+/** The desktop store refuses longer file names. */
 const SEGMENT_MAX = 120;
 
 interface ArchiveRecord {
@@ -53,32 +30,23 @@ interface ArchiveRecord {
 
 export interface ArchiveWrite {
     ok: boolean;
-    /** Ids this write added (already-archived ids are not new). */
+    /** How many calls were new. */
     added: number;
-    /** The archive's size after the write. */
     total: number;
     error?: string;
 }
 
-/** The Node-test fallback: no indexedDB, so the archive lives for the process. */
+/** Used when there is no IndexedDB, as in tests. */
 const memory = new Map<string, CaseArchiveEnvelope>();
 let dbPromise: Promise<IDBPDatabase | null> | null = null;
-let lastFailure: string | null = null;
-
-/** Why the durable store degraded, if it did. Read by tests and by a caller
- *  that wants to say so; never thrown. */
-export const caseArchiveFailure = (): string | null => lastFailure;
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 const emptyEnvelope = (): CaseArchiveEnvelope => ({ v: CASE_ARCHIVE_VERSION, cases: [] });
 
 /**
- * One path segment the desktop file store will accept: every character
- * outside `[A-Za-z0-9._]` becomes `-<hex>`. Unlike `fileKeyFor` the escape
- * marker itself is escaped, so the mapping is injective (`a b` and `a-20b`
- * cannot collide). `--` is impossible in escaped output, which is why it marks
- * the empty name and a truncated segment.
+ * The user name as a safe file name. The dash is escaped too, so two names can never share a file. `--` never comes
+ * out of the escaping, so it can mark an empty or shortened name.
  */
 const escapeSegment = (raw: string): string => {
     const escaped = raw.replace(/[^A-Za-z0-9._]/g, ch => `-${ch.codePointAt(0)!.toString(16)}`);
@@ -90,8 +58,6 @@ const escapeSegment = (raw: string): string => {
 
 const archiveFileKey = (user: string): string => `${FILE_ROOT}/${escapeSegment(user)}`;
 
-/** Read an envelope from a stored JSON string: the record, the envelope
- *  itself, a bare case list, or garbage. */
 const envelopeFromRaw = (raw: string | null | undefined): CaseArchiveEnvelope => {
     if (!raw) return emptyEnvelope();
     try {
@@ -105,7 +71,7 @@ const envelopeFromRaw = (raw: string | null | undefined): CaseArchiveEnvelope =>
     }
 };
 
-/** The record behind a file, or null when it carries no user (unlistable). */
+/** Null when the file does not say whose it is. */
 const recordFromRaw = (raw: string | null | undefined): ArchiveRecord | null => {
     if (!raw) return null;
     try {
@@ -126,10 +92,7 @@ const recordFromRaw = (raw: string | null | undefined): ArchiveRecord | null => 
 const openArchiveDb = (): Promise<IDBPDatabase | null> => {
     if (dbPromise) return dbPromise;
     dbPromise = (async () => {
-        if (typeof indexedDB === 'undefined') {
-            lastFailure = 'indexedDB is unavailable in this runtime';
-            return null;
-        }
+        if (typeof indexedDB === 'undefined') return null;
         try {
             return await openDB(DB_NAME, DB_VERSION, {
                 upgrade(db) {
@@ -138,17 +101,15 @@ const openArchiveDb = (): Promise<IDBPDatabase | null> => {
                     }
                 },
             });
-        } catch (e) {
-            // Private mode / quota / a blocked upgrade: the archive still works
-            // for this session, it just cannot promise the next boot.
-            lastFailure = errorText(e);
+        } catch {
+            // The archive still works in memory, but is gone after a restart.
             return null;
         }
     })();
     return dbPromise;
 };
 
-/** The pre-file record: the IndexedDB row, or the in-memory map in Node tests. */
+/** The web's copy. On desktop, an older August kept the archive here. */
 const readLegacyRecord = async (user: string): Promise<CaseArchiveEnvelope> => {
     if (typeof indexedDB === 'undefined') return memory.get(user) ?? emptyEnvelope();
     const db = await openArchiveDb();
@@ -156,8 +117,7 @@ const readLegacyRecord = async (user: string): Promise<CaseArchiveEnvelope> => {
     try {
         const record = (await db.get(STORE_NAME, user)) as ArchiveRecord | undefined;
         return parseCaseArchive(record?.envelope);
-    } catch (e) {
-        lastFailure = errorText(e);
+    } catch {
         return memory.get(user) ?? emptyEnvelope();
     }
 };
@@ -174,8 +134,7 @@ const listLegacyRecords = async (): Promise<Array<[string, CaseArchiveEnvelope]>
             out.push([record.user, parseCaseArchive(record.envelope)]);
         }
         return out;
-    } catch (e) {
-        lastFailure = errorText(e);
+    } catch {
         return [...memory.entries()];
     }
 };
@@ -199,36 +158,25 @@ const writeFileRecord = async (
 const readRecord = async (user: string): Promise<CaseArchiveEnvelope> => {
     const store = desktopStore();
     if (!store) return readLegacyRecord(user);
-    let file: { ok: boolean; value?: string | null; error?: string };
+    let file: { ok: boolean; value?: string | null };
     try {
         file = await store.read(archiveFileKey(user));
-    } catch (e) {
-        file = { ok: false, error: errorText(e) };
+    } catch {
+        file = { ok: false };
     }
     if (file.ok && file.value != null) return envelopeFromRaw(file.value);
-    if (!file.ok) {
-        // The file may still hold the archive; never overwrite what could not
-        // be read. Serve the legacy copy and let the caller decide.
-        lastFailure = file.error ?? 'desktop store read failed';
-        return readLegacyRecord(user);
-    }
-    // First read since the file store appeared: migrate the IndexedDB record.
+    // The file may still hold the archive, so nothing is written here.
+    if (!file.ok) return readLegacyRecord(user);
+    // No file yet: move an older August's copy over.
     const legacy = await readLegacyRecord(user);
-    if (legacy.cases.length > 0) {
-        const written = await writeFileRecord(store, user, legacy);
-        if (!written.ok) lastFailure = written.error ?? lastFailure;
-    }
+    if (legacy.cases.length > 0) await writeFileRecord(store, user, legacy);
     return legacy;
 };
 
-/** Every archived case for one user, deduped and oldest-first. */
+/** Oldest first. */
 export const readCaseArchive = async (user: string): Promise<TradeCase[]> => (await readRecord(user)).cases;
 
-/**
- * Append cases idempotently. The write is a merge, so calling it twice with
- * the same evidence adds nothing; a failed write leaves the archive unchanged
- * and reports why.
- */
+/** Adding the same calls twice changes nothing. */
 export const appendCaseArchive = async (user: string, incoming: readonly TradeCase[]): Promise<ArchiveWrite> => {
     const existing = await readRecord(user);
     const before = new Set(existing.cases.map(c => c.id));
@@ -239,8 +187,7 @@ export const appendCaseArchive = async (user: string, incoming: readonly TradeCa
     if (store) {
         const written = await writeFileRecord(store, user, envelope);
         if (written.ok) return { ok: true, added, total: merged.length };
-        lastFailure = written.error ?? 'desktop store write failed';
-        return { ok: false, added: 0, total: existing.cases.length, error: lastFailure };
+        return { ok: false, added: 0, total: existing.cases.length, error: written.error ?? 'desktop store write failed' };
     }
     const db = await openArchiveDb();
     if (!db) {
@@ -251,12 +198,11 @@ export const appendCaseArchive = async (user: string, incoming: readonly TradeCa
         await db.put(STORE_NAME, { user, envelope, updatedAt: Date.now() } satisfies ArchiveRecord);
         return { ok: true, added, total: merged.length };
     } catch (e) {
-        lastFailure = errorText(e);
-        return { ok: false, added: 0, total: existing.cases.length, error: lastFailure };
+        return { ok: false, added: 0, total: existing.cases.length, error: errorText(e) };
     }
 };
 
-/** Every archive as backup-ready records keyed by their backup namespace. */
+/** Every user's archive, for a backup. */
 export const listCaseArchiveRecords = async (): Promise<Record<string, CaseArchiveEnvelope>> => {
     const out: Record<string, CaseArchiveEnvelope> = {};
     const store = desktopStore();
@@ -269,9 +215,8 @@ export const listCaseArchiveRecords = async (): Promise<Record<string, CaseArchi
                 const listed = await store.list(`${FILE_ROOT}/`);
                 keys = listed.ok && Array.isArray(listed.keys) ? listed.keys : [];
                 listedOk = listed.ok;
-            } catch (e) {
+            } catch {
                 listedOk = false;
-                lastFailure = errorText(e);
             }
             for (const fileKey of keys) {
                 if (!fileKey.startsWith(`${FILE_ROOT}/`)) continue;
@@ -282,15 +227,11 @@ export const listCaseArchiveRecords = async (): Promise<Record<string, CaseArchi
                     if (!record) continue;
                     out[caseArchiveKey(record.user)] = record.envelope;
                     seen.add(record.user);
-                } catch (e) {
-                    lastFailure = errorText(e);
-                }
+                } catch { /* this file is skipped */ }
             }
         }
-        // Records still only in IndexedDB: a backup must not omit them, so
-        // they are migrated (and returned) on the way out. Only when the file
-        // listing succeeded: otherwise a legacy row could overwrite a file
-        // whose read merely failed.
+        // Move over users who only have an older August's copy. Skipped when the files could not be listed, because
+        // the old copy could then replace a newer file.
         if (listedOk) {
             for (const [user, envelope] of await listLegacyRecords()) {
                 if (seen.has(user)) continue;
@@ -304,19 +245,16 @@ export const listCaseArchiveRecords = async (): Promise<Record<string, CaseArchi
     return out;
 };
 
-/** Put one backup record back. A restore MERGES with what is already archived:
- *  a backup taken yesterday must not delete the calls graded since. */
+/** Adds a backup to what is already here, so calls graded since the backup stay. */
 export const restoreCaseArchive = async (key: string, value: unknown): Promise<ArchiveWrite> => {
     const user = userFromCaseArchiveKey(key);
     if (!user) return { ok: false, added: 0, total: 0, error: `not a case-archive key: ${key}` };
     return appendCaseArchive(user, parseCaseArchive(value).cases);
 };
 
-/** Test-only: clear the durable store, the desktop files and the in-memory
- *  fallback. */
+/** Tests only. */
 export const __resetCaseArchiveForTests = async (): Promise<void> => {
     memory.clear();
-    lastFailure = null;
     const store = desktopStore();
     if (store?.list) {
         try {

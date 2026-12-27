@@ -34,7 +34,9 @@ import * as paperFunding from '../src/services/paper/paperFundingCharge';
 import * as paperTick from '../src/services/paper/paperTick';
 import * as csv from '../src/services/tracking/csvFillImportCore';
 import * as pe from '../src/services/tracking/paperExecution';
-import * as cb from '../src/services/learning/caseBook';
+import { caseSimilarity, similarCases } from '../src/services/learning/caseBook/similarCases';
+import { situationTable } from '../src/services/learning/caseBook/situationTable';
+import { coinOf, normaliseRegime } from '../src/services/learning/caseBook/tradeCase';
 import * as dr from '../src/services/learning/deskRules';
 import * as mem from '../src/services/learning/memoryRecallCore';
 import * as oe from '../src/services/backtesting/outcomeEngine';
@@ -509,15 +511,15 @@ const tradeCase = (over: Record<string, unknown>): any => ({ id: 'c1', kind: 'si
 const query = { coin: 'SOLUSDT', dir: 'long', situation: { regime: 'range', session: 'Asia' } } as any;
 const recallCases = [tradeCase({ id: 'a', r: -1, worked: false }), tradeCase({ id: 'b', r: -0.8, worked: false }), tradeCase({ id: 'c', r: 2, worked: true }), tradeCase({ id: 'd', coin: 'BTC', situation: {} })];
 write('learning.json', [
-    { name: 'coin-fold', input: ['btcusdt', 'ETH-USDT-SWAP', 'SOL/USDT', ''], expected: ['btcusdt', 'ETH-USDT-SWAP', 'SOL/USDT', ''].map(cb.coinOf) },
-    { name: 'regime-fold', input: ['bull', 'Choppy range', 'neutral', '', 42], expected: ['bull', 'Choppy range', 'neutral', '', 42].map(x => cb.normaliseRegime(x)) },
-    { name: 'similarity-direction-filter', input: { q: query, c: tradeCase({ dir: 'short' }) }, expected: cb.caseSimilarity(tradeCase({ dir: 'short' }), query) },
-    { name: 'similarity-weighted', input: { q: query, c: tradeCase({}) }, expected: cb.caseSimilarity(tradeCase({}), query) },
-    { name: 'recall-summary', input: { cases: recallCases, q: query }, expected: cb.similarCases(recallCases, query) },
+    { name: 'coin-fold', input: ['btcusdt', 'ETH-USDT-SWAP', 'SOL/USDT', ''], expected: ['btcusdt', 'ETH-USDT-SWAP', 'SOL/USDT', ''].map(coinOf) },
+    { name: 'regime-fold', input: ['bull', 'Choppy range', 'neutral', '', 42], expected: ['bull', 'Choppy range', 'neutral', '', 42].map(x => normaliseRegime(x)) },
+    { name: 'similarity-direction-filter', input: { q: query, c: tradeCase({ dir: 'short' }) }, expected: caseSimilarity(tradeCase({ dir: 'short' }), query) },
+    { name: 'similarity-weighted', input: { q: query, c: tradeCase({}) }, expected: caseSimilarity(tradeCase({}), query) },
+    { name: 'recall-summary', input: { cases: recallCases, q: query }, expected: similarCases(recallCases, query) },
     { name: 'wilson-bars', input: [[0, 8], [1, 8], [8, 8], [7, 8]], expected: [[0, 8], [1, 8], [8, 8], [7, 8]].map(([k, n]) => dr.wilson(k, n)) },
     { name: 't-crit', input: [7, 100], expected: [dr.tCrit95(7), dr.tCrit95(100)] },
     { name: 'mean-r-bounds', input: [-1, -1, -1, -1, -1, -1, -1, -1], expected: dr.meanRBounds([-1, -1, -1, -1, -1, -1, -1, -1]) },
-    { name: 'situation-table-drops-anecdotes', input: { cases: 6 }, expected: cb.situationTable([...Array.from({ length: 5 }, (_, i) => tradeCase({ id: 'l' + i })), tradeCase({ id: 's', dir: 'short' })]) },
+    { name: 'situation-table-drops-anecdotes', input: { cases: 6 }, expected: situationTable([...Array.from({ length: 5 }, (_, i) => tradeCase({ id: 'l' + i })), tradeCase({ id: 's', dir: 'short' })]) },
 ]);
 
 // ─── memory recall ───────────────────────────────────────────────────────
