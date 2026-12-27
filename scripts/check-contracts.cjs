@@ -8593,7 +8593,7 @@ const checkPass2Fixes = () => {
         && !/getLatestTurnPlan\(\)/.test(read('src/components/trade/TurnPlanPill.tsx')));
     ok('pass2: an undo records the refused NEW content in the writer\'s fingerprint shape',
         /rejectedContent/.test(curated) && /rejectedContent/.test(skills)
-        && /content: r\.rejectedContent \?\? ''/.test(read('src/components/trade/panels/ChatWorkTimeline.tsx')));
+        && /content: r\.rejectedContent \?\? ''/.test(read('src/components/trade/timeline/writeReceipts.ts')));
 };
 
 /**
@@ -8935,7 +8935,8 @@ const checkPass5Fixes = () => {
         && /useState\(defaultOpen && variant !== 'step'\)/.test(reasoningRowSrc)
         && !/live-thinking-peek/.test(tlSrc));
 
-    const transcriptSrc = readSource('src/components/trade/panels/ChatTranscriptList.tsx');
+    const transcriptSrc = readSource('src/components/trade/panels/ChatTranscriptList.tsx')
+        + readSource('src/components/trade/transcript/AnswerRow.tsx');
     ok('pass5: ChatTranscriptList does not mount automatic MemoryProvenanceStrip pre-loads',
         !/<MemoryProvenanceStrip/.test(transcriptSrc));
 

@@ -50,7 +50,7 @@ import SelectionQuoteBar from './panels/SelectionQuoteBar';
 import TurnPlanPill, { useClearTurnPlanOnSettle } from './TurnPlanPill';
 
 /** For tests. */
-export { __clearProposalStateForTests } from './panels/ChatTranscriptList';
+export { __clearProposalStateForTests } from '../../services/trade/proposalDisposition';
 
 const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     memoryEnabled: globalMemoryEnabled, strategiesEnabled, symbol, symbols, onChangeSymbol, interval, onChangeInterval, providers, selectedChatModel, onSelectChatModel,
