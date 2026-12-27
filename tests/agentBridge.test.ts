@@ -204,13 +204,17 @@ test('every desk tool the native client asks for by name is one the app offers',
 
 test('every desk tool that reads the journal waits for it to be loaded', () => {
     const dir = new URL('../src/services/analysis/deskTools/', import.meta.url);
-    const files = ['executor.ts', ...fs.readdirSync(new URL('handlers/', dir)).map(f => `handlers/${f}`)];
+    const files = fs.readdirSync(new URL('handlers/', dir)).map(f => `handlers/${f}`);
     const readers = new Set<string>();
     for (const file of files) {
         let labels: string[] = [];
         let open = false; // a label without a body falls through to the next one
         for (const line of fs.readFileSync(new URL(file, dir), 'utf8').split(/\r?\n/)) {
-            if (/^\s*case '/.test(line)) {
+            const method = /^ {4}async ([a-z_]+)\(/.exec(line);
+            if (method) {
+                labels = [method[1]];
+                open = false;
+            } else if (/^\s*case '/.test(line)) {
                 const names = [...line.matchAll(/case '([a-z_]+)':/g)].map(m => m[1]);
                 labels = open ? [...labels, ...names] : names;
                 open = /:\s*$/.test(line);

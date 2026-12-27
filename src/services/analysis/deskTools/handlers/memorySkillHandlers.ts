@@ -1,20 +1,9 @@
-/**
- * Desk tools — live lookups analysts can call before writing the trade brief.
- * Uses existing market services + a keyless web search (DuckDuckGo).
- * Confirmed ToolForge tools (model-authored HTTP recipes, services/tools/
- * toolForge) merge into the same loop via their own hardened executor.
- */
-
 import type { SkillWriteReview } from '../../../learning/skills/writeSkill';
-// The moved vocabulary is re-exported for the lazy consumers and the
-// contract suite: one definition, two addresses.
-// The market-structure tools ride in LAZY: the cores
-// and their adapter stay out of the entry graph until a seat actually calls
-// one (O-146 — the entry chunk is over its ratchet; a static import here
-// grows it for every boot). Types are erased, so they may import statically.
 
-/** The one lazy door to the market-structure tool adapters. */
-
+/**
+ * Which skills the model has read so far, from the text of the conversation. Works for models that call tools in plain text
+ * too, since it reads the replies of `skill_index` and `skill_view`, whose shape it depends on.
+ */
 export const skillReviewFromTranscript = (
     messages: Array<{ content?: unknown }>,
 ): SkillWriteReview => {
@@ -39,4 +28,3 @@ export const skillReviewFromTranscript = (
     }
     return { indexVersion, opened };
 };
-
