@@ -43,7 +43,7 @@ import { withTradeSource } from '../utils/tradeSource';
 import { DEFAULT_FRAMEWORKS } from '../constants/models';
 import { MAX_TRADE_SUMMARIES } from './useRecentInsights';
 import type { Conversation, LoggedTrade, CustomInstruction, CustomInstructionsMap, TradeSummary, UserProfile, GlobalMemory, ImageMetadata } from '../types';
-import type { AutopilotResolution } from '../services/ui/OutcomeAutopilotService';
+import type { AutopilotResolution } from '../services/ui/autopilotResolution';
 import type { ProviderConfig } from '../types/provider';
 import { devLog } from '../utils/devLog';
 import { PriceAlertService } from '../services/ui/PriceAlertService';

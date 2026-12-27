@@ -215,7 +215,7 @@ export const buildDisciplineAnalytics = (trades: LoggedTrade[]): DisciplineAnaly
  * Realized R-multiple from a LEVERAGED account percent.
  *
  * `pnlPercent` on a trade row is the leveraged figure (see
- * `LoggedTrade.pnlPercent`, and `OutcomeAutopilotService.computePnLFromPrice`
+ * `LoggedTrade.pnlPercent`, and `services/ui/autopilotResolution.ts`
  * which derives it through `leveragedMovePercent`), but an entry→SL distance is
  * inherently a raw price move. Dividing one by the other silently multiplies R
  * by the leverage — a genuine −1R on a 20× position used to be persisted as

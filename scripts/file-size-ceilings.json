@@ -67,7 +67,6 @@
   "src/services/trade/tradePlanLevels.ts": 484,
   "src/services/trade/watchService.ts": 531,
   "src/services/ui/AutoCaptureService.ts": 945,
-  "src/services/ui/OutcomeAutopilotService.ts": 771,
   "src/services/ui/PriceAlertService.ts": 487,
   "src/services/validation/GateKeeperService.ts": 499,
   "src/services/validation/calibrationPolicy.ts": 772,
