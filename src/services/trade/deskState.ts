@@ -168,7 +168,7 @@ const SECTIONS: Record<string, Section> = {
         about: "trading rules the trader confirmed (desk_rules has the ones the desk taught itself)",
         stored: user => [`active_trading_rules_v1_${user}`],
         rows: async (user, trades) => {
-            const { readAllRules, isRuleExpired } = await import('../learning/candidateRuleLoop');
+            const { readAllRules, isRuleExpired } = await import('../learning/tradeRules/activeRules');
             return readAllRules(user).map(r => ({
                 id: r.id, rule: r.title, when: r.when, action: r.action, direction: r.direction, trades: r.tradeIds?.length ?? 0,
                 status: r.status === 'active' && isRuleExpired(r, trades, Date.now()).expired ? 'expired' : r.status, confirmedAt: iso(r.confirmedAtMs), expiresAt: iso(r.expiresAtMs),
@@ -224,7 +224,7 @@ const SECTIONS: Record<string, Section> = {
             const [risk, ai, strategy, settle, action, session, harness, rules, notes, forge, notebook, facts] = await Promise.all([
                 import('./riskChangeProposal'), import('./aiSettingProposal'), import('./strategyActivation'), import('./settlementCorrection'),
                 import('./tradeActionProposal'), import('./sessionPlan'), import('../selfMod/harnessOptimization'),
-                import('../learning/candidateRuleLoop'), import('../learning/memoryAmendments'), import('../tools/toolForge'),
+                import('../learning/tradeRules/ruleProposals'), import('../learning/memoryAmendments'), import('../tools/toolForge'),
                 import('../learning/notebook/notebookState'), import('../learning/facts/readFacts'),
             ]);
             const { files, folders } = notebook.getMemoryFiles();
@@ -280,7 +280,7 @@ const SECTIONS: Record<string, Section> = {
         about: 'lessons from past trades that still gather evidence before they become a rule',
         stored: user => [`candidate_lessons_v1_${user}`],
         rows: async (user) => {
-            const { readCandidateLessons } = await import('../learning/candidateRuleLoop');
+            const { readCandidateLessons } = await import('../learning/tradeRules/candidateLessons');
             return readCandidateLessons(user).filter(l => !l.promotedRuleId).map(l => ({
                 id: l.id, lesson: l.lesson, when: l.when, action: l.action, trades: l.tradeIds.length, updatedAt: l.updatedAt,
             }));

@@ -20,7 +20,7 @@ import {
     checkRulePromotionEligibility,
     MIN_PROFILE_BIAS_EVIDENCE,
     MIN_PROFILE_BIAS_SESSIONS,
-} from '../src/services/learning/candidateRuleLoop';
+} from '../src/services/learning/tradeRules/promotionChecks';
 import type { SignalRow } from '../src/types/signal';
 import type { ChartDrawing } from '../src/services/trade/chartDrawings';
 import type { TrackedPosition } from '../src/types/tracking';

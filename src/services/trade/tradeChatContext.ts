@@ -12,7 +12,7 @@ import { clipNote, dataUnavailable } from '../../utils/harnessMarks';
 import { charsForTokens, windowBudgetTokens } from '../../utils/tokenEstimate';
 import { getActiveUsername } from '../../utils/activeUser';
 import { formatSessionPlanContextSummary } from './sessionPlan';
-import { formatActiveRulesContextSummary } from '../learning/candidateRuleLoop';
+import { formatActiveRulesContextSummary } from '../learning/tradeRules/activeRules';
 import { deskKnowledgeBlock } from '../learning/deskReview';
 import { formatTier0ChartManifest, type Tier0ManifestInput } from './chartGeometry';
 import { buildTradeChatSystemPrompt } from '../../constants/prompts/tradingKernel';

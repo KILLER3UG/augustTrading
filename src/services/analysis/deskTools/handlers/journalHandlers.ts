@@ -3,7 +3,10 @@ import { rejectedResult } from '../guards';
 import { asString } from '../internal';
 import { getActiveUsername } from '../../../../utils/activeUser';
 import { proposeSessionPlan } from '../../../trade/sessionPlan';
-import { evaluatePostTradeReview, readActiveRules, proposeRuleChange } from '../../../learning/candidateRuleLoop';
+import { readActiveRules } from '../../../learning/tradeRules/activeRules';
+import type { ReviewQuadrant } from '../../../learning/tradeRules/quadrant';
+import { reviewTrade } from '../../../learning/tradeRules/reviewTrade';
+import { proposeRuleChange } from '../../../learning/tradeRules/ruleProposals';
 
 /**
  * journalHandlers — the journal write and proposal tools: correct_trade_outcome, update_trade, close_trade, run_review, the propose_* tools and refresh_journal_review.
@@ -116,7 +119,7 @@ export async function runJournalTool(call: DeskToolCall, context: DeskToolContex
                     const tradeId = asString(call.arguments.tradeId);
                     const row = rows.find(t => t.id === tradeId);
                     if (!row) return rejectedResult(call, `run_review rejected: no journal row "${tradeId}" among this turn's ${rows.length} rows. Call get_trade_log for the ids.`);
-                    const review = evaluatePostTradeReview(row, rows, { username: getActiveUsername() });
+                    const review = reviewTrade(row, rows.length, getActiveUsername());
                     // A rule is never promoted by a review. N=1 stays a CANDIDATE;
                     // this receipt says so in the model's own language.
                     const activeRules = readActiveRules(getActiveUsername(), rows.length);
@@ -287,7 +290,7 @@ export async function runJournalTool(call: DeskToolCall, context: DeskToolContex
                     direction: call.arguments?.direction === 'loosen' ? 'loosen' : 'tighten',
                     quadrant: (['good_call_good_luck', 'good_call_bad_luck', 'bad_call_good_luck', 'bad_call_bad_luck']
                         .includes(String(call.arguments?.quadrant))
-                        ? call.arguments.quadrant : 'bad_call_bad_luck') as import('../../../learning/candidateRuleLoop').ReviewQuadrant,
+                        ? call.arguments.quadrant : 'bad_call_bad_luck') as ReviewQuadrant,
                     knowableAtEntry: Array.isArray(call.arguments?.knowableAtEntry)
                         ? call.arguments.knowableAtEntry.map((v: unknown) => String(v)) : [],
                     visibleOnlyAfterResolution: Array.isArray(call.arguments?.visibleOnlyAfterResolution)

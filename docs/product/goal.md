@@ -88,7 +88,7 @@ new persistence stores, zero exchange keys, and zero live order placement:
 - **Plan & Review loop (Phase 5):** Session plans (`src/services/trade/sessionPlan.ts` › `proposeSessionPlan`)
   are confirmed once per session; closed trades capture a structured `TradeResolutionRecord`
   (`src/services/tracking/journalTracking.ts` › `buildTradeResolutionRecord`), and post-trade reviews
-  (`src/services/learning/candidateRuleLoop.ts` › `evaluatePostTradeReview`) enforce a strict
+  (`src/services/learning/tradeRules/reviewTrade.ts` › `reviewTrade`) enforce a strict
   anti-hindsight separation (`knowableAtEntry` vs `visibleOnlyAfterResolution`), four-quadrant
   classification, single-trade rule refusal (`"one trade is not a lesson"`), $N \ge 2$ promotion to a
   gated `src/components/trade/panels/RuleProposalCard.tsx` › `RuleProposalCard`, and automatic TTL

@@ -22,10 +22,10 @@ import {
     formatSessionPlanAppliedForModel, formatSessionPlanRevertedForModel, readActiveSessionPlan,
     type SessionPlanProposal,
 } from '../services/trade/sessionPlan';
+import { formatRuleAppliedForModel, pruneExpiredRules } from '../services/learning/tradeRules/activeRules';
 import {
-    confirmRuleProposal, dismissRuleProposal, revertRuleProposal, markRuleRevertWindow, ruleProposalRevertOf,
-    formatRuleAppliedForModel, formatRuleRevertedForModel, pruneExpiredRules, type RuleProposal,
-} from '../services/learning/candidateRuleLoop';
+    confirmRuleProposal, dismissRuleProposal, revertRuleProposal, type RuleProposal,
+} from '../services/learning/tradeRules/ruleProposals';
 import { setStrategyStatus, type StrategyStatus } from '../services/learning/strategyStore';
 import * as chatStore from '../services/trade/chatStore';
 import * as levelWatch from '../services/trade/levelWatchService';
@@ -185,7 +185,6 @@ export const useProposalHandlers = ({
     const handleConfirmRuleProposal = useCallback((proposal: RuleProposal, sessionId?: string): void => {
         const rule = confirmRuleProposal(proposal.id, loggedTradesRef.current?.length ?? 0, currentUser());
         if (!rule) return;
-        markRuleRevertWindow(proposal.id, undefined);
         chatStore.queueHarnessSignal(formatRuleAppliedForModel(rule), sessionId);
     }, []);
 
@@ -193,11 +192,8 @@ export const useProposalHandlers = ({
         dismissRuleProposal(proposal.id, currentUser());
     }, []);
 
-    const handleRevertRuleProposal = useCallback((proposal: RuleProposal, sessionId?: string): void => {
-        const window = ruleProposalRevertOf(proposal.id);
-        if (!window) return;
-        const restored = revertRuleProposal(proposal.id, currentUser());
-        if (restored) chatStore.queueHarnessSignal(formatRuleRevertedForModel(restored), sessionId);
+    const handleRevertRuleProposal = useCallback((proposal: RuleProposal): void => {
+        revertRuleProposal(proposal.id, currentUser());
     }, []);
 
     useEffect(() => {

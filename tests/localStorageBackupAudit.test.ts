@@ -51,9 +51,6 @@ describe('localStorage backup audit', () => {
                 'src/services/infrastructure/ExportService.ts',
                 // This scanner names `localStorage.setItem` in its own source.
                 'src/services/infrastructure/localStorageKeyAuditCore.ts',
-                // Generic safeSetItem(key, value) helper; the owner call is a
-                // separate `safeSetItem('candidate_lessons_v1_…')` write.
-                'src/services/learning/candidateRuleLoop.ts',
                 // Generic hook: `storageKey` is an option supplied by its
                 // callers (`nav_rail_expanded_px_v1`, `right_panel_width_v1`).
                 'src/hooks/useColumnResize.ts',

@@ -11,7 +11,7 @@ import type { SessionPlanProposal } from '../services/trade/sessionPlan';
 import type { SettlementCorrectionProposal } from '../services/trade/settlementCorrection';
 import type { StrategyActivationProposal } from '../services/trade/strategyActivation';
 import type { TradeActionProposal } from '../services/trade/tradeActionProposal';
-import type { RuleProposal } from '../services/learning/candidateRuleLoop';
+import type { RuleProposal } from '../services/learning/tradeRules/ruleProposals';
 import { useApprovalHandlers, type ApprovalHandlersArgs } from './useApprovalHandlers';
 import { useProposalHandlers, type ProposalHandlersArgs } from './useProposalHandlers';
 import { useRiskChangeHandlers } from './useRiskChangeHandlers';

@@ -10,7 +10,7 @@ import type { AiSettingProposal } from './aiSettingProposal';
 import type { TradeProposal } from './proposedTrade';
 import type { StrategyActivationProposal } from './strategyActivation';
 import type { SessionPlanProposal } from './sessionPlan';
-import type { RuleProposal } from '../learning/candidateRuleLoop';
+import type { RuleProposal } from '../learning/tradeRules/ruleProposals';
 import type { StatsCardSnapshot } from './statsCard';
 import type { ContextDiagnosticSnapshot, DoctorDiagnosticSnapshot } from './diagnosticsCore';
 import type { CompactReceiptSnapshot } from './compactCore';

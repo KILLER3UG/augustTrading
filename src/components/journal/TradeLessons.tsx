@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { learningFedByTrade, QUADRANT_LABELS } from '../../services/learning/candidateRuleLoop';
+import { learningFedByTrade } from '../../services/learning/tradeRules/candidateLessons';
+import { QUADRANT_LABELS } from '../../services/learning/tradeRules/quadrant';
 import { SectionLabel } from '../ui/SectionLabel';
 
 /**

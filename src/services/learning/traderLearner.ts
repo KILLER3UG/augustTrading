@@ -32,7 +32,7 @@ import { listProfileMemories } from './facts/readFacts';
 import { rememberWithConsolidation } from './facts/consolidateFacts';
 import { memoryEntryLabel } from './memoryTopics';
 import { getUserProfile } from '../infrastructure/dbService';
-import { checkProfileBiasPromotionEligibility } from './candidateRuleLoop';
+import { checkProfileBiasPromotionEligibility } from './tradeRules/promotionChecks';
 import { getHarnessSettings } from '../../utils/harnessSettings';
 
 const COUNTER_KEY = 'trader_learner_counter_v1';

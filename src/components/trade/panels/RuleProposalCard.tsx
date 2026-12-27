@@ -5,14 +5,14 @@
  */
 
 import React, { useState } from 'react';
-import type { RuleProposal } from '../../../services/learning/candidateRuleLoop';
-import { QUADRANT_LABELS } from '../../../services/learning/candidateRuleLoop';
+import type { RuleProposal } from '../../../services/learning/tradeRules/ruleProposals';
+import { QUADRANT_LABELS } from '../../../services/learning/tradeRules/quadrant';
 
 import { Button } from '../../ui/Button';
 interface RuleProposalCardProps {
     proposal: RuleProposal;
     applied?: boolean;
-    revert?: { previousRule: import('../../../services/learning/candidateRuleLoop').ActiveTradingRule | undefined; msLeft: number };
+    revert?: { msLeft: number };
     onConfirm?: () => void;
     onDismiss?: () => void;
     onRevert?: () => void;

@@ -39,7 +39,7 @@ export type TradeSource = 'manual' | 'imported' | 'imported_csv' | 'signal';
  * revealed after the fact (MAE/MFE, time to resolve, a stop that was touched
  * and then reversed). The post-trade review reads THIS record so a lesson can
  * never silently promote hindsight into a forward rule — see
- * `services/learning/candidateRuleLoop`. Every field is optional: a missing
+ * `services/learning/tradeRules`. Every field is optional: a missing
  * measurement is a gap, never a zero.
  */
 export interface TradeResolutionRecord {
