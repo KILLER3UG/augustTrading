@@ -1,16 +1,6 @@
 /**
- * backgroundReview — the NON-BLOCKING post-turn review.
- *
- * After a substantive turn, a background pass looks for the four Hermes
- * learning signals and may propose writes to the two bounded memory files or
- * a probation skill — and NOTHING else. The pass is strictly OFF the live
- * streaming critical path: callers fire it without awaiting it, and it never
- * touches the wire, the trade log, the ledger, or code. Every write it makes
- * goes through the same receipted tools the seat uses, so the trader can
- * undo it.
- *
- * 100% offline-testable: signal detection is pure, and the write boundary is
- * enforced against an injected emitter whose allowed tool set is pinned here.
+ * Looks at a chat turn after it is finished and saves what the trader corrected, or a setup worth reusing. It works on the
+ * words alone, without a model, and can only write memories and skills. Do not wait for it while an answer is streaming.
  */
 
 import { formatAutopsyForPrompt } from './executionAutopsy/autopsyFindings';
@@ -18,12 +8,7 @@ import type { ExecutionAutopsyReport } from './executionAutopsy/autopsyReport';
 
 export const BACKGROUND_REVIEW_MIN_TOOL_CALLS = 4;
 
-/**
- * The correction cues that make a turn worth reviewing even without tool
- * activity: the trader pushed back. Deliberately conservative — a comma
- * after "no" or an explicit "wrong/instead/don't" is a correction; a bare
- * "no" as an answer to a question is not enough on its own.
- */
+/** The trader is correcting August. A bare "no" does not count, because it can be the answer to a question. */
 export const CORRECTION_CUE_RE =
     /(?:\bno,\s*|\bremember[:,]\s*|\b(?:not\s+quite|that'?s\s+(?:wrong|incorrect|not\s+what)|wrong|incorrect|don'?t|do\s+not|stop\s+(?:doing|saving|writing|adding)|i\s+(?:said|told\s+you|already\s+said)|as\s+i\s+said|correction|mistake|instead|too\s+(?:verbose|long|short|wordy)|be\s+(?:brief|concise))\b)/i;
 
@@ -34,21 +19,16 @@ export type BackgroundReviewSignal =
     | 'skill_gap';
 
 export interface BackgroundReviewInput {
-    /** Tool calls the turn made (the loop's count). */
     toolCallCount: number;
-    /** The trader's raw message this turn. */
     userMessage: string;
-    /** The assistant's answer (for the reusable-setup detector). */
     assistantMessage?: string;
-    /** Skill slugs the turn actually loaded/invoked. */
+    /** The skills the model had read. */
     skillsUsed?: string[];
-    /** Settings switch. */
     enabled: boolean;
-    /** The session the turn ran in — stamped onto created skills. */
+    /** Saved with a new skill. */
     sourceSessionId?: string;
-    /** Injectable clock for date stamps (defaults to now). */
     nowMs?: number;
-    /** Optional deterministic MFE/MAE autopsy report — emits a bounded memory leak note when sufficientSample & findings exist. */
+    /** What the closed trades say about the trader's execution. Its findings are saved as a memory. */
     autopsy?: ExecutionAutopsyReport;
 }
 
@@ -57,11 +37,7 @@ export interface DetectedSignal {
     evidence: string;
 }
 
-/**
- * The trigger heuristic. Fires when the turn was substantive (>= 4 tool
- * calls) OR the trader's message carries an explicit correction cue — and
- * only when the feature is enabled.
- */
+/** A turn is worth a look when it used several tools, or when the trader corrected something. */
 export const shouldRunBackgroundReview = (input: BackgroundReviewInput): boolean => {
     if (!input?.enabled) return false;
     if (Number.isFinite(input.toolCallCount) && input.toolCallCount >= BACKGROUND_REVIEW_MIN_TOOL_CALLS) return true;
@@ -72,10 +48,6 @@ const STYLE_RISK_RE = /\b(risk|leverage|sizing|size|position|verbose|brief|conci
 const WORKFLOW_RE = /\b(order|workflow|process|step|sequence|first|then|before|after|instead|procedure|should\s+have\s+called|wrong\s+tool)\b/i;
 const SETUP_SHAPE_RE = /\b(entry|stop(?:\s*loss)?|take\s*profit|target|invalidation|setup|playbook|checklist)\b/gi;
 
-/**
- * The four Hermes signals, detected deterministically from the turn's own
- * words — no model call, so the review pass costs nothing and cannot invent.
- */
 export const detectLearningSignals = (input: BackgroundReviewInput): DetectedSignal[] => {
     const out: DetectedSignal[] = [];
     const user = input.userMessage ?? '';
@@ -98,13 +70,11 @@ export const detectLearningSignals = (input: BackgroundReviewInput): DetectedSig
     return out;
 };
 
-/** The ONLY tools a background review may emit. Enforced, not advisory. */
 export const BACKGROUND_REVIEW_ALLOWED_TOOLS: ReadonlySet<string> = new Set(['memory', 'skill_manage']);
 
 export interface BackgroundReviewEmission {
     tool: string;
     args: Record<string, unknown>;
-    /** Filled by the emitter on success — the receipt's undo handle. */
     undoSnapshot?: unknown;
 }
 
@@ -118,13 +88,8 @@ export interface BackgroundReviewReceipt {
 }
 
 export interface BackgroundReviewDeps {
-    /**
-     * Apply one proposed write. The review calls this ONLY with a whitelisted
-     * tool; the REAL implementation routes to the memory/skill_manage
-     * executors and returns their receipt (undoSnapshot included).
-     */
+    /** Saves one suggestion. Called only for the allowed tools. */
     emit: (emission: BackgroundReviewEmission) => Promise<{ ok: boolean; undoSnapshot?: unknown; error?: string }>;
-    /** Injectable clock. */
     nowMs?: number;
 }
 
@@ -152,13 +117,7 @@ const memoryArgsFor = (signal: DetectedSignal, input: BackgroundReviewInput): Re
     }
 };
 
-/**
- * Run the post-turn review. Returns a receipt even when it does nothing, so
- * the caller can log why. Never throws for a refused write — refusals are
- * recorded. NEVER mutates signal_ledger, trades, or code: the emitter is
- * invoked only with `memory` / `skill_manage` args, and anything else is
- * refused here before the emitter ever sees it.
- */
+/** Always returns what it did, also when that is nothing. It does not throw when a suggestion is refused. */
 export const runBackgroundReview = async (
     input: BackgroundReviewInput,
     deps: BackgroundReviewDeps,
@@ -199,7 +158,7 @@ export const runBackgroundReview = async (
     }
     for (const signal of signals) {
         if (signal.signal === 'reusable_setup') {
-            // A reusable setup becomes a PROBATION skill, never a memory rule.
+            // Seen once, so it becomes a skill on trial, not a rule.
             const emission: BackgroundReviewEmission = {
                 tool: 'skill_manage',
                 args: {
@@ -240,8 +199,6 @@ const applyEmission = async (
     emissions: BackgroundReviewEmission[],
     refused: BackgroundReviewReceipt['refused'],
 ): Promise<boolean> => {
-    // THE BOUNDARY. A review pass that could write anywhere would be a
-    // second model with a notebook — it gets exactly two tools.
     if (!BACKGROUND_REVIEW_ALLOWED_TOOLS.has(emission.tool)) {
         refused.push({ tool: emission.tool, reason: 'not in the background-review allow-list (memory | skill_manage only).' });
         return false;

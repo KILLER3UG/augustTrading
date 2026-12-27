@@ -1,19 +1,8 @@
 /**
- * One-shot notebook review: after Memory files change, the Memory model
- * reads the index and writes profile/suggestions.md for the user.
- * It does not rewrite other files.
+ * Lets the model read the notebook and write advice for the trader in `profile/suggestions.md`.
  *
- * WHY `profile/suggestions.md` is force-disabled and stays out of retrieval —
- * it is advice addressed to the HUMAN, not a belief about the market. Nothing
- * in this module (or anywhere else) judges its claims, so re-enabling it would
- * feed one model's unsolicited opinion back into the next debate as if it were
- * evidence, and the loop would compound its own advice. Its reader is a
- * person: `components/learn/MemoryFilesManager.tsx` renders it in the
- * notebook UI, and it is excluded from the prompt index dump
- * (`SKIP_INDEX_DUMP`) and from note search (`NOTE_SEARCH_SKIP_FOLDERS`) by the
- * same reasoning. Write-only with
- * respect to the model is therefore the design, not an oversight — the file is
- * a one-way message out of the loop.
+ * That file stays switched off and is never shown to a model. Nobody checks the advice, and a model that read it back would
+ * take its own opinion for evidence.
  */
 
 import { ProviderConfig } from '../../types/provider';
@@ -39,15 +28,11 @@ Write markdown the trader will open as suggestions.md. No JSON. No chain-of-thou
 
 let inFlight: Promise<boolean> | null = null;
 
-/** A notebook write burst is not a reason to buy another review. The gate is
- *  "material change": a different index signature AND the cooldown elapsed.
- *  Startup seeding writes several files; without this the app paid for a
- *  review per batch (two in the live capture). */
+/** When the last review ran and what the notebook looked like. It runs again only after a change and a pause. */
 const REVIEW_STATE_KEY = (user: string): string => `memory_review_v1:${user}`;
 const REVIEW_COOLDOWN_MS = NOTEBOOK_REVIEW_COOLDOWN_MS;
 
-/** FNV-1a over the rendered index — cheap, stable, and only compared to its
- *  previous value (it is not a security hash). */
+/** FNV-1a. Only used to see whether the text changed. */
 const indexSignature = (text: string): string => {
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i += 1) {
@@ -72,9 +57,7 @@ export const runNotebookReview = async (
         const prior = await getPreferenceObject<NotebookReviewState>(stateKey);
         const now = Date.now();
         if (!notebookReviewDue(prior, signature, now, REVIEW_COOLDOWN_MS)) return false;
-        // Stamp BEFORE the call: a burst of writes in the same minute must not
-        // each buy a review, and a failed call is retried by a later material
-        // change after the cooldown rather than immediately.
+        // Saved before the call, so many changes in one minute do not each start a review.
         await setPreferenceObject(stateKey, { at: now, signature });
         const raw = await getQuickResponse(
             config,
@@ -94,12 +77,8 @@ export const runNotebookReview = async (
             f => f.folderId === folder.id && f.name === SUGGESTIONS_FILE_NAME,
         );
         await withSilentMemoryPersist(async () => {
-            // `enabled: false` on BOTH branches — including the create, which
-            // would otherwise default to enabled and start injecting. Why: see
-            // the module header (human-facing advice, never a model-facing
-            // belief). The silent persist is the paired half of that: writing
-            // this file must not re-trigger the notebook-change debounce that
-            // schedules another review.
+            // A new file starts switched on, so it is switched off right after. The silent save keeps this from
+            // starting another review.
             if (existing) {
                 await updateMemoryFileUnlocked(existing.id, { content, enabled: false }, username);
             } else {

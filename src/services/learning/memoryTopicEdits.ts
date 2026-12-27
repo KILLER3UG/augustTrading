@@ -1,24 +1,6 @@
 /**
- * memoryTopicEdits — the natural-language edit of a notebook entry (gap 3 of
- * docs/plan/open-items.md).
- *
- * The reference's memory detail carries a "Tell Claude what to change" box:
- * the trader writes an instruction in plain words, a model proposes the edit,
- * and a HUMAN approves it. August's governance for exactly this already
- * exists — `proposeAmendment` (models propose notebook corrections, a human
- * approves in the Queue) — so this module is the missing link, not a new
- * mechanism: ask the memory model to REWRITE the entry under the trader's
- * instruction, then hand the result to the queue as a PENDING amendment.
- *
- * Three rules the queue enforces and this module must not work around:
- *   - auto-managed files (diary/profile/rules) cannot be amended — they are
- *     harness-owned, so the box refuses them rather than proposing a change
- *     the inbox will only reject;
- *   - a proposed file identical to the current one is rejected by the queue,
- *     so a no-op model reply is reported as "no change needed" here instead
- *     of a confusing validation error;
- *   - nothing touches the notebook on proposal. The amendment lands PENDING
- *     and waits for the human in Learning → Queue.
+ * Changes a note the way the trader asks in plain words. The model rewrites the note, and the result waits as a correction
+ * until the trader approves it.
  */
 
 import { getQuickResponse } from '../providers/GenericAnalysisService';
@@ -36,9 +18,7 @@ Reply with the file content only, inside one fenced block:
 <the rewritten file>
 \`\`\``;
 
-/** Pull the file body out of the fenced reply. A model that answers with prose
- *  instead of a fence has not proposed an edit, and must not be smuggled into
- *  the queue as one — the raw text is the honest fallback, trimmed. */
+/** Without a fenced block, the whole reply is taken as the file. */
 const extractProposedContent = (reply: string): string => {
     const fenced = /```(?:markdown|md)?\s*\n([\s\S]*?)```/i.exec(reply);
     if (fenced) return fenced[1].trim();
@@ -47,9 +27,8 @@ const extractProposedContent = (reply: string): string => {
 
 interface TopicEditOutcome {
     ok: boolean;
-    /** The queued amendment, when the edit was proposed. */
     amendment?: MemoryAmendment;
-    /** Why nothing was queued — shown to the trader verbatim. */
+    /** Shown to the trader as it is. */
     reason?: string;
 }
 

@@ -5,13 +5,9 @@ import { getActiveUsername } from '../../utils/activeUser';
 export interface InjectedSource {
     path: string;
     kind: string;
-    /** Actual chars of this block that made it into the prompt —
-     *  the per-source cost half of budget economics. Absent on legacy
-     *  records (cost falls back to the block-class average). */
+    /** How many characters of the prompt it took. Old records lack it. */
     chars?: number;
-    /** Identity of the exact rendered block, for blocks whose TEXT varies while
-     *  their `path` stays fixed (the recent-form brief differs by audience and
-     *  by window). Lets a stored decision be traced to the context it saw. */
+    /** Tells versions of a block apart when its text changes but its `path` does not. */
     fingerprint?: string;
 }
 
@@ -30,8 +26,7 @@ export const MAX_INJECTION_RECORDS = 400;
 const keyFor = (username: string): string =>
     `${KEY_PREFIX}${(username || 'default').trim() || 'default'}`;
 
-/** Runtime shape check for a stored record — junk blobs must not flow into the
- *  readers that walk `r.sources` (the provenance strip, the monthly card). */
+/** Checks a saved record, so the screens that read it do not break on a damaged one. */
 const isInjectionRecord = (item: unknown): item is MemoryInjectionRecord => {
     const r = item as MemoryInjectionRecord | null;
     return !!r && typeof r === 'object'
@@ -55,19 +50,14 @@ export const recordMemoryInjection = async (
             await setPreferenceObject(key, next);
         });
     } catch {
-        // Telemetry must never break prompt assembly.
+        // A lost record must not stop the prompt from being built.
     }
 };
 
-/** Record what the SEAT PROMPT actually carried this turn. The injection log
- *  used to be written only by the bot learner, so the provenance strip ("what
- *  did the AI actually remember for this answer?") rendered nothing on
- *  ordinary sends. Both seat-prompt builders (the chat surface's
- *  `surfacePromptWith` and the dock's `systemPromptFor`) call this AFTER
- *  assembling the blocks they genuinely send — the same rule
- *  `getMemoryFilesContext` enforces with its opt-in: a record claims what a
- *  run was shown, never what merely matched. Fire-and-forget; a failed
- *  record must never break the send. */
+/**
+ * Notes what a prompt really contained, for the "what did August remember" line under an answer. Call it after the prompt is
+ * built, with only what went in. It does not wait and does not throw.
+ */
 export const recordSeatInjections = (
     opts: { runId?: string; coin?: string; skills?: string[]; hasRules?: boolean; hasMemoryIndex?: boolean; hasStrategies?: boolean },
 ): void => {

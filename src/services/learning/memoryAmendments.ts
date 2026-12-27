@@ -1,15 +1,6 @@
 /**
- * memoryAmendments — the memory self-correction loop.
- *
- * writeModelNote can only CREATE/APPEND, so a wrong model-authored note
- * accumulates forever. This module gives models a second, gated path:
- * apply an amendment (edit or supersede an existing notebook file) DIRECTLY
- * (owner ruling 2026-10-29: no human approval gate). Every applied row keeps
- * the previous and applied bytes, so the log can undo it.
- *
- * Provenance is mandatory: who wrote, when, why, and exactly what changed.
- * Rejected rows are kept (tombstoned) so the same correction's history is
- * visible.
+ * Corrections to notes in the notebook. One a model makes by itself is applied at once, and one the trader asked for waits
+ * for their approval. Each is logged with who made it, why, and the text before and after, so it can be undone.
  */
 
 import { MemoryFile } from '../../types/learning';
@@ -23,23 +14,18 @@ import { clearMemoryWriteFailure, recordMemoryWriteFailure } from './notebook/wr
 
 export interface MemoryAmendment {
     id: string;
-    /** The notebook file this amendment targets. */
     fileId: string;
     fileName: string;
     kind: 'edit' | 'supersede';
-    /** The full replacement content (edit) or appended section (supersede). */
+    /** The whole new text for an edit, or the section to add for a supersede. */
     proposedContent: string;
-    /** Why the model believes the current content is wrong/outdated. */
     reason: string;
-    /** Which provider/model proposed it (provenance). */
     proposedBy: string;
     status: 'pending' | 'approved' | 'rejected' | 'undone';
     createdAt: string;
-    /** Resolution metadata. */
     resolvedAt?: string;
     resolvedBy?: 'user' | 'model';
-    /** Direct-write history: the file before and after this correction, so the
-     *  activity log can undo it without a second store. */
+    /** The note before and after, for undo. */
     previousContent?: string;
     appliedContent?: string;
     appliedAt?: string;
@@ -49,10 +35,7 @@ export interface MemoryAmendment {
 
 const KEY_PREFIX = 'memory_amendments_v1';
 
-/** Per profile, like every other queue in the app. The key was global, so a
- *  second profile saw the first's pending corrections and could approve them
- *  against its own notebook (the 2026-10-27 audit M-4). The unscoped key is still read
- *  as a legacy fallback so a queue written before this is not lost. */
+/** Each user has their own list. Lists from older versions had no user in the key, so that key is still read. */
 const keyFor = (): string => {
     const user = (typeof localStorage !== 'undefined' && localStorage.getItem('last_active_user')) || 'default';
     return `${KEY_PREFIX}:${user}`;
@@ -61,7 +44,6 @@ const LEGACY_KEY = KEY_PREFIX;
 
 const nowIso = (): string => new Date().toISOString();
 
-/** Proposals can arrive mid-session — App listens and toasts. */
 export const AMENDMENT_EVENT = 'august:memory-amendment';
 
 const load = (): MemoryAmendment[] => {
@@ -73,22 +55,7 @@ const load = (): MemoryAmendment[] => {
     } catch { return []; }
 };
 
-/**
- * Store the queue, or fail loudly.
- *
- * This key shares the origin quota with the notebook blob and every other
- * localStorage store in the app, so a refusal here is the same "your memory is
- * not being saved" event the notebook has — and it was the one memory write in
- * this loop with no owner at all: a bare `catch` that ignored the quota dropped
- * a model-proposed correction on the floor, and the next `load()` returned the
- * queue without it, with nothing anywhere saying so.
- *
- * So: record it (named, counted, sized — `recordMemoryWriteFailure`), then
- * rethrow. That is the same contract `proposeAmendment` already has for a
- * rejected proposal, so no caller's error handling has to learn a new shape:
- * the model sees it as tool feedback, the inbox shows it, and the health
- * report leads with it until a write reaches disk again.
- */
+/** Throws when the list cannot be saved, and reports it, so that a correction is never lost without a word. */
 const save = (items: MemoryAmendment[]): void => {
     if (typeof window === 'undefined' || !window.localStorage) return;
     const payload = JSON.stringify(items);
@@ -101,12 +68,10 @@ const save = (items: MemoryAmendment[]): void => {
     clearMemoryWriteFailure('amendments');
 };
 
-/** Cap the inbox — the oldest resolved entries fall off. */
 const MAX_AMENDMENTS = 60;
 
 export interface AmendValidation { ok: boolean; errors: string[] }
 
-/** Validate a proposed amendment before it may be stored. */
 export const validateAmendment = (input: {
     proposedContent: string;
     reason: string;
@@ -118,18 +83,13 @@ export const validateAmendment = (input: {
     if (!(input.reason ?? '').trim()) errors.push('reason is required');
     if (!input.targetFile) errors.push('target file not found');
     else if (input.targetFile.folderId === findFolderByName(SKILL_FOLDER)?.id) errors.push('use skill_index and skill_write to change skills');
-    // Model notes are autoManaged (the prune pass uses that flag) but are NOT
-    // rebuilt by the harness. Only a genuinely regenerated file is refused.
+    // Notes a model wrote are auto-managed too, but August does not rebuild those, so they may be corrected.
     else if (isHarnessRegeneratedTarget(input.targetFile)) errors.push('harness-regenerated files (profile memory, pattern memory, recurring mistakes, suggestions) cannot be amended — they are rebuilt by the harness');
     else if (input.proposedContent === input.targetFile.content) errors.push('proposed content is identical to the current content');
     return { ok: errors.length === 0, errors };
 };
 
-/**
- * Propose an amendment. Validates hard (no autoManaged targets, no
- * identical content) and stores as PENDING. Throws with the reason on
- * invalid input — callers surface it to the model as tool feedback.
- */
+/** Adds a correction to the list without applying it. Throws the reason when it is not valid, for the model to read. */
 export const proposeAmendment = (
     fileId: string,
     kind: 'edit' | 'supersede',
@@ -165,25 +125,12 @@ export const listAmendments = (status?: MemoryAmendment['status']): MemoryAmendm
     return status ? items.filter(a => a.status === status) : items;
 };
 
-/**
- * Apply an approved correction to the notebook, and say whether the bytes landed.
- *
- * This lives here, not in the inbox, because there are TWO callers — the
- * inbox's Approve button and the model's own direct write (`applyAmendmentNow`
- * below) — and the second one used to call the status-only helper, so a row was
- * marked approved while the note kept its old text (the 2026-10-27 audit M-4).
- * One applier, one answer.
- *
- * A missing target is a refusal, not a silent approval: the note a model wanted
- * to correct was deleted, so there is nothing to apply and the human must be told.
- */
+/** Changes the note and says whether that worked. It does not update the list. */
 export const applyAmendmentContent = async (
     a: MemoryAmendment,
     username: string,
 ): Promise<{ ok: boolean; error?: string }> => {
-    // Read the note INSIDE the notebook queue: a read outside it can carry a
-    // body that an attribution write replaced before this correction lands,
-    // and the next append would silently clobber that write.
+    // Read inside the lock, or a change made in the meantime would be overwritten.
     return withNotebookWriteLock(async () => {
         const file = getMemoryFiles().files.find(f => f.id === a.fileId);
         if (!file) return { ok: false, error: 'The note this correction targeted no longer exists, so nothing was changed.' };
@@ -204,11 +151,7 @@ ${a.proposedContent}`
     });
 };
 
-/**
- * Apply a correction immediately — the direct-write path (owner ruling
- * 2026-10-29: no human approval gate on memory writes). The row is the activity
- * log: it records the before/after bytes so Undo can restore them.
- */
+/** Adds a correction and applies it at once: there is no human approval gate on memory writes. */
 export const applyAmendmentNow = async (
     input: {
         fileId: string;
@@ -250,8 +193,7 @@ export const applyAmendmentNow = async (
     return { ok: true, amendment };
 };
 
-/** Undo one applied correction. Refuses when the note changed after it landed —
- *  restoring a stale snapshot would silently erase the newer edit. */
+/** Refuses when the note changed since, because undo would erase that change too. */
 export const undoAmendment = async (
     id: string,
     username: string,
@@ -280,7 +222,7 @@ export const undoAmendment = async (
     });
 };
 
-/** APPROVE: call only AFTER `applyAmendmentContent` reported ok. */
+/** Call this only after `applyAmendmentContent` said ok. */
 export const approveAmendment = (id: string): MemoryAmendment | undefined => {
     const items = load();
     const a = items.find(x => x.id === id);
@@ -292,7 +234,7 @@ export const approveAmendment = (id: string): MemoryAmendment | undefined => {
     return a;
 };
 
-/** REJECT: tombstoned so repeat proposals of the same change are visible. */
+/** The row stays, so a repeat of the same correction can be seen. */
 export const rejectAmendment = (id: string): MemoryAmendment | undefined => {
     const items = load();
     const a = items.find(x => x.id === id);

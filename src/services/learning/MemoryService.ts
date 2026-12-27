@@ -1,26 +1,14 @@
-
 import { GlobalMemory, LoggedTrade, ProviderConfig } from '../../types';
 import { generateAlgorithmicTradeSummary } from '../ui/AlgorithmicSummaryService';
 import { updateGlobalMemoryAlgorithmically } from './AlgorithmicMemoryService';
 import { summarizeTrade as genericSummarizeTrade } from '../providers/GenericAnalysisService';
 
-/**
- * Update global memory from a fresh batch of closed trades. Always uses
- * the deterministic algorithmic path — the previous AI-fallback branch was
- * unreachable in practice (the algorithmic path never throws) and added
- * provider cost + latency on every post-mortem completion.
- */
 export const updateGlobalMemory = async (
     recentTrades: LoggedTrade[],
     currentMemory: GlobalMemory | undefined,
 ): Promise<GlobalMemory> => updateGlobalMemoryAlgorithmically(recentTrades, currentMemory);
 
-/**
- * Summarize a single trade. The user can opt out of the algorithmic path
- * (`useAlgorithmic = false`) so a configured provider produces a richer
- * natural-language summary when available; on any failure we fall back to
- * the deterministic local summary so the loop never stalls.
- */
+/** Uses a model only when `useAlgorithmic` is false. When that fails, the simple summary is used. */
 export const summarizeTrade = async (
     trade: LoggedTrade,
     modelName: string,
