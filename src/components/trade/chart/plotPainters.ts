@@ -4,11 +4,12 @@ import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { LevelRow } from '../../../services/market/levelsCore';
 import type { StructureRead } from '../../../services/market/swingStructureCore';
 import { buildVolumeProfile } from '../../../services/market/volumeProfileCore';
-import type { DrawPoint } from '../../../services/trade/chartDrawings';
+import type { DrawKind, DrawPoint, DrawTool } from '../../../services/trade/chartDrawings';
 import type { Series } from '../../../services/trade/chartIndicators';
 import { fmtChartPrice } from '../../../utils/axisPriceFormat';
 import { chartColor, chartFont } from '../../../utils/themeColors';
 import { computeHoveredCandleStyle, findCandleIndexByTime } from '../candleHoverAnimation';
+import { drawShape } from '../chartShapePainter';
 import type { MagnetSnapResult, ScreenXY } from '../drawingHitTest';
 import { visibleRangeTags } from '../visibleRangeTags';
 import { CANDLE_DOWN, CANDLE_UP } from './candleColors';
@@ -379,4 +380,17 @@ export const paintMagnetReticle = (ctx: CanvasRenderingContext2D, snap: MagnetSn
     ctx.font = chartFont(10);
     ctx.fillText((snap.field ?? 'o')[0].toUpperCase(), snap.x + 15, snap.y - 1);
     ctx.restore();
+};
+
+/** The drawing being placed. A channel's second line is previewed just above the first. */
+export const paintDraft = (
+    { ctx, plotW, plotH, series }: PlotView, tool: DrawTool, points: readonly ScreenXY[], color: string, lineWidth: number,
+): void => {
+    const plain = tool === 'cursor' || tool === 'erase' || tool === 'measure' || tool === 'text' || tool === 'measured_move';
+    const kind: DrawKind = plain ? 'trend' : tool;
+    const preview = kind === 'channel' && points.length === 2
+        ? [points[0], points[1], { x: points[0].x, y: points[0].y - 36 }]
+        : [...points];
+    const priceAt = (y: number): number => (series ? Number(series.coordinateToPrice(y as never)) : NaN);
+    drawShape({ ctx, plotW, plotH, priceAt }, kind, preview, color, `${color}22`, undefined, lineWidth);
 };
