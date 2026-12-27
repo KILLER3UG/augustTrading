@@ -15,14 +15,8 @@ interface UIStateShape {
     isAnalysisInProgress: boolean;
     isSummaryInProgress: boolean;
     isInsightGenerating: boolean;
-    isAutoCapturing: boolean;
-    isEntryNotHitCapturing: boolean;
-    // Transient capture spinners — SEPARATE from the persisted "prompt for
-    // capture" settings above. Previously the modals drove the setting flags
-    // as busy indicators, so a profile save mid-capture persisted a stuck
-    // `true` (and the toggle flickered during every capture).
+    /** The result dialog is looking at the market. */
     isAutoCaptureBusy: boolean;
-    isEntryNotHitCaptureBusy: boolean;
     isRateLimited: boolean;
 }
 
@@ -34,10 +28,7 @@ const initialState: UIStateShape = {
     isAnalysisInProgress: false,
     isSummaryInProgress: false,
     isInsightGenerating: false,
-    isAutoCapturing: false,
-    isEntryNotHitCapturing: false,
     isAutoCaptureBusy: false,
-    isEntryNotHitCaptureBusy: false,
     isRateLimited: false,
 };
 

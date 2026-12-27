@@ -35,9 +35,6 @@ interface UseTradeLoggingParams {
     onJournalAutoRefresh?: () => void;
     setIsAutoCaptureBusy: (v: boolean) => void;
     setIsHybridLoading: (v: boolean) => void;
-    setIsEntryNotHitCaptureBusy: (v: boolean) => void;
-    /** Ask the trader for the result in dollars before a detected result is logged. */
-    isAutoCapturing?: boolean;
     setIsInsightGenerating: (v: boolean) => void;
     setCurrentHybridData: (v: HybridDataPacket | null) => void;
     toast: { error: (title: string, msg?: string) => void; success: (title: string, msg?: string) => void };
@@ -86,8 +83,8 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
     const {
         messagesRef, updateMessages, activeConversationLeverage, moderatorProviderId, moderatorModel,
         memoryModel, memoryConfig, useAlgorithmicInsights, onJournalAutoRefresh,
-        setIsAutoCaptureBusy, setIsHybridLoading, setIsEntryNotHitCaptureBusy,
-        isAutoCapturing, setIsInsightGenerating, setCurrentHybridData, toast,
+        setIsAutoCaptureBusy, setIsHybridLoading,
+        setIsInsightGenerating, setCurrentHybridData, toast,
     } = params;
 
     const [loggedTrades, setLoggedTrades] = useState<LoggedTrade[]>([]);
@@ -178,28 +175,27 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
         }
     }, [rowContext]);
 
-    const logEntryNotHitTrade = useCallback(async (
-        { message, correctedEntry }: { message: Message; correctedEntry?: string },
-        resolutionSource: 'autopilot' | 'manual' = 'manual',
+    /** Logs a trade whose entry the price never reached. */
+    const confirmAutopilotEntryNotHit = useCallback(async (
+        message: Message,
         conversationId?: string,
     ): Promise<void> => {
         if (!message.analysis) return;
         updateMessages(prev => prev.map(m => (
-            m.id === message.id ? { ...m, outcome: TradeOutcome.ENTRY_NOT_HIT, correctedEntry } : m
+            m.id === message.id ? { ...m, outcome: TradeOutcome.ENTRY_NOT_HIT } : m
         )), conversationId);
-        const trade = buildEntryNotHitRow(message, correctedEntry, resolutionSource, rowContext().leverage);
+        const trade = buildEntryNotHitRow(message, rowContext().leverage);
         setLoggedTrades(prev => prev.some(t => t.id === trade.id) ? prev : [trade, ...prev]);
         void addInsight(trade);
     }, [rowContext, updateMessages, addInsight]);
 
     useJournalBridge({ rowsRef: loggedTradesRef, setRows: setLoggedTrades, messagesRef, settle: logTradeWithFeedback });
 
-    const { setDataCaptureCandidate, ...capture } = useOutcomeCapture({
-        messagesRef, logResult: logTradeWithFeedback, logEntryNotHit: logEntryNotHitTrade,
-        setIsAutoCaptureBusy, setIsEntryNotHitCaptureBusy, setIsHybridLoading, setCurrentHybridData, toast,
+    const capture = useOutcomeCapture({
+        messagesRef, logResult: logTradeWithFeedback, setIsAutoCaptureBusy, setIsHybridLoading, setCurrentHybridData, toast,
     });
 
-    /** Logs a result August detected. Returns false when it opened the result dialog and logged nothing yet. */
+    /** Logs a result August detected. */
     const confirmAutopilotOutcome = useCallback((
         message: Message,
         outcome: TradeOutcome.WIN | TradeOutcome.LOSS,
@@ -209,28 +205,23 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
         measured?: { at?: string; excursions?: { maePercent: number; mfePercent: number }; realizedR?: number },
         /** The chat that holds the trade, when it is not the open one. */
         conversationId?: string,
-    ): boolean => {
-        const facts = { outcomeResolvedAt: measured?.at, excursions: measured?.excursions, realizedR: measured?.realizedR };
-        if (isAutoCapturing === true) {
-            setDataCaptureCandidate({ message, outcome, conversationId, feedback: facts });
-            return false;
-        }
+    ): void => {
         void logTradeWithFeedback(message, outcome, {
-            pnlPercent, slOptimizationData, ...facts, resolutionSource: 'autopilot',
+            pnlPercent,
+            slOptimizationData,
+            outcomeResolvedAt: measured?.at,
+            excursions: measured?.excursions,
+            realizedR: measured?.realizedR,
+            resolutionSource: 'autopilot',
         }, conversationId);
         tellChatTradeClosed(message.id, loggedTradesRef.current.find(t => t.id === message.id), outcome, pnlPercent);
-        return true;
-    }, [logTradeWithFeedback, isAutoCapturing]);
-
-    const confirmAutopilotEntryNotHit = useCallback((message: Message, conversationId?: string) => {
-        void logEntryNotHitTrade({ message }, 'autopilot', conversationId);
-    }, [logEntryNotHitTrade]);
+    }, [logTradeWithFeedback]);
 
     return {
         loggedTrades, setLoggedTrades, loggedTradesRef,
         tradeSummaries, setTradeSummaries,
         finalTradeSummary, setFinalTradeSummary,
-        ...capture, setDataCaptureCandidate,
+        ...capture,
         confirmAutopilotOutcome,
         confirmAutopilotEntryNotHit,
         trackProposedTrade,

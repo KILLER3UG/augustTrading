@@ -136,8 +136,6 @@ const journal = async (): Promise<AgentSetting[]> => {
     return [
         oneOf('journal.outcomeSettlement', 'what happens when August detects a win or loss', getHarnessSettings().outcomeSettlement, ['automatic', 'confirm', 'shadow'],
             outcomeSettlement => saveHarnessSettings({ outcomeSettlement })),
-        appSwitch('journal', 'autoCapture', 'post-trade result capture'),
-        appSwitch('journal', 'entryNotHitCapture', 'ask when an entry was not hit'),
         bool('journal.preTradeChecklist', 'pre-trade checklist at capture', checklist.enabled, enabled => saveChecklistConfig({ ...loadChecklistConfig(), enabled })),
         appSwitch('journal', 'algorithmicSummary', 'algorithmic summary'),
         appSwitch('journal', 'algorithmicInsights', 'algorithmic pattern insights'),

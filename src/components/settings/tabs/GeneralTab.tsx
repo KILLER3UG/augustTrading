@@ -1,5 +1,5 @@
-// TAB: Analysis — hybrid mode, stillness and the advanced capture
-// switches (SettingsMenu "TAB 2").
+// TAB: Analysis — hybrid mode, stillness and the advanced harness dials
+// (SettingsMenu "TAB 2").
 //
 // Moved verbatim from the inline body. `deskToolsEnabled`, `idleMotionEnabled`
 // and `isAdvancedOpen` are the parent's state, passed under their local names —
@@ -7,7 +7,7 @@
 // the tab. The service setter `setIdleMotionEnabled` is imported here because
 // only this body writes through it.
 import React, { useState, useSyncExternalStore } from 'react';
-import { Activity, ChevronDown, ClipboardCheck, Layers, Server, Target, Wrench } from '../../shared/Icons';
+import { Activity, ChevronDown, Layers, Server, Target, Wrench } from '../../shared/Icons';
 import { ToggleSwitch } from '../../shared/ToggleSwitch';
 import { HarnessControls } from '../SessionUsagePanel';
 import { SettingsGroup, SettingsPageHeader, SettingsRow } from './shared';
@@ -29,14 +29,10 @@ import type { SettingsTabProps } from './types';
 
 import { Button } from '../../ui/Button';
 export interface GeneralTabProps extends SettingsTabProps {
-    // Hybrid & Capturing
+    // Hybrid
     isHybridIntelligenceEnabled: boolean;
     onToggleHybridIntelligence?: () => void;
     setIsHybridIntelligenceEnabled?: (enabled: boolean) => void;
-    isAutoCapturing?: boolean;
-    onToggleAutoCapturing?: () => void;
-    isEntryNotHitCapturing?: boolean;
-    onToggleEntryNotHitCapturing?: () => void;
     // Parent-local state, passed down (see header comment).
     deskToolsEnabled: boolean;
     setDeskToolsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
@@ -54,10 +50,6 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
         idleMotionEnabled,
         isAdvancedOpen,
         setIsAdvancedOpen,
-        isAutoCapturing,
-        onToggleAutoCapturing,
-        isEntryNotHitCapturing,
-        onToggleEntryNotHitCapturing,
     } = props;
 
     return (
@@ -237,7 +229,7 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                     <span className="flex items-center justify-between gap-4">
                         <span className="min-w-0">
                             <span className="block text-ui-caption font-semibold text-zinc-200">Advanced</span>
-                            <span className="mt-0.5 block text-ui-dense text-zinc-500">Context injection and capture prompts — most users can leave these as-is.</span>
+                            <span className="mt-0.5 block text-ui-dense text-zinc-500">Model effort, the session guard and risk limits. Most users can leave these as they are.</span>
                         </span>
                         <ChevronDown className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-150 ease-[var(--ease-snappy)] ${isAdvancedOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                     </span>
@@ -254,27 +246,6 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                         <SettingsGroup title="Harness dials" description="Model effort, the session guard, the edge floor, the default leverage and the trader's Risk Constitution.">
                             <HarnessControls />
                         </SettingsGroup>
-
-                        {onToggleAutoCapturing && (
-                            <SettingsGroup title="Automated capture prompts" description="When to ask for trade results automatically. All default: off.">
-                                <SettingsRow
-                                    icon={<ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
-                                    title="Post-trade result capture"
-                                    description={isAutoCapturing
-                                        ? 'On — when the autopilot confirms a WIN/LOSS, the full capture modal opens so dollars and discipline tags reach the journal.'
-                                        : 'Off — an autopilot-confirmed outcome logs immediately (percent-only PnL).'}
-                                    control={<ToggleSwitch checked={!!isAutoCapturing} onChange={onToggleAutoCapturing} label="Toggle post-trade result capture" />}
-                                />
-                                {onToggleEntryNotHitCapturing && (
-                                    <SettingsRow
-                                        icon={<Target className="h-4 w-4" aria-hidden="true" />}
-                                        title="Entry not hit"
-                                        description="Ask what happened when price never reached the entry."
-                                        control={<ToggleSwitch checked={!!isEntryNotHitCapturing} onChange={onToggleEntryNotHitCapturing} label="Toggle entry not hit capture" />}
-                                    />
-                                )}
-                            </SettingsGroup>
-                        )}
             </Disclosure>
         </div>
     );

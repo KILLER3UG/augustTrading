@@ -50,14 +50,10 @@ interface SettingsMenuProps {
     /** The Tell-August bar's submit: App closes the modal so the trader
      *  watches the seat work in the dock. */
     onAskAugust?: () => void;
-    // Hybrid & Capturing
+    // Hybrid
     isHybridIntelligenceEnabled: boolean;
     onToggleHybridIntelligence?: () => void;
     setIsHybridIntelligenceEnabled?: (enabled: boolean) => void;
-    isAutoCapturing?: boolean;
-    onToggleAutoCapturing?: () => void;
-    isEntryNotHitCapturing?: boolean;
-    onToggleEntryNotHitCapturing?: () => void;
     // Memory
     // Uploaded strategy books (Settings → Strategies)
     isStrategiesEnabled?: boolean;
@@ -827,10 +823,6 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                         idleMotionEnabled,
                                         isAdvancedOpen,
                                         setIsAdvancedOpen,
-                                        isAutoCapturing: props.isAutoCapturing,
-                                        onToggleAutoCapturing: props.onToggleAutoCapturing,
-                                        isEntryNotHitCapturing: props.isEntryNotHitCapturing,
-                                        onToggleEntryNotHitCapturing: props.onToggleEntryNotHitCapturing,
                                     }} />
                                 </Suspense>
                             )}

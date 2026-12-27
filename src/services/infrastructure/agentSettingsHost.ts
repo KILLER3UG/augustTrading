@@ -12,8 +12,6 @@ type Held<T> = readonly [value: T, set: (next: T) => void];
 
 export interface AppSettings {
     hybridIntelligence: Held<boolean>;
-    autoCapture: Held<boolean>;
-    entryNotHitCapture: Held<boolean>;
     globalMemory: Held<boolean>;
     strategyBooks: Held<boolean>;
     algorithmicSummary: Held<boolean>;

@@ -9,7 +9,6 @@ const JobsDrawer = React.lazy(() => import('../settings/JobsDrawer'));
 const CommandBarModal = React.lazy(() => import('./CommandBarModal'));
 // (LogTradeModal was removed — the capture flow uses DataCaptureModal.)
 const DataCaptureModal = React.lazy(() => import('../modals/DataCaptureModal').then(m => ({ default: m.DataCaptureModal })));
-const EntryNotHitCaptureModal = React.lazy(() => import('../modals/EntryNotHitCaptureModal').then(m => ({ default: m.EntryNotHitCaptureModal })));
 const UpdateOverlay = React.lazy(() => import('../shared/UpdateOverlay'));
 const NewBotDialog = React.lazy(() => import('../chat/NewBotDialog'));
 const NewGroupDialog = React.lazy(() => import('../chat/NewGroupDialog'));
@@ -28,11 +27,10 @@ const whenOpen = (open: boolean): React.ReactNode => (open ? <LoadingFallback va
 interface AppOverlaysProps {
     userProfile: React.ComponentProps<typeof UserProfileManager>;
     dataCapture: React.ComponentProps<typeof DataCaptureModal> | null;
-    entryNotHitCapture: React.ComponentProps<typeof EntryNotHitCaptureModal> | null;
     watchList: React.ComponentProps<typeof WatchListPanel>;
     jobs: React.ComponentProps<typeof JobsDrawer>;
     commandBar: React.ComponentProps<typeof CommandBarModal>;
-    /** The Settings modal, rendered between the capture modals and the watch
+    /** The Settings modal, rendered between the result dialog and the watch
      *  list — the same DOM (and so stacking) order the overlays always had. */
     children?: React.ReactNode;
 }
@@ -42,7 +40,7 @@ interface AppOverlaysProps {
  * Lifted out of `App` (O-105); every prop is the overlay's own, passed whole.
  */
 export const AppOverlays: React.FC<AppOverlaysProps> = ({
-    userProfile, dataCapture, entryNotHitCapture, watchList, jobs, commandBar, children,
+    userProfile, dataCapture, watchList, jobs, commandBar, children,
 }) => (
     <>
         {/* Desktop auto-update overlay. Renders null in the browser and
@@ -57,11 +55,6 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
         {dataCapture && (
             <React.Suspense fallback={whenOpen(true)}>
                 <DataCaptureModal {...dataCapture} />
-            </React.Suspense>
-        )}
-        {entryNotHitCapture && (
-            <React.Suspense fallback={whenOpen(true)}>
-                <EntryNotHitCaptureModal {...entryNotHitCapture} />
             </React.Suspense>
         )}
         {children}

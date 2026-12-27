@@ -39,7 +39,7 @@ const held: Record<string, unknown> = {};
 const provider = { id: 'p1', name: 'P One', apiKey: 'sk-SECRET-KEY', baseUrl: 'https://p1.example/v1', apiFormat: 'chat_completions', isEnabled: true, isBuiltIn: false, models: ['m1', 'm2'], selectedModel: 'm1' };
 const pair = (key: string, first: unknown) => { held[key] ??= first; return [held[key], (v: unknown) => { held[key] = v; }]; };
 const app = () => ({
-    hybridIntelligence: pair('hybrid', false), autoCapture: pair('auto', false), entryNotHitCapture: pair('enh', false), globalMemory: pair('mem', true),
+    hybridIntelligence: pair('hybrid', false), globalMemory: pair('mem', true),
     strategyBooks: pair('books', true), algorithmicSummary: pair('as', false), algorithmicInsights: pair('ai', false), summaryCharLimit: pair('limit', 4000),
     customInstructions: pair('ci', { general: [{ id: 'keep', title: 'Style', content: 'short', isActive: true }] }), chatModel: pair('model', 'p1::m1'),
     providers: [provider], updateProvider: async (_id: string, u: object) => { Object.assign(provider, u); },
