@@ -87,7 +87,7 @@ import { isWorkspaceOpening } from '../../services/trade/workspaceOpening'; impo
 import { setAgentChartSink, wasOpenedByAgent } from '../../services/infrastructure/agentChartSink';
 import type { ChatTurnRunnerDeps } from '../../services/trade/chatTurn/runnerDeps';
 import type { PanelTurnContext } from '../../services/trade/panelToolExecutor';
-import type { ChartSnapshot } from './TradingChart';
+import type { ChartSnapshot } from './chart/chartTypes';
 import type { ChartInterval } from '../../utils/chartIntervals';
 import { baseOf } from '../../utils/symbol';
 import BiasChips from './BiasChips';

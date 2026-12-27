@@ -1,6 +1,6 @@
 /** The model drawing on the live chart. */
 
-import type { ChartSnapshot } from '../../../components/trade/TradingChart';
+import type { ChartSnapshot } from '../../../components/trade/chart/chartTypes';
 import type { DeskToolResult } from '../../analysis/DeskToolsService';
 import type { HybridDataPacket } from '../../analysis/HybridIntelligenceService';
 import { intervalSeconds } from '../../../utils/chartIntervals';

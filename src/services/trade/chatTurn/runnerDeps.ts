@@ -8,7 +8,7 @@ import { type PanelTurnContext } from '../panelToolExecutor';
 import { type WatchPlan } from '../tradePlanLevels';
 import type { LiveSession } from '../chatStore';
 import { type SoloTurnRow } from '../chatTurnMirror';
-import type { ChartSnapshot } from '../../../components/trade/TradingChart';
+import type { ChartSnapshot } from '../../../components/trade/chart/chartTypes';
 import type { AgentBot } from '../../agents/agentRoster';
 import { type ReasoningEffort } from '../../providers/reasoningControls';
 import type { Attachment, SendOptions } from '../../../hooks/useChatAttachments';

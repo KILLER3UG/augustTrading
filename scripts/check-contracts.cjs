@@ -6365,8 +6365,8 @@ const runCaptureChecks = async () => {
     // The chart's phase-3 studies read the DESK's cores, not reimplementations:
     // one POC/VAH/VAL, one delta definition, one structure read.
     ok('studies: the chart consumes the desk cores (volumeProfileCore, orderFlowCore) instead of copying them',
-        /from '\.\.\/\.\.\/services\/market\/volumeProfileCore'/.test(chartSrc)
-        && /from '\.\.\/\.\.\/services\/market\/orderFlowCore'/.test(chartSrc));
+        /from '\.\.\/\.\.\/\.\.\/services\/market\/volumeProfileCore'/.test(readSource('src/components/trade/chart/plotPainters.ts'))
+        && /from '\.\.\/\.\.\/\.\.\/services\/market\/orderFlowCore'/.test(readSource('src/components/trade/chart/studies.ts')));
     const drawingSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chartDrawings.ts'), 'utf8');
     ok('drawings: a failed merge read never writes the partial mirror (16b5f909 left the clobber path)',
         /if \(!res\.ok\) return false;/.test(drawingSrc));

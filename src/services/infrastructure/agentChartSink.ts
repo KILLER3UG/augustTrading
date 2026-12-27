@@ -9,7 +9,7 @@
  * what the trader is looking at. No panel mounted → no sink → the bridge says
  * "open the desk in August", never a silent no-op.
  */
-import type { ChartSnapshot } from '../../components/trade/TradingChart';
+import type { ChartSnapshot } from '../../components/trade/chart/chartTypes';
 import type { DeskToolCall, DeskToolResult } from '../analysis/deskTools/types';
 
 export interface AgentChartSink {

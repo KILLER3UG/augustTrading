@@ -50,7 +50,8 @@ import { tradePriceIsFresh, useInstrumentStrip } from '../../hooks/useInstrument
 import { useSharedTicker } from '../../hooks/useSharedTicker';
 import { useSymbolState } from '../../hooks/useSymbolState';
 import { useSymbolUniverse } from '../../hooks/useSymbolUniverse';
-import TradingChart, { type ChartHandle, type ChartScaleMode } from './TradingChart';
+import TradingChart from './TradingChart';
+import type { ChartHandle, ChartScaleMode } from './chart/chartTypes';
 import FloatingChartComposer from './FloatingChartComposer';
 import ErrorBoundary from '../shared/ErrorBoundary';
 import { toKlineInterval, intervalSeconds, type ChartInterval } from '../../utils/chartIntervals';

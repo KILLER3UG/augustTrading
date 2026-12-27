@@ -39,7 +39,7 @@ import type { LoggedTrade } from '../../types';
 import type { ToolAction } from '../../types/message';
 import type { ChartDrawing } from '../trade/chartDrawings';
 import { clearTurnPlan } from '../trade/turnPlan';
-import type { ChartSnapshot } from '../../components/trade/TradingChart';
+import type { ChartSnapshot } from '../../components/trade/chart/chartTypes';
 import { PANEL_MAIL_TOOLS } from './PanelMailbox';
 import { intersectGoalPolicy, type SeatToolGrant } from '../../utils/toolKinds';
 import { recordUsage, sameCommitArgs } from '../learning/featureUsage';

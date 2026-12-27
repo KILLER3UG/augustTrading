@@ -5,7 +5,7 @@
  */
 
 import type { LoggedTrade } from '../../types';
-import type { ChartSnapshot } from '../../components/trade/TradingChart';
+import type { ChartSnapshot } from '../../components/trade/chart/chartTypes';
 import type { DeskToolCall, DeskToolResult } from '../analysis/DeskToolsService';
 import { isBlockedInPlanMode } from '../../utils/toolKinds';
 import * as chatStore from './chatStore';

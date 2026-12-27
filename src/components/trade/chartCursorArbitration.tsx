@@ -26,7 +26,7 @@ import {
 import { hitTestDrawings, screenXToTimestamp, type MagnetSnapResult, type ScreenXY } from './drawingHitTest';
 import { type ChartIndicatorSettings } from '../../services/trade/chartIndicatorSettings';
 
-import type { ChartRow } from './TradingChart';
+import type { ChartRow } from './chart/chartTypes';
 
 /**
  * chartCursorArbitration — the chart's cursor-mode pointer arbitration:
