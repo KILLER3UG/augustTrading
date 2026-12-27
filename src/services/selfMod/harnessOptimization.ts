@@ -1,66 +1,8 @@
 /**
- * harnessOptimization — the trader-gated harness-optimization pass
- * (Enhancement 3, 2026-11-18; Meta-RAM upgrade, 2026-11-19).
- *
- * WHY THIS EXISTS. 37 of 44 unverified prompt revisions failed their paper —
- * a revision proposed from one bad afternoon is noise wearing a diff. The
- * desk's own `propose_self_change` is gated by the trader sitting there; the
- * loop needed the same discipline on a clock. This pass reads the EVIDENCE
- * the ledger already grades (resolved signals, journal resolution records),
- * proposes AT MOST ONE revision when a thin-sample floor is met, and never
- * writes a prompt: the proposal is a Decision Card the trader approves, and
- * only an approval reaches `SelfModificationService › proposePromptChange`
- * (ledgered with the previous text, revertible — the rails that service
- * already owns).
- *
- * THE 3-STEP MAP-REDUCE (Meta-RAM, mirroring the paper's trajectory
- * analysis). Evidence is consolidated in three deterministic steps — no
- * model call on a timer:
- *   1. MAP per trade: every resolved fill in the window becomes a compact
- *      `ResolutionSummary` (the measured, entry-knowable facts only).
- *   2. MAP per session: summaries group by UTC session date into a
- *      `SessionDiagnosis` — the session's hit rate, its failure-kind counts,
- *      and the LOAD recipe that accompanied its signal fills.
- *   3. REDUCE across sessions: the diagnoses consolidate into proposal
- *      candidates. A kind qualifies at N ≥ 2 recurring failures (the same
- *      floor), and the card cites the session spread — one bad afternoon is
- *      still an anecdote, two sessions a pattern.
- *
- * MEMORY-POLICY KINDS. Beyond the placement kinds (entry slippage, stop gap,
- * stop swept) the reduce step can indict the MEMORY policy itself:
- *   - `regime-trap`: losses entered in a ranging/compressed regime whose
- *     adverse excursion reached ≥0.9R — the regime read named the noise.
- *   - `schema-gap`: losses on coins whose MARKET_SCHEMA index was absent at
- *     decision time — the seat entered without the units/funding/regime
- *     facts the index exists to carry. The pass backfills those schemas as
- *     notebook maintenance (the OFFLOAD discipline); the PROMPT rule still
- *     waits for the trader.
- *   - `recipe-blindspot`: a scan/plan/review LOAD recipe whose fills hit
- *     materially below the window's base rate — the slice that accompanied
- *     the misses is named, and the rule is a read-before-decide discipline.
- * Every revision is still ONE appended rule to the NAMED block
- * `analysis.risk_rules`, still entry-placeable, still trader-gated.
- *
- * THE HINDSIGHT SEPARATION. The outcomes used here are measured facts (the
- * fill's entry slippage, a stop that a gap blew through, a stop swept before
- * the target) — but the REVISIONS they justify are all ENTRY-TIME decisions:
- * where the entry fill was assumed, where the stop sat, what the seat should
- * have read first. A hindsight outcome may only ever propose an
- * entry-placeable fix; nothing here proposes to re-judge a trade after the
- * fact.
- *
- * THE HOLDOUT + THE RANKED PARENT POOL. An approved revision is measured
- * against the resolved signals that arrive AFTER it: when HOLDOUT_MIN_FILLS
- * have resolved, the post-approval hit rate is compared with the pre-approval
- * baseline; a regression beyond HOLDOUT_REGRESSION_PP flips the row to
- * 'revert-recommended'. Every approved revision also enters a lightweight
- * RANKED PARENT POOL with its measured holdout delta (hit rate vs base, in
- * probability points). When a new revision underperforms, the card offers a
- * ONE-TAP ROLLBACK to the highest-scoring prior parent — the rollback is the
- * trader's tap too, ledgered with the previous text, actor 'owner'.
- *
- * ISOLATION. Simulated paper fills never feed this pass: the evidence is
- * real-market outcomes (signal price resolutions and real journal rows).
+ * Looks once a day for a mistake that keeps coming back in finished trades, and proposes one new line for the risk
+ * rules of the prompt. The trader approves it on a card. Nothing here changes a prompt by itself.
+ * After an approval the next trades are compared with those before it. When they got worse, the card advises to undo
+ * the change.
  */
 
 import { LoggedTrade } from '../../types/trade';
@@ -81,24 +23,16 @@ import { devLog } from '../../utils/devLog';
 
 const KEY_PREFIX = 'harness_optimization_v1_';
 
-/** How often the pass may look for a new proposal. One proposal candidate per
- *  day, and never while one is pending or measuring — a prompt block cannot
- *  absorb two competing edits at once. */
+/** One proposal a day, and none while another one is open or being measured. */
 export const HARNESS_OPTIMIZATION_INTERVAL_MS = 24 * 3600_000;
 
-/** The thin-sample floor (Enhancement 3): N ≥ 2 recurring entry-knowable
- *  failures of the SAME kind before anything may be proposed. Two is the
- *  floor the owner set for the MVP — a single instance is an anecdote. */
+/** One loss can be bad luck. The same mistake has to happen twice. */
 export const MIN_RECURRING_FAILURES = 2;
 
-/** The holdout window: resolved FILLS (won/lost/expired — `never_triggered`
- *  is not a fill) after approval before the verdict is even computed. */
+/** Trades that were filled after the approval. A plan whose entry was never reached doesn't count. */
 export const HOLDOUT_MIN_FILLS = 6;
 
-/** O-150: the holdout grades only on the EFFECTIVE sample — resolved fills
- *  whose signal windows overlap rode the same move, so the concurrency-
- *  weighted N_eff, not the raw fill count, must clear this floor before a
- *  promotion is graded or a revert recommended. */
+/** Trades that overlap in time rode the same move, so they count as fewer. */
 export const MIN_HOLDOUT_SAMPLE = 6;
 
 /** Post-approval hit-rate regression, in probability points, that flips the
@@ -106,19 +40,17 @@ export const MIN_HOLDOUT_SAMPLE = 6;
  *  sample, so the bar is deliberately high. */
 export const HOLDOUT_REGRESSION_PP = 0.10;
 
-/** The ONE prompt block this pass may propose revisions to. It governs the
- *  risk rules every analysis seat reads (entry/stop/sizing) — the entry-time
- *  decisions the evidence can actually indict. Widening this list is a
- *  product decision, not a code change. */
+/**
+ * The only part of the prompt that this may change: the rules for entry, stop and size. Adding another is a product
+ * decision.
+ */
 export const TARGET_PROMPT_ID = 'analysis.risk_rules';
 
 /** Where the signal lookback stops. Failures older than this are stale
  *  evidence for a harness that changes underneath them. */
 const EVIDENCE_WINDOW_MS = 30 * 24 * 3600_000;
 
-/** The parent pool's cap — a lightweight ranked history, not a second
- *  ledger. The self-change ledger keeps the full audit; the pool keeps the
- *  rollback candidates. */
+/** Only earlier versions to go back to. The full history is in the self-change ledger. */
 export const PARENT_POOL_MAX = 8;
 
 /** A recipe needs this many graded fills before its hit rate may indict it
@@ -135,7 +67,7 @@ export type HarnessFailureKind =
 export interface HarnessFailureEvidence {
     id: string;
     source: 'signal' | 'journal';
-    /** The measured, entry-knowable fact — verbatim, for the card. */
+    /** What was measured, for the card. */
     fact: string;
     outcome: 'LOSS' | 'loss';
     at: number;
@@ -150,18 +82,16 @@ export interface HarnessHoldoutState {
     expired: number;
     hitRate: number | null;
     evaluatedAt?: string;
-    /** O-150: the overlap-weighted sample the grading is gated on — rawN is
-     *  the resolved fill count, nEffective the concurrency-weighted read. */
+    /** `rawN` counts the trades. `nEffective` counts overlapping trades as fewer. */
     uniqueness?: { rawN: number; nEffective: number };
 }
 
-/** One ranked rollback candidate: a previously approved harness revision
- *  with its measured post-approval holdout delta vs its own baseline. */
+/** An approved version, and how the trades after it did against those before. */
 export interface HarnessParent {
     /** The proposal id this parent was approved from. */
     id: string;
     promptId: string;
-    /** The FULL approved block text — what a rollback restores. */
+    /** The full text, for going back to it. */
     text: string;
     kind: HarnessFailureKind;
     approvedAt: string;
@@ -176,8 +106,7 @@ export interface HarnessParent {
     status: 'measuring' | 'graded' | 'reverted';
 }
 
-/** The map-reduce diagnosis the card prints — the evidence's shape, not a
- *  prose wall. Optional on stored rows (pre-upgrade proposals lack it). */
+/** What the evidence looks like, for the card. Older proposals don't have it. */
 export interface HarnessDiagnosis {
     sessions: number;
     fills: number;
@@ -192,8 +121,7 @@ export interface HarnessDiagnosis {
 export interface HarnessOptimizationState {
     /** ISO timestamp of the last PASS that looked (due-check clock). */
     lastPassAt: string;
-    /** At most ONE proposal is live at a time (pending, approved or
-     *  revert-recommended) — the newest row wins the slot. */
+    /** One at a time. */
     proposal?: {
         id: string;
         status: HarnessProposalStatus;
@@ -209,7 +137,7 @@ export interface HarnessOptimizationState {
         evidence: HarnessFailureEvidence[];
         createdAt: string;
         baseline: { hitRate: number | null; samples: number };
-        /** Set on approval — the SelfChangeLedger row id (1-tap revert reads it). */
+        /** The row in the ledger, for undoing it. */
         ledgerId?: string;
         approvedAt?: string;
         holdout?: HarnessHoldoutState;
@@ -221,7 +149,7 @@ export interface HarnessOptimizationState {
     /** Proposal history the slot's one-at-a-time rule does not erase (newest
      *  last, capped). Terminal rows only. */
     history?: Array<{ id: string; status: 'approved' | 'dismissed' | 'revert-recommended'; decidedAt: string; kind: HarnessFailureKind; ledgerId?: string }>;
-    /** The ranked parent pool — approved revisions with measured deltas. */
+    /** Earlier versions, best first. */
     parentPool?: HarnessParent[];
 }
 
@@ -242,9 +170,7 @@ const saveState = async (username: string, state: HarnessOptimizationState): Pro
     await setPreferenceObject(keyFor(username), state);
 };
 
-/** The stored state for the Journal card (null when the pass never ran and
- *  no parent pool exists — the card renders the pool even between proposals,
- *  because a rollback is the trader's to make at any time). */
+/** For the card in the Journal. Null when nothing was proposed yet. */
 export const loadHarnessOptimizationState = async (username: string): Promise<HarnessOptimizationState | null> => {
     try {
         const s = await getPreferenceObject<HarnessOptimizationState>(keyFor(username));
@@ -254,8 +180,6 @@ export const loadHarnessOptimizationState = async (username: string): Promise<Ha
         return null;
     }
 };
-
-// ─── Step 1 (MAP per trade): resolution summaries ──────────────────────────
 
 export interface ResolutionSummary {
     id: string;
@@ -290,13 +214,7 @@ const sessionKeyOf = (ms: number): string => new Date(ms).toISOString().slice(0,
 /** Regime words that mean "the tape was ranging/compressed at entry". */
 const RANGE_REGIME_WORDS = new Set(['range', 'ranging', 'compressed', 'compression', 'neutral']);
 
-/**
- * STEP 1 — one compact summary per resolved fill in the window. Real
- * evidence only: a simulated paper fill is excluded outright (its outcome
- * is about the fill model, not the market). Pure given its inputs; the
- * schema-presence reader is injected so the contract check can pin the
- * shape without a notebook.
- */
+/** A short summary per filled trade. Simulated trades are left out, because they say little about the market. */
 export const summarizeResolutions = (
     trades: LoggedTrade[],
     signals: SignalRowLike[],
@@ -347,10 +265,7 @@ export const summarizeResolutions = (
     return out.sort((a, b) => b.at - a.at);
 };
 
-/** The per-trade kind detection — ONE source for the placement kinds and
- *  the regime/schema memory-policy kinds. Only a LOSS carries a failure
- *  kind: a win, or an expired fill that closed at/above zero, is not
- *  evidence against the harness (the pre-upgrade floor, preserved). */
+/** Only a loss shows a mistake. */
 export const kindsForSummary = (s: ResolutionSummary): HarnessFailureKind[] => {
     const isLoss = !s.won && (s.outcomeR === null || s.outcomeR < 0);
     if (!isLoss) return [];
@@ -364,8 +279,6 @@ export const kindsForSummary = (s: ResolutionSummary): HarnessFailureKind[] => {
     return kinds;
 };
 
-// ─── Step 2 (MAP per session): run diagnoses ───────────────────────────────
-
 export interface SessionDiagnosis {
     sessionKey: string;
     fills: number;
@@ -373,12 +286,11 @@ export interface SessionDiagnosis {
     lost: number;
     hitRate: number | null;
     kindCounts: Partial<Record<HarnessFailureKind, number>>;
-    /** Per-recipe fill counts — the attribution half of the blind-spot read. */
     recipeFills: Partial<Record<NonNullable<ResolutionSummary['recipeId']>, { fills: number; won: number }>>;
     coins: string[];
 }
 
-/** STEP 2 — group the summaries by session and diagnose each run. */
+/** Groups the trades by chat and looks at each group. */
 export const diagnoseSessions = (summaries: ResolutionSummary[]): SessionDiagnosis[] => {
     const bySession = new Map<string, ResolutionSummary[]>();
     for (const s of summaries) {
@@ -412,13 +324,11 @@ export const diagnoseSessions = (summaries: ResolutionSummary[]): SessionDiagnos
     return out.sort((a, b) => a.sessionKey.localeCompare(b.sessionKey));
 };
 
-// ─── Step 3 (REDUCE across sessions): consolidation ────────────────────────
-
 export interface HarnessCandidate {
     kind: HarnessFailureKind;
     evidence: HarnessFailureEvidence[];
     lastAt: number;
-    /** The sessions the kind appeared in — the cross-session spread. */
+    /** The chats in which it happened. */
     sessionSpread: string[];
     /** recipe-blindspot only: the measured recipe stats. */
     recipeStats?: { recipeId: string; fills: number; hitRate: number; baseRate: number };
@@ -443,10 +353,8 @@ const factFor = (s: ResolutionSummary, kind: HarnessFailureKind): string => {
 };
 
 /**
- * STEP 3 — consolidate the session diagnoses into proposal candidates.
- * The placement + regime + schema kinds qualify at the N ≥ 2 floor; the
- * recipe blind spot needs its own small-sample floor and a measured gap
- * against the window's base rate. Most recent qualifying kind first.
+ * Turns the groups into possible proposals, newest first. A mistake must have happened twice. A weak spot in what the
+ * model was shown needs more trades and a clear gap to the average.
  */
 export const consolidateDiagnoses = (
     diagnoses: SessionDiagnosis[],
@@ -507,11 +415,9 @@ export const consolidateDiagnoses = (
     return candidates.sort((a, b) => b.lastAt - a.lastAt);
 };
 
-// ─── The rule lines (one per kind) ─────────────────────────────────────────
-
 interface KindSpec {
     kind: HarnessFailureKind;
-    /** The appended rule line — the WHOLE revision (one concrete edit). */
+    /** The line that is added to the rules. */
     ruleLine: string;
     /** Why this outcome indicts an entry-time decision. */
     rationale: string;
@@ -550,10 +456,7 @@ const KIND_SPECS: Record<HarnessFailureKind, KindSpec> = {
     },
 };
 
-/** Collect the failure kinds that meet the N ≥ 2 floor in the evidence
- *  window, most recent first. Exported for the contract check — the
- *  pre-upgrade placement-kind shape, now derived from the SAME per-trade
- *  detection the map-reduce uses (one source, two views). */
+/** The mistakes that happened often enough, newest first. */
 export const collectFailureKinds = (
     trades: LoggedTrade[],
     signals: Array<{ signal: { id: string; coin: string; direction: string; emittedAt: number }; resolution?: { status: string; outcomeR: number; entryOpenR?: number; gapAdjusted?: boolean; at: number } | undefined }>,
@@ -581,8 +484,6 @@ export const collectFailureKinds = (
         .sort((a, b) => b.lastAt - a.lastAt);
 };
 
-// ─── Baseline + holdout ─────────────────────────────────────────────────────
-
 interface FillRow { status: string; outcomeR: number; at: number; exitAt?: number }
 
 const hitRateOf = (fills: FillRow[]): number | null => {
@@ -592,9 +493,7 @@ const hitRateOf = (fills: FillRow[]): number | null => {
     return won / graded.length;
 };
 
-/** The pre-approval baseline: hit rate over resolved fills INSIDE the same
- *  window the failures came from. Null when nothing has filled (thin) — the
- *  proposal may still stand, and the holdout verdict waits for a baseline. */
+/** The win rate over the same time as the mistakes. Null without a filled trade. */
 export const baselineHitRate = (signals: Array<{ signal?: { expiresAt?: number }; resolution?: FillRow | undefined }>, now = Date.now()): { hitRate: number | null; samples: number } => {
     const cutoff = now - EVIDENCE_WINDOW_MS;
     const fills = signals
@@ -603,11 +502,7 @@ export const baselineHitRate = (signals: Array<{ signal?: { expiresAt?: number }
     return { hitRate: hitRateOf(fills), samples: fills.length };
 };
 
-// ─── The parent pool ────────────────────────────────────────────────────────
-
-/** Rank: graded parents by measured delta (best first), ties by recency.
- *  A reverted parent keeps its measured delta — it is still a candidate;
- *  "reverted" says it is not live, not that it was wrong. */
+/** Best first, and the newest first when equal. A version that was undone stays in the list. */
 export const rankParents = (pool: HarnessParent[]): HarnessParent[] =>
     [...pool]
         .filter(p => p.deltaPp !== null)
@@ -615,8 +510,7 @@ export const rankParents = (pool: HarnessParent[]): HarnessParent[] =>
 
 export const gradeParent = (p: HarnessParent): void => {
     if (p.holdout && p.holdout.fills >= HOLDOUT_MIN_FILLS
-        // O-150: a holdout crowded with overlapping signals is ONE
-        // observation repeated — it never grades a promotion or a revert.
+        // Many trades on one move are one observation.
         && (p.holdout.uniqueness?.nEffective ?? 0) >= MIN_HOLDOUT_SAMPLE
         && p.holdout.hitRate !== null && p.baseline.hitRate !== null) {
         p.deltaPp = Math.round((p.holdout.hitRate - p.baseline.hitRate) * 100);
@@ -630,7 +524,7 @@ export const gradeParent = (p: HarnessParent): void => {
 const schemaPresenceReader = (coin: string, atMs: number): boolean => {
     try {
         const clean = (coin || '').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
-        if (!clean) return true; // no coin named — nothing to indict
+        if (!clean) return true; // No coin was named.
         const { files, folders } = getMemoryFiles();
         const folder = folders.find(f => f.name === MARKET_SCHEMA_FOLDER);
         if (!folder) return false;
@@ -645,12 +539,7 @@ const schemaPresenceReader = (coin: string, atMs: number): boolean => {
     }
 };
 
-// ─── The pass ───────────────────────────────────────────────────────────────
-
-/** Run one pass. Best-effort, deterministic, no model call: it reads the
- *  ledger, the journal and the registry. Due every
- *  HARNESS_OPTIMIZATION_INTERVAL_MS; skips while a proposal is live or under
- *  holdout. Returns the state (or null when nothing ran / nothing changed). */
+/** One run, without a model. Null when nothing was due or nothing changed. */
 export const runHarnessOptimizationPass = async (
     username: string = getActiveUsername(),
     trades: LoggedTrade[] = [],
@@ -685,10 +574,7 @@ export const runHarnessOptimizationPass = async (
                 fills: holdoutFills, won, lost, expired, hitRate: hitRateOf(post),
                 uniqueness: { rawN: holdoutUniqueness.rawN, nEffective: holdoutUniqueness.nEffective },
             };
-            // Wave C / O-150: the holdout is graded on the EFFECTIVE sample —
-            // overlapping resolved signals (one move, many signals) are one
-            // observation, so a crowded window cannot trigger a revert. Both
-            // counts are stored on the row so the card can show them.
+            // Both counts are saved, so that the card can show them.
             const parent = (state.parentPool ?? []).find(x => x.id === p.id);
             if (parent) {
                 parent.holdout = { ...p.holdout };
@@ -710,8 +596,7 @@ export const runHarnessOptimizationPass = async (
         }
     }
 
-    // 2. One live proposal at a time — pending, approved or measuring all
-    //    occupy the slot.
+    // One proposal at a time.
     if (state.proposal && (state.proposal.status === 'pending' || state.proposal.status === 'approved'
         || state.proposal.status === 'revert-recommended')) {
         await saveState(username, state);
@@ -729,9 +614,7 @@ export const runHarnessOptimizationPass = async (
         return null;
     }
 
-    // 4. ONE proposal: the most recent qualifying kind. The revision is the
-    //    rule line appended to the LIVE block text — a concrete, diffable
-    //    edit to a NAMED prompt block.
+    // The newest mistake. Its line goes at the end of the current rules.
     const cand = candidates[0];
     const spec = KIND_SPECS[cand.kind];
     const entry = PROMPT_REGISTRY.find(p => p.id === TARGET_PROMPT_ID);
@@ -743,9 +626,7 @@ export const runHarnessOptimizationPass = async (
     const after = `${before.trimEnd()}\n\n${spec.ruleLine}`;
     const baseline = baselineHitRate(rows, now);
 
-    // schema-gap: the missing facts are notebook maintenance — backfill the
-    // indicted coins' schemas now (bounded, the OFFLOAD discipline). The
-    // PROMPT rule still waits for the trader's tap.
+    // The missing facts about a coin are added now. The new rule still waits for the trader.
     if (cand.kind === 'schema-gap') {
         const gapCoins = [...new Set(summaries
             .filter(s => !s.won && s.schemaPresentAtDecision === false)
@@ -819,13 +700,10 @@ export const runHarnessOptimizationPass = async (
     return state;
 };
 
-// ─── The trader's decisions ─────────────────────────────────────────────────
-
-/** Approve: the ONE path from card to prompt. Calls
- *  `SelfModificationService › proposePromptChange` — applied, ledgered with
- *  the previous text, revertible — and stamps the holdout clock. The self-mod
- *  rails still own the gate: with the mode OFF this refuses and the card
- *  shows why. The approved revision enters the ranked parent pool. */
+/**
+ * The only way from the card into the prompt, and it can be undone. With self-changes turned off it refuses and says
+ * why.
+ */
 export const approveHarnessRevision = async (
     username: string = getActiveUsername(),
 ): Promise<{ ok: boolean; error?: string }> => {
@@ -863,8 +741,7 @@ export const approveHarnessRevision = async (
 /** Dismiss: the trader said no. The row is kept in history, not erased. */
 export const dismissHarnessRevision = async (
     username: string = getActiveUsername(),
-    /** Optional WHY / WHICH MODEL. There is NO model id available in this
-     *  module — `modelId` is only ever injected by the caller, never invented. */
+    /** The model's name comes from the caller. It is never guessed. */
     provenance?: ProvenanceInput,
 ): Promise<{ ok: boolean; error?: string }> => {
     if (!username) return { ok: false, error: 'no active trader' };
@@ -872,9 +749,7 @@ export const dismissHarnessRevision = async (
     const p = state.proposal;
     if (!p || p.status !== 'pending') return { ok: false, error: 'no pending proposal to dismiss' };
     p.status = 'dismissed';
-    // DURABLE REFUSAL: the same O-150 rule must not be re-proposed in a later
-    // session just because the evidence window slid forward. The fingerprint
-    // is semantic (kind + target + rule text), not the proposal id.
+    // A refused rule isn't proposed again. It is recognized by its content, because a new proposal gets a new id.
     try {
         const { recordRejectedFingerprint } = await import('../learning/rejectedFingerprints');
         await recordRejectedFingerprint(
@@ -882,8 +757,7 @@ export const dismissHarnessRevision = async (
             'proposal_reject',
             `O-150 ${String(p.kind ?? 'rule')} revision dismissed`,
             username,
-            // Provenance is a wrapper ONLY — `modelId` is injected by the
-            // caller (never inferred here) and nothing here touches the hash.
+            // Doesn't change the hash.
             provenance ? { provenance } : undefined,
         );
     } catch { /* a fingerprint write never blocks the trader's dismissal */ }
@@ -896,9 +770,7 @@ export const dismissHarnessRevision = async (
     return { ok: true };
 };
 
-/** Revert (the card's button on a revert-recommended row, or the trader's own
- *  judgement): calls the ledger's revert — the previous prompt text returns.
- *  The matching parent's holdout freezes at this moment and grades if it can. */
+/** Brings back the earlier text and ends the measurement. */
 export const revertHarnessRevision = async (
     username: string = getActiveUsername(),
 ): Promise<{ ok: boolean; error?: string }> => {
@@ -926,16 +798,8 @@ export const revertHarnessRevision = async (
 };
 
 /**
- * ROLLBACK to a ranked parent — the trader's one tap back to the
- * highest-scoring prior harness (or a named one). This is a TRADER decision,
- * not the pass writing: it reverts the live revision through the ledger, then
- * restores the parent's measured text through the same override store the
- * approve path uses, ledgered with the previous text and actor 'owner'.
- *
- * Why not `proposePromptChange` for the restore: its churn rail rests a
- * target for 6h after an agent edit — a regression verdict must be undoable
- * the moment it lands, and an owner undo is not churn. The ledger row still
- * records before/after verbatim; the audit trail is the same shape.
+ * Goes back to the best earlier version, or to a named one, when the trader asks. It doesn't use `proposePromptChange`,
+ * because that one makes a changed text wait 6 hours. The ledger still keeps the text before and after.
  */
 export const rollbackToParent = async (
     username: string = getActiveUsername(),
@@ -954,8 +818,7 @@ export const rollbackToParent = async (
     const live = getPrompt(TARGET_PROMPT_ID, fallback);
     if (live === target.text) return { ok: false, error: 'that parent is already the live harness text' };
 
-    // 1. Revert the live revision (if any) through the ledger — the override
-    //    resets to the registry fallback, the row records the undo.
+    // First undo the current change.
     const p = state.proposal;
     if (p?.ledgerId && (p.status === 'approved' || p.status === 'revert-recommended')) {
         const { revertSelfChange } = await import('./SelfModificationService');
@@ -974,17 +837,14 @@ export const rollbackToParent = async (
         state.proposal = undefined;
     }
 
-    // 1b. Any OTHER live prompt row on the target (a prior owner rollback,
-    //     an agent edit the proposal slot no longer names) reverts too —
-    //     the ledger must not carry two 'active' rows for one live text.
+    // Then undo any other change to the same text. The ledger must not show two active ones.
     const { revertSelfChange: revertRow } = await import('./SelfModificationService');
     for (const row of liveSelfChanges().filter(r => r.target === `prompt:${TARGET_PROMPT_ID}`)) {
         const res = await revertRow(row.id, 'owner', { username, note: `reverted for parent-pool rollback to ${target.id}` });
         if (!res.ok) console.warn('[HarnessOpt] rollback could not revert', row.id, res.error);
     }
 
-    // 2. Restore the parent's text — unless the parent IS the registry
-    //    fallback, in which case the reset above already restored it.
+    // Then put the earlier text in place, unless it is the built-in one.
     if (target.text !== fallback) {
         const nowIso = new Date().toISOString();
         const row = SelfChangeSchema.parse({

@@ -1,43 +1,16 @@
 /**
- * reasoningControls — the debate harness's reasoning-effort control plane.
- *
- * Translates ONE harness-level intent ("think hard / think fast") into the
- * per-provider wire knobs every API family actually honors. The repo has NO
- * hardcoded provider doctrine: any model can run on any seat, so translation
- * keys on CAPABILITY CLASSES (how a request is shaped), never on provider
- * identity — a provider id may appear in a `detection` hint only as the
- * evidence that a route was verified against.
- *
- * Wire laws (opengrok F-roads, verified 2026-08-28/29):
- *  - xAI chat_completions: `reasoning_effort` = 'low' | 'medium' | 'high' |
- *    'xhigh' (don't send on grok-4-fast or the request 400s — fail closed).
- *  - GLM chat_completions (z-ai): `thinking: { type: 'enabled' | 'disabled' }`
- *    and a literal-string `thinking_effort` ("max" is a real value, not a
- *    typo) — `thinking.type: 'disabled'` is how a thinking-default model is
- *    told to stop burning budget on 60-word clarifications.
- *  - DeepSeek chat_completions: `thinking` is top-level JSON with the same
- *    enabled/disabled shape, plus `reasoning_effort`; long thinking bodies
- *    need a raised max_tokens floor.
- *  - Anthropic messages: thinking is POLICY-OWNED — `thinking` and
- *    `output_config.effort` are decided in shared/claudeRequestPolicy.cjs
- *    (adaptive on the current models, `budget_tokens` on the older ones) and
- *    applied by anthropicRequest.ts, the dev proxy and the Rust port, never here.
- *  - OpenAI responses: `reasoning: { effort }` = 'low' | 'medium' | 'high'.
- *  - Google generateContent: no effort knob — fail closed (no body change).
- *
- * Fail-closed doctrine: an unknown provider/model combination produces NO
- * body change and an audit label saying why — a 200-accepted-but-ignored
- * knob is indistinguishable from a no-op at the provider, so every applied
- * route is also logged for P5's runStats audit and P6's behavior probes.
- *
- * Knob coexistence note: the transport's
- * requestReasoningSideChannel separately sets `include_reasoning: true`
- * on openrouter/deepseek/groq/together/fireworks/siliconflow hosts. On a
- * deepSeek-detected chat_completions provider BOTH `thinking` (here) and
- * `include_reasoning` (there) can land in one body — gateways that ignore
- * unknown fields are unaffected, and gateways that reject them surface as
- * a probe rejection (hard evidence, correctly pinned). Not a collision to
- * fix; a probe reading it as one would be wrong.
+ * Turns one effort setting ("think hard", "think fast") into the fields each kind of API understands. The choice
+ * depends on how a request is built, not on the provider's name.
+ * - xAI: `reasoning_effort` low to xhigh. grok-4-fast answers it with a 400, so it gets none.
+ * - GLM: `thinking.type` enabled or disabled, and `thinking_effort` as text ("max" is a real value).
+ * - DeepSeek: the same `thinking`, plus `reasoning_effort`. Long thinking needs a higher max_tokens.
+ * - Anthropic: decided in shared/claudeRequestPolicy.cjs, not here.
+ * - OpenAI responses: `reasoning.effort` low, medium or high.
+ * - Google: no such setting.
+ * An unknown combination changes nothing, and the audit says why. A provider may accept a field and ignore it, so every
+ * applied one is logged too.
+ * `include_reasoning`, which the transport sets for some gateways, can be in the same request as `thinking`. That is
+ * fine.
  */
 
 import type { ProviderConfig, ReasoningEffort, WireAuditEntry } from '../../types/provider';
@@ -45,70 +18,47 @@ import type { ChatRequestOptions } from './GenericProviderService';
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { classifyReasoningGateway } from '../../../shared/providerRequestPolicy.cjs';
 
-/** The audit shape lives in the wire vocabulary (`types/provider.ts`) because
- *  the answer's row has to carry it — a turn that returned no trace has to be
- *  able to say WHY, and that fact outlives the request. This module owns the
- *  DECISION that produces it and re-exports the type, so there is one shape
- *  and not one per layer that mentions it. */
+/** The type lives in types/provider.ts because the stored answer carries it too. */
 export type { WireAuditEntry, WireAuditRoute } from '../../types/provider';
 
-// ─── Effort tiers ──────────────────────────────────────────────────────────
-
-/** Harness-level reasoning effort. 'auto' = no override (legacy behavior).
- *  'off' = explicitly ask the model NOT to think (composer toggle): routed
- *  per capability class (Anthropic skips the thinking block, GLM/DeepSeek
- *  send thinking:disabled, the rest step to the lowest effort).
- *
- *  The UNION lives in `types/provider.ts` — a `Message` and a stored chat
- *  entry both carry the tier that produced them, and the wire vocabulary is
- *  the one place both can reach. Re-exported here so every existing
- *  `from './reasoningControls'` import still resolves to the same union. */
+/**
+ * 'auto' changes nothing. 'off' asks the model not to think: Anthropic gets no thinking block, GLM and DeepSeek get
+ * `disabled`, the rest get the lowest effort.
+ */
 export type { ReasoningEffort };
 
-/** Role→effort schedule (P2). Openings reason hard; quick answers don't. */
+/** How hard each task thinks. */
 export const EFFORT_BY_TASK = {
-    /** Analyst opening statements — the heavy reasoning phase. */
+    /** Opening statements. */
     analysis: 'high',
-    /** Rebuttal rounds — keep depth, the seat must argue its case. */
+    /** Rebuttals. */
     rebuttal: 'high',
-    /** Moderator final verdict — the run's single most important output. */
+    /** The final verdict, the most important answer of a run. */
     moderatorVerdict: 'max',
-    /** Clarification answers — 60-100 words; thinking-default models must
-     *  not spend a full thinking budget on them. */
+    /** Answers of 60 to 100 words. */
     clarification: 'low',
     /** Casual chat / bot 1:1 replies. */
     chat: 'low',
-    /** Any turn that can call `present_trade` — the Agents surface and the dock.
-     *  This is the one output that moves money; it must not be the cheapest
-     *  tier in the schedule (E-39). A trader's explicit composer pick still
-     *  wins over this default. */
+    /** Any turn that can present a trade. The trader's own choice in the composer still wins. */
     tradingDecision: 'high',
     /** Isolated adversarial verifier pass triggered when >= 2 conflict flags fire. */
     adversary: 'high',
     /** A scheduled run that can present a plan. Nobody is watching it decide,
      *  so it gets the top tier in the schedule. */
     automatedTradingDecision: 'max',
-    /** Post-mortem reports — structured, but not exploratory. */
     postMortem: 'medium',
     /** Vision/OCR structured extraction. */
     ocr: 'low',
-    /** Reformatting one skill into the SKILL.md shape — structured, and the
-     *  output is a document the model must reproduce faithfully, so it is not
-     *  a quick tier. */
+    /** The model must reproduce the document exactly. */
     skillFormat: 'medium',
 } as const;
 
 export type EffortTask = keyof typeof EFFORT_BY_TASK;
 
-/** Composer speed profile (Fast/Quality toggle): 'quality' keeps the
- *  built-in role→effort schedule; 'fast' steps every task ONE tier down
- *  (max→high, high→medium, medium→low; already-low quick tiers never drop
- *  further, and 'auto' passes through untouched). */
+/** The Fast/Quality switch: 'fast' lowers every task by one step, but never below 'low'. 'auto' stays as it is. */
 export type EffortProfile = 'fast' | 'quality';
 
-/** One tier down the ladder. Exported because a turn that just ran out of
- *  thinking room needs the same step the Fast/Quality dial uses — a second
- *  ladder would drift from this one the first time a tier is added. */
+/** One step lower. Also used when a turn ran out of room while thinking. */
 export const stepEffortDown = (e: ReasoningEffort): ReasoningEffort =>
     e === 'max' ? 'high' : e === 'high' ? 'medium' : e === 'medium' ? 'low' : e;
 
@@ -124,22 +74,11 @@ export const effortForTask = (
 };
 
 /**
- * A composer's stored tier → the tier sent on the wire. `'auto'` (and an
- * unset value) means "whatever this task defaults to", so the historical
- * chat behavior; any real tier passes through untouched.
- *
- * Both chat transports need exactly this mapping — the dock's seat turn
- * (`chatTurnRunner`) and the Agents surface's casual turn
- * (`GenericAnalysisService.streamQuickResponse`) — and they now share ONE
- * session row for the choice, so the rule lives beside the schedule it
- * consults rather than in whichever file asked for it first. Two copies is
- * how one surface starts answering with reasoning and the other without it
- * while showing the same label.
+ * The effort to send for the composer's choice. 'auto' or nothing means the default of the task. Chat and dock both use
+ * this.
  */
 export const resolveComposerEffort = (effort?: ReasoningEffort, task: EffortTask = 'chat'): ReasoningEffort =>
     effort && effort !== 'auto' ? effort : effortForTask(task);
-
-// ─── Capability-class detection ────────────────────────────────────────────
 
 export interface WireCapabilities {
     /** xAI reasoning_effort route (low/medium/high/xhigh). */
@@ -157,19 +96,14 @@ export interface WireCapabilities {
     /** Generic OpenAI-compatible chat_completions: no vendor route claims
      *  this shape, but a real tier still maps to a plain `reasoning_effort`. */
     genericEffort: boolean;
-    /** chat_completions json_schema constrained decoding. Host strings are
-     *  evidence provenance (which routes were verified); ProviderConfig
-     *  .jsonSchemaCapable overrides either way. Downstream requests must
-     *  still degrade gracefully — json_object → free text — on a 400. */
+    /**
+     * Whether answers can be forced into a JSON schema. `ProviderConfig.jsonSchemaCapable` wins. On a 400 the caller
+     * must fall back to `json_object` and then to plain text.
+     */
     jsonSchema: boolean;
 }
 
-/**
- * Capability-class detection. Detection by host/model string is EVIDENCE
- * PROVENANCE for which routes were verified — the returned flags are the
- * scope everything downstream keys on (a same-shape model from another
- * vendor that accepts the same body still gets the same treatment).
- */
+/** What this provider and model can do, by host and model name. */
 export const detectWireCapabilities = (
     config: Pick<ProviderConfig, 'baseUrl' | 'apiFormat' | 'selectedModel' | 'jsonSchemaCapable'>,
 ): WireCapabilities => {
@@ -180,10 +114,8 @@ export const detectWireCapabilities = (
     // vendor below: OpenRouter/Kilo receive the gateway knob, not the direct
     // vendor's knob. The URL, not provider id/name, makes that decision.
     const gateway = isChat ? classifyReasoningGateway(config.baseUrl) : null;
-    // grok-4-fast rejects reasoning_effort; the rest of the family honors it.
-    // Match both "xai" and the literal host "x.ai" spellings. The FAMILY
-    // regex is kept separately: a fast model fails the xaiEffort check but
-    // must still never fall through to the generic route.
+    // grok-4-fast refuses `reasoning_effort`, the other Grok models take it. The family is kept apart so that a fast
+    // model doesn't end up on the generic route.
     const xaiFamily = /x\.?ai|grok/.test(host + model);
     const xaiEffort = !gateway && isChat && xaiFamily && !/fast/.test(model);
     // gpt-5 is OpenAI's reasoning model on this transport and takes the
@@ -200,9 +132,7 @@ export const detectWireCapabilities = (
         deepseekThinking,
         anthropicThinking: config.apiFormat === 'messages',
         responsesEffort: config.apiFormat === 'responses',
-        // A chat_completions provider none of the vendor routes above claim
-        // still gets a plain reasoning_effort — the custom/OpenAI-compatible
-        // route. Known-offender exclusion is applied at translation time.
+        // Every other OpenAI-compatible provider gets a plain `reasoning_effort`.
         genericEffort: isChat && (gateway
             ? !(xaiFamily && /fast/.test(model))
             : !xaiFamily && !openaiEffort && !glmThinking && !deepseekThinking),
@@ -215,11 +145,6 @@ export const detectWireCapabilities = (
     };
 };
 
-// ─── Translation ────────────────────────────────────────────────────────────
-
-/** One audit line per call — what the wire actually received and why. The
- *  shape lives in `types/provider.ts`; it is re-exported above. */
-
 export interface ReasoningBodyPatch {
     /** Fields to merge into the request body (empty = fail-closed no-op). */
     patch: Record<string, unknown>;
@@ -227,12 +152,8 @@ export interface ReasoningBodyPatch {
 }
 
 /**
- * Wire-route pin consult (harness-lesson read path). Populated by harnessLessons at
- * module init via registerWireRoutePins — reasoningControls CANNOT import
- * harnessLessons (harnessLessons imports buildReasoningPatch from here;
- * a static cycle would dead-lock module init). A pinned route fails closed
- * regardless of what the detection strings claim: a recorded wire lesson
- * is behavioral evidence that outranks name-based detection.
+ * Routes that a recorded lesson turned off, because the provider refused them. harnessLessons registers this itself,
+ * since importing it here would be a circle.
  */
 type WireRoutePinChecker = (route: WireAuditEntry['route'], providerId: string) => boolean;
 let wireRoutePinChecker: WireRoutePinChecker | null = null;
@@ -244,13 +165,12 @@ const isRoutePinned = (route: WireAuditEntry['route'], providerId: string): bool
 
 /** Map harness tiers onto xAI's 4-level scale. */
 const XAI_EFFORT_MAP: Record<ReasoningEffort, 'low' | 'medium' | 'high' | 'xhigh' | null> = {
-    // 'off' has no wire equivalent — low is the cheapest honest knob.
+    // The lowest value there is; 'off' doesn't exist.
     off: 'low',
     low: 'low',
     medium: 'medium',
     high: 'high',
     max: 'xhigh',
-    // 'auto' sends nothing — preserve the provider default.
     auto: null,
 };
 
@@ -283,11 +203,10 @@ const DEEPSEEK_EFFORT_MAP: Record<ReasoningEffort, string | null> = {
     auto: null,
 };
 
-/** Generic OpenAI-compatible chat_completions gateways accept the common
- *  3-level reasoning_effort scale. 'max' has no portable value above 'high',
- *  so it clamps; 'off'/'auto' are deliberate no-ops (a gateway that does not
- *  advertise a thinking switch must not be told to think less by a field it
- *  may reject). */
+/**
+ * Unknown gateways get only the three common values. 'max' becomes 'high'. 'off' and 'auto' send nothing, because a
+ * gateway may refuse a field it doesn't know.
+ */
 const CUSTOM_EFFORT_MAP: Record<ReasoningEffort, 'low' | 'medium' | 'high' | null> = {
     off: null,
     low: 'low',
@@ -297,17 +216,11 @@ const CUSTOM_EFFORT_MAP: Record<ReasoningEffort, 'low' | 'medium' | 'high' | nul
     auto: null,
 };
 
-/** The audit label is part of the shared wire vocabulary (types/provider.ts),
- *  so wire lessons and the `WireAuditRoute` union agree on one string. */
 const CUSTOM_EFFORT_ROUTE: WireAuditEntry['route'] = 'custom-effort';
 
 /**
- * Translate one effort tier into body fields for ONE capability class route.
- * Returns an empty patch (with the audit reason) when the route does not
- * apply — callers merge at most one route, checked in capability order.
- *
- * The effort parameter must be a REAL tier when translation is wanted;
- * pass 'auto' to explicitly request no body change.
+ * The fields for one effort on one route. Empty, with the reason, when the route doesn't fit. Callers use at most one
+ * route.
  */
 export const buildReasoningPatch = (
     config: Pick<ProviderConfig, 'id' | 'baseUrl' | 'apiFormat' | 'selectedModel' | 'modelOverrides'>,
@@ -409,8 +322,7 @@ export const buildReasoningPatch = (
         if (effort === 'auto') {
             return { patch: {}, audit: { route: 'none', effort, applied: false, reason: 'glm route: effort=auto sends no knob' } };
         }
-        // 'off' and 'low' both switch thinking OFF — 'off' is the composer's
-        // explicit no-think, 'low' is the fast-answer tier.
+        // 'low' also turns thinking off, for fast answers.
         const enabled = effort !== 'low' && effort !== 'off';
         const patch: Record<string, unknown> = { thinking: { type: enabled ? 'enabled' : 'disabled' } };
         const effortValue = GLM_EFFORT_MAP[effort];
@@ -448,9 +360,7 @@ export const buildReasoningPatch = (
         };
     }
     if (caps.anthropicThinking) {
-        // The messages body's thinking settings are policy-owned
-        // (claudeRequestPolicy.cjs). Effort only signals the intended tier;
-        // the policy decides eligibility, and the transport audits what it sent.
+        // claudeRequestPolicy.cjs decides what is sent; this only passes the wish.
         return {
             patch: {},
             audit: {
@@ -501,21 +411,16 @@ export const buildReasoningPatch = (
     return { patch: {}, audit: { route: 'none', effort, applied: false, reason: 'no verified reasoning route for this wire shape (fail closed)' } };
 };
 
-// ─── ChatRequestOptions surface ─────────────────────────────────────────────
-
 declare module './GenericProviderService' {
     interface ChatRequestOptions {
-        /** Harness reasoning tier for this call (P1/P2). 'auto' = legacy. */
+        /** How hard to think in this call. 'auto' changes nothing. */
         reasoningEffort?: ReasoningEffort;
-        /** Audit sink — receives the applied-wire label per call (P5). */
+        /** Gets one entry per call: what was sent. */
         onWireAudit?: (entry: WireAuditEntry) => void;
     }
 }
 
-/**
- * Apply the reasoning patch to a chat-completions params object in place.
- * Returns the audit entry either way (the audit labels every call, applied or not).
- */
+/** Adds the effort's fields to a chat-completions request. The entry comes back whether something was applied or not. */
 export const applyReasoningToChatParams = (
     config: Pick<ProviderConfig, 'id' | 'baseUrl' | 'apiFormat' | 'selectedModel' | 'modelOverrides'>,
     params: Record<string, unknown>,

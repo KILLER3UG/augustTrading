@@ -1,30 +1,10 @@
 /**
- * messageImageStore.ts
- *
- * Out-of-band storage for chart screenshots (base64 dataURLs) attached to
- * user messages. The profile blob (IndexedDB record / SQLite row) used to
- * carry these images inline, which meant every profile save — including the
- * 15s mid-run heartbeat — re-serialized multi-MB of base64 on the main
- * thread. Moving them here keeps the hot save path small.
- *
- * WHERE. On desktop (`window.electronAPI.store`, Tauri or Electron) one atomic
- * JSON file per message: `images/<escaped-conversation>/<escaped-message>`.
- * Off desktop, the dedicated IndexedDB database (`august-msg-images`). The
- * file store is enumerated by prefix for batch rehydration and conversation
- * GC, so no second index file can drift from the bytes.
- *
- * MIGRATION. A message whose file is missing falls back ONCE to the IndexedDB
- * row and writes it to the file, so images stored before the file store
- * existed are still rehydrated and never dropped.
- *
- * Fail-safe contract: image loss is never acceptable. The store only reports
- * success after the durable write commits; dbService strips images from the
- * profile payload ONLY for keys that stored successfully. On any failure the
- * images stay embedded in the profile (legacy behavior) and are still
- * persisted there.
- *
- * Best-effort like persistentCache: private-mode / quota failures degrade to
- * "not stored" and are reported so the caller can fall back.
+ * Stores the chart pictures of messages apart from the profile, so that saving a profile stays fast.
+ * - Desktop: one file per message, `images/<conversation>/<message>`. Elsewhere: the IndexedDB database
+ * `august-msg-images`.
+ * - If a file is missing, the picture is looked up once in IndexedDB and written to the file. Older pictures are there.
+ * - A picture must never be lost. Success is reported only after it is really stored, and only then does dbService take
+ * it out of the profile. Otherwise it stays in the profile.
  */
 
 import { desktopStore, hash32, type DesktopStoreBridge } from './desktopFileStore';
@@ -44,36 +24,14 @@ export interface StoredMessageImages {
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
-// Session cache: saves one IDB round-trip per key on the rehydration path.
-// Bounded LRU — the values are base64 image payloads, so an unbounded Map
-// grew for the whole session (every image ever viewed stayed resident).
-// Map iteration order is insertion order, so re-inserting on read makes the
-// first key the least-recently-used one, evictable when the cap is passed.
-// Eviction only drops the in-memory mirror; the durable row is untouched.
+// Pictures already read, at most 100. The one used longest ago goes first. A Map keeps the order of insertion, so
+// reading one puts it back at the end.
 const SESSION_CACHE_CAP = 100;
 const sessionCache = new Map<string, string[] | null>();
 
-// ── Write short-circuit: cheap payload fingerprints ─────────────────────────
-// dbService.stripMessageImages re-PUTs every stored image on EVERY heavy
-// profile save (1500ms data debounce + 15s mid-run heartbeat) even when the
-// images have not changed, re-serializing multi-MB base64 each time. A tiny
-// fingerprint per key lets putMessageImages skip the durable round-trip
-// when the payload is byte-identical to what this module last committed (or
-// last read back — reads seed the map too, so the first save after a reload
-// short-circuits as well).
-//
-// The fingerprint is NOT a cryptographic hash: first + last 64 characters and
-// the total length of the joined payload. A false match requires two
-// DIFFERENT payloads to agree on head, tail AND length — for real base64
-// image data that is vanishingly unlikely, and the failure mode is bounded
-// (one stale row until the next actual change re-PUTs).
-//
-// Eviction: none, deliberately. An entry exists only for a key this module
-// has written or read, so the map is bounded above by the rows that actually
-// exist in the store (roughly one short string per stored message) — it can
-// never grow past the data it mirrors. Deleting keys (the GC below) purges
-// their fingerprints, and an LRU here could only lose short-circuits, never
-// correctness.
+// A short mark per picture, so that an unchanged one isn't written again with every save. It is the first and last 64
+// characters plus the length, not a real hash, which is enough for pictures. There is one entry per stored message at
+// most, so no limit is needed.
 const FINGERPRINT_HEAD_TAIL = 64;
 const writeFingerprints = new Map<string, string>();
 
@@ -109,10 +67,10 @@ const makeKey = (conversationId: string, messageId: string): string =>
 const conversationRange = (conversationId: string): IDBKeyRange =>
   IDBKeyRange.bound(`${conversationId}${KEY_SEP}`, `${conversationId}${KEY_SEP}\uffff`);
 
-/** Drop one conversation's keys from the in-memory mirrors (read cache +
- *  write fingerprints). Called by the GC so a later re-PUT of the SAME
- *  images (undo of a clear-all, restore of a backup) writes fresh instead of
- *  short-circuiting against a fingerprint whose row no longer exists. */
+/**
+ * Forgets a conversation's pictures and marks. Without this, the same pictures would not be written again after an undo
+ * or a restore.
+ */
 const purgeConversationSessionState = (conversationId: string): void => {
   const prefix = `${conversationId}${KEY_SEP}`;
   for (const key of [...sessionCache.keys()]) {
@@ -123,14 +81,11 @@ const purgeConversationSessionState = (conversationId: string): void => {
   }
 };
 
-// ── Desktop file backing ────────────────────────────────────────────────────
+// Files on the desktop
 
 /**
- * One path segment the desktop file store will accept: every character
- * outside `[A-Za-z0-9._]` becomes `-<hex>`. Unlike `fileKeyFor` the escape
- * marker itself is escaped, so the mapping is injective (`a b` and `a-20b`
- * cannot collide). `--` is impossible in escaped output, which is why it marks
- * the empty name and a truncated segment.
+ * Makes a name safe for a file: every character outside `[A-Za-z0-9._]` becomes `-<hex>`, also the "-" itself, so two
+ * names never become the same. "--" can't occur, so it marks an empty or a cut name.
  */
 const escapeSegment = (raw: string): string => {
   const escaped = raw.replace(/[^A-Za-z0-9._]/g, ch => `-${ch.codePointAt(0)!.toString(16)}`);
@@ -215,7 +170,7 @@ const removeConversationFiles = async (store: DesktopStoreBridge, conversationId
   }
 };
 
-// ── IndexedDB backing ──────────────────────────────────────────────────────
+// IndexedDB
 
 const openDb = (): Promise<IDBDatabase> => {
   if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB unavailable'));
@@ -294,7 +249,7 @@ const deleteIndexedConversations = async (conversationIds: string[]): Promise<vo
   }
 };
 
-// ── Public API ─────────────────────────────────────────────────────────────
+// For other files
 
 /**
  * Store one message's images. Returns true only after the durable write committed.
@@ -307,9 +262,7 @@ export const putMessageImages = async (
   if (!conversationId || !messageId || images.length === 0) return true;
   const key = makeKey(conversationId, messageId);
   const fingerprint = fingerprintImages(images);
-  // Short-circuit: this exact payload already committed to the store from
-  // this session (or was read back from it). Skip the multi-MB put — the
-  // heartbeat/debounced saves hit this path on every unchanged image.
+  // Already stored in this session, so nothing to do.
   if (writeFingerprints.get(key) === fingerprint) {
     cacheSet(key, images); // keep the read cache warm (LRU may have evicted)
     return true;
@@ -317,8 +270,7 @@ export const putMessageImages = async (
   const store = desktopStore();
   if (store) {
     const written = await writeFileRow(store, fileKeyFor(conversationId, messageId), key, images);
-    // Record only after the write COMMITTED — a failed write must be retried
-    // by the next save, and the caller must keep the images inline.
+    // Not stored: the caller keeps the pictures in the profile and tries again.
     if (!written) return false;
     writeFingerprints.set(key, fingerprint);
     cacheSet(key, images);
@@ -333,8 +285,6 @@ export const putMessageImages = async (
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
-    // Record only after the write COMMITTED — a failed write must be retried
-    // by the next save, not short-circuited away.
     writeFingerprints.set(key, fingerprint);
     cacheSet(key, images);
     return true;
@@ -444,20 +394,9 @@ export const getConversationImages = async (
   return result;
 };
 
-// ── Garbage collection ──────────────────────────────────────────────────────
-// The store previously had NO delete path: deleting a conversation (or a
-// whole user) removed the profile rows but left every `convId__msgId` blob
-// in this database forever. dbService calls these when conversations leave
-// the profile — user deletion (after enumerating the conversations first)
-// and profile saves whose conversation list no longer carries previously
-// stored ids.
+// Deleting. dbService calls these when conversations or a whole trader are deleted.
 
-/**
- * Delete every stored image row for ONE conversation. Best-effort like the
- * rest of the module: failures resolve (never reject) and only leak, never
- * corrupt. In-memory mirrors (read cache + write fingerprints) are purged
- * first, so a later re-PUT of the same images writes fresh rows.
- */
+/** Deletes all pictures of one conversation. If that fails, files stay behind, but nothing breaks. */
 export const deleteMessageImages = async (conversationId: string): Promise<void> => {
   if (!conversationId) return;
   purgeConversationSessionState(conversationId);
@@ -466,11 +405,7 @@ export const deleteMessageImages = async (conversationId: string): Promise<void>
   await deleteIndexedConversations([conversationId]);
 };
 
-/**
- * Bulk variant: GC every conversation id (used by profile deletion and by
- * saves that removed several sessions at once). Files are removed per
- * conversation; legacy IndexedDB rows go in ONE transaction.
- */
+/** The same for several conversations at once. */
 export const deleteMessageImagesForConversations = async (conversationIds: string[]): Promise<void> => {
   const ids = [...new Set(conversationIds.filter(Boolean))];
   if (ids.length === 0) return;

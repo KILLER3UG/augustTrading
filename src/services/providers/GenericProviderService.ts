@@ -1,18 +1,7 @@
 /**
- * GenericProviderService — Universal AI provider client supporting 4 API formats.
- *
- * Formats:
- * - chat_completions: OpenAI-compatible /chat/completions (most providers)
- * - messages: Anthropic-style /v1/messages
- * - responses: OpenAI Responses API /responses
- * - google: Gemini generateContent
- *
- * Capabilities:
- * - Non-streaming chat (`sendChatRequest`)
- * - Streaming chat (`streamChatRequest`) — async generator
- * - Multimodal/vision content (image_url parts)
- * - JSON response mode (`response_format: { type: 'json_object' }`)
- * - AbortSignal support
+ * Talks to every AI provider, in four formats: `chat_completions` (OpenAI and most others), `messages` (Anthropic),
+ * `responses` (OpenAI Responses) and `google` (Gemini). With or without streaming, with images, JSON answers and tool
+ * calls.
  */
 
 import OpenAI from 'openai';
@@ -41,11 +30,7 @@ import { anthropicWireAudit, buildAnthropicRequest, readAnthropicToolCalls } fro
 import { joinSystemMessages, toResponsesInput } from './providerRequestMappers';
 import type { WireBody, WireChatChoice, WireChatMessage, WireStreamChunk } from './providerWireShapes';
 import { applyGatewayChatCompletionsCache, resolveCacheTargets } from './cachePolicyCore';
-// Side-effect import: harnessLessons registers the wire-route pin checker
-// into reasoningControls at module init (harness-lesson read path). Importing here (the
-// transport) guarantees the registration happens before any reasoning patch
-// is built. The store never imports the transport back: the probe that sends
-// requests lives in harnessLessonProbe.
+// Must load before the first request: it registers the check that `reasoningControls` uses.
 import '../learning/harnessLessons';
 import { extractFinishReason, FinishReason, normalizeFinishReason, recordFinishReason, truncatesOutput } from '../../utils/finishReason';
 import { compactForWire } from './contextCompact';
@@ -78,20 +63,14 @@ interface ElectronProviderBridge {
         maxTokens?: number;
         temperature?: number;
         jsonMode?: boolean;
-        /** Composer effort tier — the out-of-process transports (Electron
-         *  bridge + dev proxy) gate/scale the Claude thinking block from this
-         *  via shared/providerRequestPolicy.cjs. Without it the proxies could
-         *  only ever use the fixed historical budget and ignored 'off'. */
+        /** How hard the model should think. The desktop and the dev proxy need it to set the thinking budget. */
         reasoningEffort?: NonNullable<ChatRequestOptions['reasoningEffort']>;
         /** Pre-resolved (capability-checked) constrained-decoding schema for
          *  chat_completions; undefined = never send json_schema. */
         jsonSchema?: ChatRequestOptions['jsonSchema'];
         tools?: ChatRequestOptions['tools'];
         toolChoice?: ChatRequestOptions['toolChoice'];
-        /** Effort-derived wire fields (reasoningControls) — merged into the
-         *  request body main-process-side, mirroring the vite proxy's
-         *  reasoningPatch. Without it desktop ran thinking-default gateways
-         *  at their provider default regardless of the composer tier. */
+        /** Fields for the thinking level, added to the request. Without them some gateways think as much as they like. */
         reasoningPatch?: Record<string, unknown>;
         /** Opt into live SSE: main parses the response stream and pushes
          *  deltas over `provider:chunk` while the invoke promise still
@@ -106,10 +85,7 @@ interface ElectronProviderBridge {
         apiKey: string;
         apiFormat: ProviderConfig['apiFormat'];
     }) => Promise<{ ok: boolean; status?: number; body?: string; message?: string }>;
-    // ── App / auto-update / secret-encryption surface (preload.cjs). Declared
-    // here so the ambient Window.electronAPI is complete: consumers (the update
-    // hook, ProviderConfigService) read `window.electronAPI.*` typed instead of
-    // re-casting to `(window as any)`. ──
+    // What the desktop app offers besides providers.
     platform?: string;
     setTitleBarOverlay?: (opts: { color?: string; symbolColor?: string; height?: number }) => Promise<boolean>;
     getVersion?: () => Promise<string>;
@@ -130,9 +106,7 @@ interface ElectronProviderBridge {
     /** safeStorage (OS keychain) encrypt/decrypt for API keys at rest. */
     encryptSecret?: (plaintext: string) => Promise<string | null>;
     decryptSecret?: (payload: string) => Promise<string | null>;
-    /** Repo bridge (preload `repo`) — the model's read/edit/apply access to
-     *  August's own checkout (AUGUSTTRADING_REPO in dev, the self-hosted
-     *  clone in the installed app); the shell enforces the sandbox. */
+    /** Lets the model read and change August's own source code. The desktop app limits what it can reach. */
     repo?: {
         info: () => Promise<{ ok: true; available: boolean; root?: string; reason?: string; serving?: string; servingReason?: string | null } | { ok: false; error: string }>;
         list: (rel?: string) => Promise<{ ok: boolean; path?: string; entries?: Array<{ path: string; dir: boolean }>; error?: string }>;
@@ -143,8 +117,7 @@ interface ElectronProviderBridge {
          *  second call (or `info().setup`) reports its progress. */
         setup: () => Promise<{ ok: boolean; started?: boolean; running?: boolean; root?: string; step?: string | null; note?: string; error?: string; setup?: { running: boolean; step: string | null; ok: boolean | null; error: string | null; output: string | null } }>;
     };
-    /** Outbound MCP host in main (crates/august-runtime/src/mcp.rs). Public shapes only —
-     *  headers/env never cross this bridge. */
+    /** MCP servers run in `crates/august-runtime/src/mcp.rs`. Headers and environment values never come across. */
     mcp?: {
         connect: (config: Record<string, unknown>) => Promise<{ ok: boolean; status?: Record<string, unknown>; error?: string }>;
         disconnect: (id: string) => Promise<{ ok: boolean }>;
@@ -165,9 +138,6 @@ declare global {
     }
 }
 
-// ─── Types ──────────────────────────────────────────────────────────────────
-
-/** A single message part — text or image. */
 export type ContentPart =
     | { type: 'text'; text: string }
     | { type: 'image_url'; image_url: { url: string } };
@@ -212,35 +182,18 @@ export interface ChatRequestOptions {
         };
     }>;
     toolChoice?: 'auto' | 'none' | 'required';
-    /** chat_completions streaming: when the model answers with native tool
-     *  calls, the SSE deltas are accumulated and delivered here ONCE at end
-     *  of stream (complete name + parsed JSON arguments). Text deltas still
-     *  yield normally — the desk-tool loop uses this to stream AND loop. */
+    /** Tool calls in a stream arrive in pieces. They are handed over together at the end. */
     onStreamToolCalls?: (calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>) => void;
-    /** Streaming mid-flight hook: fires as soon as ONE individual tool call's
-     *  arguments finish streaming (Anthropic `content_block_stop`, Responses
-     *  `function_call_arguments.done`, or OpenAI advancing to a later tool
-     *  index). Used to speculatively pre-warm pure read-only cacheable tools
-     *  while the rest of the response is still streaming. */
+    /** Runs as soon as one tool call is complete, so that a lookup can start while the answer is still coming. */
     onStreamToolCallReady?: (call: { id: string; name: string; arguments: Record<string, unknown> }) => void;
-    /** Constrained decoding (chat_completions, capability-gated): sends
-     *  response_format json_schema with the given object-root JSON Schema
-     *  instead of plain json_object. Non-strict — the zod boundary stays
-     *  the validator; a rejected format degrades (json_object → none), it
-     *  never blocks the call. Ignored by the other wire formats. */
+    /**
+     * Asks for JSON of this shape. A provider that refuses it gets a simpler request, and the caller still checks the
+     * result. Only for `chat_completions`.
+     */
     jsonSchema?: { name?: string; schema: Record<string, unknown> };
-    /** The outbound history was compacted to fit this model's context window.
-     *  Fires on the automatic recovery path only (a provider that rejected the
-     *  request and stated its limit), and never mid-stream — a retry happens
-     *  only before the first delta. A caller that paints a transcript should
-     *  show the line: the seat's request lost bytes, and a silent rewrite of
-     *  the trader's own history is the kind of thing this app names. */
+    /** The chat was shortened because the provider refused its length. Show the line, so that the trader knows. */
     onContextCompact?: (line: string) => void;
-    /** Fired before each AUTOMATIC retry wait starts (rate limit / upstream /
-     *  5xx / network, per `retryPolicyCore`), on every transport — buffered
-     *  `withRetry` calls and streaming open-retries alike. A caller paints
-     *  the line (`Rate-limited (HTTP 429) — retrying KiloCode (2/10) in
-     *  2.0s…`); clicking Stop aborts the wait itself. */
+    /** Runs before each wait for another try, so that the chat can show it. A stop ends the wait. */
     onRetryAttempt?: (info: RetryAttemptInfo) => void;
 }
 
@@ -250,8 +203,7 @@ export interface ChatTurnResult {
     toolCalls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
     /** Raw assistant message for appending into a tool loop (chat_completions). */
     assistantMessage?: ChatMessage;
-    /** Why the model stopped, normalized across wire formats. 'unknown' means
-     *  the gateway sent no signal — NOT that it stopped cleanly. */
+    /** `unknown` means that the provider gave no reason. It doesn't mean that the answer is complete. */
     finishReason: FinishReason;
     /** The answer was cut off at the token ceiling. Consumers must not treat a
      *  truncated body as complete: the verdict parser and the CONVICTION probe
@@ -259,15 +211,9 @@ export interface ChatTurnResult {
     truncated: boolean;
 }
 
-/** Report the normalized stop signal: the run-level tally, plus the inline
- *  callback for a caller that needs the value now. There is deliberately no
- *  global listener bus here — the tally and the callback are the two readers,
- *  and a third (a subscriber list nothing ever subscribed to) is how this file
- *  grew write-only code once before. */
+/** Reports why the model stopped, to the caller and to the count of the run. */
 function reportFinishReason(_config: ProviderConfig, reason: FinishReason, options?: ChatRequestOptions): void {
-    // The per-run sink wins: a run must only ever count its OWN requests. The
-    // global tally stays as the fallback for a transport nobody bracketed
-    // (the 2026-10-27 audit L-7).
+    // Each run counts only its own requests.
     if (options?.onFinishReason) options.onFinishReason(reason);
     else recordFinishReason(reason);
     // The sink was called above; a second call doubled every run's tally.
@@ -311,10 +257,7 @@ function reportUsage(
     const usage = extractTokenUsage(data);
     if (!usage) return;
     options?.onUsage?.(usage);
-    // Calibrate the context-budget estimator against this provider's OWN count.
-    // `utils/tokenEstimate` deliberately over-estimates in the absence of data;
-    // once a gateway reports real prompt tokens there is no reason to keep
-    // guessing, and a mis-guess costs either truncated memory or a 4xx.
+    // Compares the estimate of the tokens with what the provider counted, so that the next estimate is better.
     if (messages?.length && usage.promptTokens > 0) {
         observePromptRatio(usage.promptTokens, messageTextLength(messages));
     }
@@ -324,19 +267,11 @@ function reportUsageDirect(
     _config: ProviderConfig,
     usage: TokenUsage | undefined,
     options?: ChatRequestOptions,
-    /** Every Electron chat call takes the bridge and lands here, so without
-     *  this the context-budget estimator was never calibrated on the shipped
-     *  desktop app — only on web, which uses `reportUsage` instead. */
+    /** Needed on the desktop, where `reportUsage` isn't called. */
     messages?: ChatMessage[],
 ): void {
     if (!usage) return;
-    // Coerce, don't just pass through. A truthy object with missing or
-    // non-numeric fields (an un-normalized snake_case payload from a transport,
-    // or any future one) used to reach mergeTokenUsage, where `0 + undefined`
-    // produced NaN for the whole run ledger — and `estimateCostUsd(NaN) ?? 0`
-    // then made shouldSkipRemaining() always false, silently disabling the
-    // per-debate spend cap. Normalized upstream AND refused here, so one bad
-    // transport cannot take the cost guard down with it.
+    // A missing number would turn the total into NaN, and then the cost limit would never stop a run.
     const promptTokens = Number(usage.promptTokens);
     const completionTokens = Number(usage.completionTokens);
     if (!Number.isFinite(promptTokens) || !Number.isFinite(completionTokens)) return;
@@ -353,14 +288,7 @@ function reportUsageDirect(
     }
 }
 
-// ─── Thinking / Chain-of-Thought Extraction ──────────────────────────────────
-
-/**
- * Normalize a provider reasoning payload to a string. OpenAI-compatible
- * gateways disagree on the shape: `reasoning_content` (DeepSeek), `reasoning`
- * (Qwen/Kimi), sometimes as an array of strings (`reasoning: ["..."]`).
- * Every variant funnels into the same onReasoning side channel.
- */
+/** Providers send the thinking under different names, as text or as a list. */
 export function extractReasoning(value: unknown): string {
     return extractReasoningPayload(value);
 }
@@ -432,21 +360,7 @@ function deltaVisibleText(delta: { content?: unknown } | undefined): string {
     return out;
 }
 
-// `requestReasoningSideChannel` now lives in shared/providerRequestPolicy.cjs
-// and is imported below. It used to be a private copy HERE, which meant the
-// PACKAGED APP never sent the flag: the dock asks the desktop shell to build
-// the provider request, and the shell had no idea this existed. The same seat
-// therefore returned its thinking on the web and not on the desktop — the
-// Thinking row simply stayed empty, with no error anywhere to explain it. The
-// shared policy module is the one file the renderer and the vite proxy import
-// (the desktop's Rust port, crates/august-core/src/policy.rs, mirrors it).
-
-/**
- * Extract the chain of thought from an Anthropic-style messages response.
- * Thinking arrives as `{type:'thinking', thinking, signature}` content blocks
- * (returned only when the request enabled extended thinking); redacted blocks
- * are surfaced as a marker so the user knows the provider withheld part of it.
- */
+/** A part that the provider hides is shown as a mark. */
 export function extractMessagesThinking(content: unknown): string {
     if (!Array.isArray(content)) return '';
     const parts: string[] = [];
@@ -460,12 +374,7 @@ export function extractMessagesThinking(content: unknown): string {
     return parts.join('\n');
 }
 
-/**
- * Extract the chain of thought from an OpenAI Responses API payload.
- * Reasoning arrives as `output` items of type `reasoning` — full text in
- * `content` (output_text blocks), the public summary in `summary`
- * (summary_text blocks). Both are captured; some gateways emit only one.
- */
+/** The full text or the summary. Some gateways send only one. */
 export function extractResponsesReasoning(output: unknown): string {
     if (!Array.isArray(output)) return '';
     const parts: string[] = [];
@@ -486,17 +395,8 @@ export function extractResponsesReasoning(output: unknown): string {
 }
 
 /**
- * The ONE reader of a provider's raw response body.
- *
- * The localhost dev proxy hands the provider's own JSON back untouched, so
- * both proxy call paths need the same per-format extraction — and they had
- * drifted: the request path joined an array `message.content`, the turn path
- * passed the array itself through as `text`, and only one of them split an
- * inline think block out of the visible answer. One reader means a fifth wire
- * format, or a fix to one of the four, happens in one place.
- *
- * `statedReasoning` is what the proxy itself reported; when it is silent the
- * body is asked, per format, where that provider hides its thinking.
+ * Reads the text and the thinking from a provider's answer, for all four formats. `statedReasoning` is what the proxy
+ * already found.
  */
 export const readWireBody = (
     format: ProviderConfig['apiFormat'],
@@ -526,9 +426,7 @@ export const readWireBody = (
         const reasoning = [rawThinking, stripped.leaked].filter(Boolean).join('\n\n');
         return { text: stripped.visible, reasoning };
     }
-    // chat_completions: the proxy returns `reasoning` itself, so this only
-    // matters when it did not — and the answer may be an array of parts, or
-    // carry an inline think block in the string.
+    // The proxy found no thinking. The answer can be a list of parts or have the thinking inside.
     const message = data.choices?.[0]?.message || {};
     const split = splitChatContent(message.content);
     const nativeReasoning = stated || extractReasoningFields(message);
@@ -538,32 +436,16 @@ export const readWireBody = (
     };
 };
 
-// ─── Dev-proxy routing ───────────────────────────────────────────────────────
-
 /**
- * The vite DEV SERVER is the only runtime that serves /__provider_proxy
- * (it's registered in configureServer). A packaged Capacitor WebView ALSO
- * reports hostname 'localhost' — routing its provider calls to that path
- * POSTed at a non-existent middleware and every call 404'd. Only dev may
- * take the proxy; packaged mobile/web fall through to the direct-call
- * branches. Deliberately NOT a full mirror of ProviderConfigService.fetchProviderCatalog's
- * guard: that one ALSO excludes VITEST, while this one keeps the proxy branch
- * live under tests on purpose — the transport suites (devProxyRouting,
- * providerPayloads, desktopProviderParity) mock fetch and must be able to
- * reach this branch in jsdom, whereas a catalog fetch under vitest has no
- * dev server to talk to at all and must not be attempted.
+ * Only the dev server has this path. The phone app also runs on "localhost", but there the path doesn't exist. Tests
+ * use it on purpose.
  */
 export function usesDevProviderProxy(): boolean {
-    // `import.meta.env` only exists under a bundler (Vite injects it). A
-    // plain-node context — the runtime-wiring E2E harness, a future CLI
-    // runner — has none, and reading `.DEV` off undefined crashed the whole
-    // request instead of just skipping the proxy branch.
+    // Outside of Vite there is no `env`.
     return Boolean(import.meta.env?.DEV)
         && typeof window !== 'undefined'
         && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 }
-
-// ─── URL Normalization Helper ───────────────────────────────────────────────
 
 /**
  * Normalizes base URLs by stripping trailing slashes and format-specific endpoint suffixes.
@@ -582,16 +464,7 @@ export function normalizeBaseUrl(url: string, _format?: string): string {
     return clean;
 }
 
-// ─── Client Factory ─────────────────────────────────────────────────────────
-
-/**
- * Create an OpenAI SDK client for chat_completions providers.
- * maxRetries: 0 — the SDK's own retry loop (default 2) multiplied with the
- * policy budget `withRetry`/`withStreamOpenRetry` run here would send up to
- * 11×N requests to a rate-limited gateway per logical call. Retry/backoff is
- * this module's job (`retryAttemptsForPolicy`); the SDK must make exactly
- * one attempt per call.
- */
+/** The library must not retry by itself, or each of our tries would become several. */
 function createOpenAIClient(config: ProviderConfig): OpenAI {
     return new OpenAI({
         apiKey: config.apiKey?.trim() || 'not-needed',
@@ -601,10 +474,7 @@ function createOpenAIClient(config: ProviderConfig): OpenAI {
     });
 }
 
-/** response_format for chat_completions: constrained json_schema when the
- *  jsonSchema capability class allows it and the caller supplied a schema,
- *  else plain json_object when requested, else none. Rejections are handled
- *  by the degrade chain in chatCompletionsTurn / chatCompletionsStream. */
+/** The shape when the provider supports it, else plain JSON, else nothing. */
 const buildJsonResponseFormat = (
     config: ProviderConfig,
     options?: ChatRequestOptions,
@@ -644,19 +514,8 @@ const degradeResponseFormatOnce = (params: Record<string, unknown>, jsonMode?: b
 };
 
 /**
- * The ordered request bodies to try under a 400/422: the original, then each
- * degradation that actually changes the request — `json_schema` → `json_object`
- * → no `response_format` → no `tools`.
- *
- * Walked as a ladder rather than nested try/catch, because nesting strands a
- * rung behind a guard that stops holding partway down: the plain
- * `jsonMode` + `tools` shape (every desk-tool seat) has its `response_format`
- * deleted by the FIRST step, so a tools rung written inside
- * "…&& fallbackParams.response_format" is unreachable exactly where it is
- * needed. One rule reaches every rung: this body was refused, try the next.
- *
- * Steps that would send the same body again are dropped, so a healthy gateway —
- * and any request with nothing left to drop — still issues exactly one call.
+ * The requests to try one after the other when a provider refuses the first: with the JSON shape, with plain JSON,
+ * without either, and without tools.
  */
 const buildDegradeLadder = (
     params: Record<string, unknown>,
@@ -665,21 +524,12 @@ const buildDegradeLadder = (
     const steps: Record<string, unknown>[] = [{ ...params }];
     const tail = (): Record<string, unknown> => steps[steps.length - 1];
 
-    // A rung is appended only if it is a DIFFERENT request from the one before
-    // it. Comparing serialised content rather than reference identity is what
-    // makes that true: two steps are the same request if they would put the
-    // same body on the wire, whatever objects they were built from.
+    // Two steps with the same content are one request.
     const pushIfDifferent = (candidate: Record<string, unknown>): void => {
         if (JSON.stringify(candidate) !== JSON.stringify(tail())) steps.push(candidate);
     };
 
-    // Each rung below is derived from the step it follows, and the degradation
-    // is applied to a CLONE that is only ever appended. The previous version
-    // read `last()` inside the guard as well as the builder, so whether a rung
-    // existed depended on which rung happened to be last — an evaluation-order
-    // coupling, not a statement about the request. Deriving the guards from the
-    // clone removes that coupling: a rung now exists because the request still
-    // carries the thing being dropped, and for no other reason.
+    // Each step is a copy of the one before, with one thing less.
     if (options?.jsonMode || options?.jsonSchema) {
         // json_schema falls back to json_object; anything else is removed.
         const softened = { ...tail() };
@@ -706,11 +556,7 @@ const buildDegradeLadder = (
         pushIfDifferent(withoutTemp);
     }
 
-    // Finally the tools. Every desk-tool seat reaches this line, and it is the
-    // rung a nested try/catch strands exactly where it is needed — the
-    // jsonMode+tools body has already lost its `response_format` above, so a
-    // tools rung written inside "…&& fallbackParams.response_format" is
-    // unreachable.
+    // Last, without tools.
     const toolless = { ...tail() };
     if (toolless.tools !== undefined) {
         delete toolless.tools;
@@ -720,22 +566,13 @@ const buildDegradeLadder = (
     return steps;
 };
 
-// ─── Timeout & Retry Helpers ────────────────────────────────────────────────
-
 /** Abort a request if it exceeds this wall-clock duration (per attempt). */
 const REQUEST_TIMEOUT_MS = PROVIDER_REQUEST_TIMEOUT_MS;
 
-// Streaming analysis calls (reasoning-heavy models + large prompts) regularly
-// exceed the non-streaming budget — the chain of thought streams first, then
-// the answer. Give streams 5 minutes before declaring a timeout.
+// In a stream the thinking comes first, so it may take longer.
 const STREAM_TIMEOUT_MS = PROVIDER_STREAM_TIMEOUT_MS;
 
-/**
- * Combine the caller's AbortSignal with a strict timeout. A fresh combined
- * signal is created per attempt so a retry gets a full timeout budget.
- * (AbortSignal.timeout / AbortSignal.any are supported in Chromium 103+,
- * Node 20+, and Electron 25+.)
- */
+/** The caller's stop and the time limit together. Each try gets the full time. */
 function withTimeoutSignal(signal?: AbortSignal): AbortSignal {
     const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
@@ -745,8 +582,6 @@ function withStreamTimeoutSignal(signal?: AbortSignal): AbortSignal {
     const timeoutSignal = AbortSignal.timeout(STREAM_TIMEOUT_MS);
     return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 }
-
-// ─── Chat Completions Format ────────────────────────────────────────────────
 
 /** Resolve effective max output tokens, honoring per-model `maxOutputTokens` override. */
 export function resolveEffectiveMaxTokens(config: ProviderConfig, requested?: number): number {
@@ -799,13 +634,7 @@ async function chatCompletionsTurn(
     requestReasoningSideChannel(config, params, options?.reasoningEffort);
     applyReasoningToChatParams(config, params as unknown as Record<string, unknown>, options);
     dropUnsupportedClaudeParams(params as unknown as Record<string, unknown>);
-    // A gateway may refuse the constrained response_format, the tools, or both.
-    // Walk the ladder of progressively less ambitious bodies instead of nesting
-    // one fallback inside another's branch — see buildDegradeLadder for why
-    // nesting strands the tools rung exactly where a desk-tool seat needs it.
-    // Only a 400/422 ("this body was refused") advances it: 429s, 5xx and
-    // network faults propagate untouched so withRetry keeps owning them, and a
-    // healthy gateway still issues exactly one request.
+    // Only a refused request (400 or 422) moves on to the next step. Other errors go to `withRetry`.
     const ladder = buildDegradeLadder(params as unknown as Record<string, unknown>, options);
     let response: OpenAI.Chat.Completions.ChatCompletion | undefined;
     let refusal: unknown;
@@ -946,9 +775,7 @@ async function* chatCompletionsStream(
     }
     const gate = createThinkingStreamGate();
     const toolBuf = new StreamToolCallBuffer();
-    // Chunks carry finish_reason only on the last one, and a stream that dies
-    // mid-flight never yields one — so 'unknown' here genuinely means "no
-    // signal", not "stopped cleanly".
+    // Only the last piece says why the model stopped. A stream that breaks off never does.
     let streamFinish: FinishReason | undefined;
     for await (const chunk of stream) {
         reportUsage(config, chunk, options, messages);
@@ -983,8 +810,6 @@ async function* chatCompletionsStream(
     reportFinishReason(config, streamFinish ?? 'unknown', options);
 }
 
-// ─── Messages Format (Anthropic-style) ──────────────────────────────────────
-
 async function messagesTurn(
     config: ProviderConfig,
     messages: ChatMessage[],
@@ -1007,8 +832,7 @@ async function messagesTurn(
 
     if (!response.ok) {
         const status = response.status;
-        // The trader gets the provider's OWN denial reason, not a paraphrase —
-        // "access denied" without the reason is undiagnosable.
+        // The provider's own words, because "access denied" alone doesn't help.
         const providerMessage = sanitizeProviderText(extractProviderErrorMessage(await response.text()));
         const err = new Error(providerMessage
             ? `${config.name || 'Provider'} (${status}): ${providerMessage}`
@@ -1019,8 +843,6 @@ async function messagesTurn(
     }
 
     const data = await response.json();
-    // Anthropic chain of thought arrives as `thinking` content blocks — forward
-    // it on the same side channel as chat_completions reasoning_content.
     const thinking = extractMessagesThinking(data.content);
     if (thinking) options?.onReasoning?.(thinking);
     reportUsage(config, data, options, messages);
@@ -1042,8 +864,6 @@ async function messagesTurn(
         ...finish,
     };
 }
-
-// ─── Responses Format (OpenAI Responses API) ────────────────────────────────
 
 async function responsesCall(
     config: ProviderConfig,
@@ -1084,13 +904,10 @@ async function responsesCall(
     }
 
     const data = await response.json();
-    // OpenAI Responses API reasoning arrives as `output` items of type
-    // `reasoning` (full text + public summary) — forward on onReasoning.
     const reasoning = extractResponsesReasoning(data.output);
     if (reasoning) options?.onReasoning?.(reasoning);
     reportUsage(config, data, options, messages);
-    // Responses reports a cut-off answer as status:'incomplete' — a success
-    // shaped response that previously parsed as if it were finished.
+    // A cut answer has the status `incomplete` and looks like a success otherwise.
     observeFinishReason(config, data, options);
     if (data.output && Array.isArray(data.output)) {
         const texts: string[] = [];
@@ -1123,10 +940,7 @@ async function googleCall(
         options?.reasoningEffort,
         options?.maxTokens,
     );
-    // The audit must say what the wire received. Effort now scales
-    // thinkingBudget, so reporting route:'none'/applied:false on a call that
-    // is sending a thinkingConfig poisons everything built on the run log —
-    // pinning, calibration and the known-answer probes all read this.
+    // Reports what was really sent, because other parts learn from it.
     options?.onWireAudit?.(geminiThinking
         ? {
             route: 'gemini-thinking',
@@ -1179,30 +993,23 @@ async function googleCall(
     const parsed = parseGeminiResponse(data);
     if (parsed.reasoning) options?.onReasoning?.(parsed.reasoning);
     reportUsage(config, data, options, messages);
-    // Gemini reports MAX_TOKENS per candidate, so a truncated answer still has
-    // a valid candidates[0].content — indistinguishable without this.
+    // A cut answer looks complete otherwise.
     observeFinishReason(config, data, options);
     return parsed.text;
 }
-
-// ─── Universal Dispatchers ──────────────────────────────────────────────────
 
 function assertHasKey(config: ProviderConfig): void {
     assertValidProviderUrl(config.baseUrl);
 }
 
 /**
- * Convert low-level provider/SDK errors into user-safe messages.
- * Raw API error bodies can leak internals (URLs, request dumps), so they are
- * logged for debugging but never surfaced verbatim. The `status` property is
- * preserved so callers can still detect rate limits / quota errors, and abort
- * errors pass through untouched so cancellation keeps working.
+ * Turns an error into a message for the trader. The raw text goes to the log only, because it can hold addresses and
+ * the request. The status stays readable, and a stop is passed on as it is.
  */
-/** The provider's own error message from a response body — the REAL reason a
- *  request failed ("insufficient credits for model X", not a paraphrased
- *  "access denied"). The body is provider-generated and never contains our
- *  key; request headers are never echoed. Best-effort: JSON error-envelope
- *  shapes first (OpenAI / Anthropic / OpenCode / Gemini), then raw text. */
+/**
+ * The provider's own reason from its answer. It never holds our key. Reads the known JSON shapes first, then the plain
+ * text.
+ */
 function extractProviderErrorMessage(bodyText: string): string {
     const text = (bodyText || '').trim();
     if (!text) return '';
@@ -1218,7 +1025,7 @@ function extractProviderErrorMessage(bodyText: string): string {
         for (const c of candidates) {
             if (typeof c === 'string' && c.trim()) return c.trim().slice(0, 400);
         }
-    } catch { /* not JSON — the raw body itself is the message */ }
+    } catch { /* The text itself is the message. */ }
     return text.slice(0, 300);
 }
 
@@ -1233,17 +1040,8 @@ function sanitizeProviderText(text: string): string {
 }
 
 /**
- * The CAUSE chain, flattened to the parts a human needs.
- *
- * Node's fetch hides the actual reason one level down: the top-level message
- * is "fetch failed", and the real answer — "getaddrinfo ENOTFOUND
- * api.example.com", "ECONNREFUSED 127.0.0.1:1", "certificate has expired" —
- * sits in `cause`. A hint built from the top-level message alone names a
- * cause it never read, which is how "could not reach the server" became the
- * whole story when the error could have said WHICH host and WHY.
- *
- * Depth-capped (four) and de-duplicated: a cause chain that loops is a
- * provider's business, not the trader's.
+ * Node hides the real reason, such as "getaddrinfo ENOTFOUND api.example.com", inside `cause`. Goes four levels deep at
+ * most.
  */
 function errorCauseChain(error: unknown): string {
     const parts: string[] = [];
@@ -1262,7 +1060,7 @@ function errorCauseChain(error: unknown): string {
 function toFriendlyProviderError(error: unknown, providerName: string): unknown {
     const err = error as { name?: string; code?: string; status?: number; message?: string };
 
-    // Cancellation — must propagate as-is
+    // A stop is passed on as it is.
     if (err?.name === 'AbortError' || err?.code === 'ABORT_ERR' || err?.name === 'TimeoutError') {
         return error;
     }
@@ -1270,9 +1068,7 @@ function toFriendlyProviderError(error: unknown, providerName: string): unknown 
     const name = providerName || 'Provider';
     const status = typeof err?.status === 'number' ? err.status : undefined;
 
-    // The transport attached the provider's OWN message (sanitized at the
-    // boundary) — that is the real error and it LEADS. The canned sentences
-    // below are only the fallback for a body we could not read.
+    // The provider's own message goes first. The sentences below are for when there is none.
     const real = typeof (err as { providerMessage?: unknown }).providerMessage === 'string'
         ? ((err as { providerMessage?: string }).providerMessage || '').trim()
         : '';
@@ -1282,10 +1078,7 @@ function toFriendlyProviderError(error: unknown, providerName: string): unknown 
         return wrapped;
     }
 
-    // On the desktop bridge, the dev proxy and the OpenAI-SDK path the
-    // provider's own text arrives in err.message (parseProviderErrorBody put
-    // it there on the bridge) with no providerMessage field — the REAL error
-    // leads there too; the canned sentence is only for a generic/empty one.
+    // On some paths the provider's message is in `err.message`.
     const fromMessage = sanitizeProviderText((err?.message || '').trim());
     // "HTTP 400" is the status echoing itself, not a reason.
     const statusEcho = status !== undefined
@@ -1293,8 +1086,7 @@ function toFriendlyProviderError(error: unknown, providerName: string): unknown 
     const messageIsGeneric = !fromMessage
         || statusEcho
         || /request failed/i.test(fromMessage);
-    // The cause chain is the real reason when there is one, and it is
-    // appended to whatever the message said — never instead of it.
+    // Added to the message, never instead of it.
     const causeDetail = errorCauseChain(err);
     // What the wire ACTUALLY said, in one string: the provider's own text
     // (when it said anything) plus the cause underneath it. This is the fact;
@@ -1302,11 +1094,7 @@ function toFriendlyProviderError(error: unknown, providerName: string): unknown 
     const detail = [messageIsGeneric ? '' : fromMessage, causeDetail].filter(Boolean).join(' · ');
 
     let friendly: string;
-    // Every branch names the STATUS it was given, then says what to do about
-    // it. A status the app swallowed and replaced with its own sentence left
-    // the trader guessing which kind of failure they were looking at — and
-    // the status is the part a retry policy, a log line, or a support
-    // conversation needs.
+    // Each sentence names the status and what to do.
     if (status === 401) {
         friendly = messageIsGeneric ? `${name} (HTTP 401): invalid API key. Check your provider settings.`
             : `${name} (HTTP 401): ${fromMessage}`;
@@ -1331,17 +1119,12 @@ function toFriendlyProviderError(error: unknown, providerName: string): unknown 
         if (raw.includes('desktop provider bridge')) {
             friendly = 'Desktop provider bridge is not loaded. Fully quit and restart the Electron app.';
         } else if (raw.includes('aborted') || raw.includes('timed out') || raw.includes('timeout')) {
-            // "The operation was aborted" arrives from the Electron bridge when
-            // the main-process timer (or our per-attempt cap) killed a hung
-            // request — surface it as a timeout, not a mystery abort.
+            // The desktop app reports a request that took too long this way.
             friendly = detail
                 ? `${name}: ${detail} — request timed out. The provider may be overloaded — try again shortly.`
                 : `${name}: request timed out. The provider may be overloaded — try again shortly.`;
         } else if (raw.includes('fetch') || raw.includes('network') || raw.includes('econnrefused') || raw.includes('enotfound') || raw.includes('failed to connect') || raw.includes('certificate') || raw.includes('tls')) {
-            // The REAL error leads — "fetch failed · ENOTFOUND: getaddrinfo
-            // ENOTFOUND api.example.com" — and the advice follows it. The
-            // sentence alone was a guess dressed as a fact: it named no host,
-            // no code, and nothing the trader could act on.
+            // What went wrong first, then the advice.
             friendly = detail
                 ? `${name}: ${detail} — could not reach the server. Check the base URL and your connection.`
                 : `${name}: could not reach the server. Check the base URL and your connection.`;
@@ -1389,10 +1172,7 @@ type StringTransport = (
 const withRequestTimeout = (call: StringTransport): StringTransport =>
     (config, messages, options) => call(config, messages, { ...options, signal: withTimeoutSignal(options?.signal) });
 
-/** The ONE place a wire format names its string transport. It used to be a
- *  switch in one function and a nested ternary in another, which is the shape
- *  where one path learns about a new format and the other silently returns ''.
- *  Keep both call paths going through `stringTransportFor`. */
+/** Which function handles each format. A new format is added here. */
 const STRING_TRANSPORTS: Record<ProviderConfig['apiFormat'], StringTransport> = {
     chat_completions: chatCompletionsCall,
     messages: withRequestTimeout(async (config, messages, options) => (await messagesTurn(config, messages, options)).text),
@@ -1403,8 +1183,7 @@ const STRING_TRANSPORTS: Record<ProviderConfig['apiFormat'], StringTransport> = 
 
 export const stringTransportFor = (format: ProviderConfig['apiFormat']): StringTransport => {
     const call = (STRING_TRANSPORTS as Record<string, StringTransport | undefined>)[format];
-    // Refusing loudly beats the old `: ''` — an unknown format is a bug, and an
-    // empty answer is indistinguishable from a model with nothing to say.
+    // An empty answer would look like a model with nothing to say.
     if (!call) throw new Error(`Unknown API format: ${format}`);
     return call;
 };
@@ -1427,21 +1206,8 @@ export async function sendChatRequest(
 }
 
 /**
- * The one automatic recovery a context-window rejection deserves.
- *
- * Every provider in this app states the window in the rejection it returns for
- * a prompt that does not fit — "maximum context length is 128000 tokens",
- * "prompt is too long: 210000 tokens > 200000 maximum". That number is better
- * evidence than anything the app has: `resolveContextWindow` is otherwise
- * reading a field the trader typed, a value `/models` reported, or the 1M
- * default, and the default is deliberately optimistic. So on this one error the
- * wire teaches the app its own assumption, and the turn is retried once against
- * a history compacted to the limit that was just stated.
- *
- * Returns null when the error is not a context rejection, or when compaction
- * has nothing left to cut — retrying identical bytes against an identical limit
- * would produce the identical error, and the caller deserves the provider's
- * message rather than a second one.
+ * When a provider refuses a request for its length, it states the limit. August remembers it, shortens the chat to fit
+ * and tries once more.
  */
 /**
  * A compacted request that STILL cannot fit is not a retry candidate. Sending
@@ -1514,15 +1280,9 @@ async function sendChatRequestOnce(
                         void electronAPI.cancelProviderChat?.(requestId);
                     };
                     options?.signal?.addEventListener('abort', cancelRequest, { once: true });
-                    // An abort arriving BEFORE the listener registered would
-                    // never fire it — re-check so a main-process request can't
-                    // run to its 300s cap on an already-aborted signal.
+                    // A stop from before now wouldn't be heard.
                     if (options?.signal?.aborted) cancelRequest();
-                    // Hard per-attempt timeout for the Electron bridge. Unlike
-                    // the web paths it has no built-in cap, and main.cjs's
-                    // 300s guard surfaces only as a generic "aborted" error —
-                    // without this a wedged main-process request could hang
-                    // the pipeline ~15 minutes across 3 retries.
+                    // The desktop path has no time limit of its own.
                     const timeout = window.setTimeout(() => cancelRequest(), REQUEST_TIMEOUT_MS);
                     return electronAPI.providerChat({
                         config: effectiveConfig,
@@ -1577,11 +1337,7 @@ async function sendChatRequestOnce(
                         reasoningPatch: patch,
                         ...(patch ?? {}),
                     }),
-                    // The dev proxy is the only transport with no cap of its own:
-                    // every other path in this file passes a timeout signal, and a
-                    // proxy request that wedges would hold the pipeline open until
-                    // the trader pressed Stop. Same budget as the transport it stands
-                    // in for.
+                    // The proxy has no time limit of its own.
                     signal: withTimeoutSignal(options?.signal),
                 }).then(async response => {
                         const result = await response.json() as { ok?: boolean; status?: number; body?: string; reasoning?: string; message?: string };
@@ -1628,10 +1384,7 @@ async function sendChatRequestOnce(
     }
 }
 
-/**
- * One chat turn that can return native tool calls (chat_completions, messages).
- * The other formats return text only — callers may fall back to the text tool protocol.
- */
+/** One turn that can call tools, for `chat_completions` and `messages`. The other formats return only text. */
 export async function sendChatTurn(
     config: ProviderConfig,
     messages: ChatMessage[],
@@ -1695,9 +1448,7 @@ async function sendChatTurnOnce(
                         const combinedReasoning = mergeReasoningParts([bridge.reasoning || '', stripped.leaked], '\n\n');
                         if (combinedReasoning) options?.onReasoning?.(combinedReasoning);
                         reportUsageDirect(effectiveConfig, bridge.usage, options, messages);
-                        // The bridge already flattened the provider body, so
-                        // this is a raw stop token rather than a response shape
-                        // — normalize directly instead of re-extracting.
+                        // The desktop app passes only the reason, not the whole answer.
                         const bridgeFinish = normalizeFinishReason(bridge.finishReason);
                         reportFinishReason(effectiveConfig, bridgeFinish, options);
                         return {
@@ -1737,11 +1488,7 @@ async function sendChatTurnOnce(
                             reasoningPatch: patch,
                             ...(patch ?? {}),
                         }),
-                        // The stream's own budget, not the non-streaming one: a
-                        // reasoning-heavy answer streams its chain of thought first,
-                        // and 120 s would cut off a turn that is working. This is the
-                        // same cap `withStreamTimeoutSignal` gives the other streaming
-                        // transports.
+                        // The longer limit for streams.
                         signal: withStreamTimeoutSignal(options?.signal),
                     });
                     const result = await response.json() as { ok?: boolean; status?: number; body?: string; reasoning?: string; message?: string };
@@ -1803,9 +1550,7 @@ async function sendChatTurnOnce(
                             },
                         } satisfies ChatTurnResult;
                     }
-                    // The other formats via proxy: only `messages` carries tool
-                    // calls. Same text reader as the request path — the two had
-                    // already drifted on an array `message.content`.
+                    // Only `messages` has tool calls here.
                     const { text, reasoning } = readWireBody(effectiveConfig.apiFormat, data, result.reasoning);
                     if (reasoning.trim()) options?.onReasoning?.(reasoning.trim());
                     reportUsage(effectiveConfig, data, options, messages);
@@ -1875,18 +1620,8 @@ export function unstreamedReasoningTail(streamed: string, settled?: string): str
 }
 
 /**
- * Desktop live paint over the Electron bridge. main.cjs parses the provider's
- * SSE stream and pushes deltas on `provider:chunk`; this generator yields
- * text deltas as they land and forwards reasoning deltas to
- * options.onReasoning — so the thinking strip and the AnalyzedRow timer start
- * at the first thought, not the last byte. On invoke resolution it delivers
- * the accumulated native tool calls via options.onStreamToolCalls: the old
- * single-chunk short-circuit dropped them, so native seats silently lost
- * every tool round on desktop.
- *
- * If nothing streamed (provider ignored stream:true — main falls back to the
- * buffered parse and returns the whole text in the final result), the text is
- * yielded once whole; the consumer never sees a blank bubble.
+ * A stream on the desktop. The app sends the text in pieces, and thinking goes to `onReasoning`. Tool calls are handed
+ * over at the end. When nothing was streamed, the whole answer comes at once.
  */
 async function* streamViaElectronBridge(
     config: ProviderConfig,
@@ -1903,13 +1638,7 @@ async function* streamViaElectronBridge(
     let wake: (() => void) | null = null;
     let settled = false;
     const notify = (): void => { wake?.(); wake = null; };
-    // Route think-tag bodies to the reasoning channel, exactly as the other
-    // two streaming paths do (`chatCompletionsStream`, `streamViaProxy`). This
-    // bridge did not, so on the PACKAGED APP a reasoning model that leaks
-    // <think> markup inside `content` painted its scratchpad straight into the
-    // visible answer bubble. The settle-time cleanup peeled it back out, which
-    // is why it read as a flicker rather than a failure — but the raw markup
-    // was on screen, and the Thinking row never started its timer.
+    // Some models write their thinking into the answer.
     const gate = createThinkingStreamGate();
     const unsubscribe = electronAPI.onProviderChunk?.((chunk) => {
         if (!chunk || chunk.requestId !== requestId) return;
@@ -1936,10 +1665,7 @@ async function* streamViaElectronBridge(
     const cancelRequest = (): void => { void electronAPI.cancelProviderChat?.(requestId); };
     options?.signal?.addEventListener('abort', cancelRequest, { once: true });
     if (options?.signal?.aborted) cancelRequest();
-    // STREAMING budget (300s), NOT the 120s non-streaming cap: reasoning-heavy
-    // desktop answers stream well past 120s and this renderer-side timer used
-    // to cancel them mid-stream on the very transport main.cjs gives 300s.
-    // (Web streams get the same 300s via withStreamTimeoutSignal.)
+    // The longer limit for streams.
     const timeout = window.setTimeout(() => cancelRequest(), STREAM_TIMEOUT_MS);
     const invoke = electronAPI.providerChat!({
         config,
@@ -1972,10 +1698,7 @@ async function* streamViaElectronBridge(
             yield delta;
         }
         const result = await invoke;
-        // Flush the gate BEFORE the buffered-tail fallback: if the stream
-        // stopped mid-think-block the visible remainder is sitting in the GATE,
-        // not the queue, and yielding result.text on top would double-paint.
-        // Same order the other two streaming paths use.
+        // Before the check below, or held-back text would appear twice.
         const flushed = gate.flush();
         if (flushed.thinking.length > 0) options?.onReasoning?.(flushed.thinking);
         if (flushed.visible) { yielded += flushed.visible; yield flushed.visible; }
@@ -1990,13 +1713,8 @@ async function* streamViaElectronBridge(
         if (result.toolCalls && result.toolCalls.length > 0) options?.onStreamToolCalls?.(result.toolCalls);
         reportUsageDirect(config, result.usage, options, messages);
         reportFinishReason(config, normalizeFinishReason(result.finishReason), options);
-        // Buffered fallback / lost tail: paint whatever the stream missed.
-        // Only append a tail that is ACTUALLY a continuation. `result.text` is
-        // the provider's raw accumulated text and `yielded` is the VISIBLE output
-        // after the think-gate stripped inline reasoning — so slicing by a
-        // character count re-emits stripped markup or duplicates text whenever the
-        // two differ (the 2026-10-27 audit L-5). When nothing streamed at all,
-        // peel inline `<think>` blocks first so raw markup never enters answer prose.
+        // Adds what the stream missed, but only when it really continues the text. The full text can hold thinking that
+        // was already taken out, so counting characters would repeat some of it.
         if (!sawTextChunk && !yielded && result.text) {
             const stripped = extractAndStripThinkBlocks(result.text);
             if (stripped.leaked) options?.onReasoning?.(stripped.leaked);
@@ -2012,12 +1730,8 @@ async function* streamViaElectronBridge(
 }
 
 /**
- * Stream a chat response from any provider as an async generator.
- * Desktop: streams through the Electron bridge (main.cjs parses the SSE for
- * all three wire formats and pushes provider:chunk deltas). Web: currently
- * supports chat_completions (the dominant format) via proxy/SDK streaming;
- * messages/responses formats fall back to non-streaming and yield the full
- * result once. Streaming applies the same hard timeout as non-streaming calls.
+ * A stream from any provider. In a browser only `chat_completions` streams. The other formats give the whole answer at
+ * once.
  */
 export async function* streamChatRequest(
     config: ProviderConfig,
@@ -2031,10 +1745,7 @@ export async function* streamChatRequest(
             yield delta;
         }
     } catch (error) {
-        // A retry only exists while the bubble is still empty. Once a delta has
-        // been painted, re-answering would append a SECOND reply to the first
-        // one, and a context rejection that arrives mid-stream is a different
-        // problem (the provider's own output cap, not the prompt).
+        // A second answer would be written below the first.
         if (yielded) throw error;
         const retry = contextRecoveryMessages(config, messages, options, error);
         if (!retry) throw error;
@@ -2042,14 +1753,7 @@ export async function* streamChatRequest(
     }
 }
 
-/**
- * The open-retry budget for the three streaming transports (Electron chunk
- * bridge, dev proxy, direct SDK). One wrapper — `withStreamOpenRetry` — owns
- * retrying a retryable failure (429 / `Provider returned error` / 5xx /
- * network drop) that lands BEFORE the first visible output token, with the
- * same classification, delay curve and `onRetryAttempt` contract the
- * buffered `withRetry` paths use, under `retryAttemptsForPolicy(config)`.
- */
+/** Tries again when a stream fails before its first text. */
 function streamWithOpenRetry(
     makeStream: () => AsyncGenerator<string, void, unknown>,
     config: ProviderConfig,
@@ -2086,15 +1790,7 @@ async function* streamChatRequestOnce(
     try {
         const electronAPI = typeof window !== 'undefined' ? window.electronAPI : undefined;
         if (electronAPI?.isElectron && electronAPI.providerChat) {
-            // JSON-mode streams take the BUFFERED bridge, not the chunk bridge:
-            // streamViaElectronBridge's payload carries no jsonMode/jsonSchema
-            // (the chunk protocol cannot express them — main.cjs parses streamed
-            // SSE as plain text and its streamRequested() guard only keeps
-            // jsonMode calls buffered when it can SEE them). Yielding the full
-            // text once via sendChatRequest — which DOES forward jsonMode/
-            // jsonSchema — keeps the wire policy intact; a chunk-bridged
-            // jsonMode call would silently lose constrained decoding on
-            // desktop while web/proxy streams honored it.
+            // The stream on the desktop can't ask for JSON, so such a request is sent without streaming.
             if (electronAPI.onProviderChunk && !options?.jsonMode) {
                 yield* streamWithOpenRetry(
                     () => streamViaElectronBridge(effectiveConfig, messages, options, electronAPI),
@@ -2103,8 +1799,7 @@ async function* streamChatRequestOnce(
                 );
                 return;
             }
-            // Shell without the chunk channel (old preload), or a jsonMode
-            // stream the chunk bridge cannot represent — buffered as before.
+            // An older desktop app, or a request for JSON.
             yield await sendChatRequestOnce(effectiveConfig, messages, options);
             return;
         }
@@ -2159,9 +1854,7 @@ async function* streamChatRequestOnce(
             }
             return;
         }
-        // Fallback for non-OpenAI-compat formats: fetch then yield once.
-        // Inside the try so its errors flow through toFriendlyProviderError
-        // (previously this sat after the catch and bypassed friendly mapping).
+        // Inside the `try`, so that its errors get a readable message too.
         yield await bufferedStreamTurn(effectiveConfig, messages, options);
     } catch (error) {
         throw toFriendlyProviderError(error, effectiveConfig.name);
@@ -2173,10 +1866,7 @@ async function* streamChatRequestOnce(
  * pipes the upstream SSE response through; we parse `data:` events here and
  * yield content deltas while forwarding reasoning deltas to onReasoning.
  */
-/** Accumulates OpenAI streamed tool_call deltas (fragmented across chunks
- *  and keyed by index) into complete calls. Shared by both chat_completions
- *  streaming paths (direct SDK + dev proxy) so the desk-tool loop can stream
- *  text live AND still loop on native tool calls. */
+/** Puts the pieces of streamed tool calls together. */
 class StreamToolCallBuffer {
     private readonly parts = new Map<number, { id: string; name: string; args: string }>();
     private readonly emitted = new Set<number>();
@@ -2255,10 +1945,7 @@ const parseStreamedToolArguments = (raw: string): Record<string, unknown> => {
     return { _unparsed: raw };
 };
 
-/** Client-side reasoning translation for the proxy routes: the capability
- *  classes live in reasoningControls (renderer side), so the middleware
- *  never imports app services — it just merges this patch into the body.
- *  'auto'/absent effort ⇒ undefined (no key, no body change). */
+/** The fields for the thinking level. Undefined when it is left to the provider. */
 const reasoningPatchFor = (
     config: ProviderConfig,
     messages: ChatMessage[],
@@ -2302,10 +1989,10 @@ const reasoningPatchFor = (
     return Object.keys(patch).length > 0 ? patch : undefined;
 };
 
-/** Custom gateways can silently skip the reasoning channel when a large desk
- *  prompt goes straight to tool_calls. A separate, leading system message keeps
- *  the instruction outside that prompt's output-format rules; the live SSE
- *  proof for Kilo/Ernie requires reasoning to arrive before the first tool. */
+/**
+ * Some gateways send no thinking when a long prompt goes straight to tool calls. This separate message at the start
+ * asks for it.
+ */
 export const reasoningPreambleMessages = (
     config: Pick<ProviderConfig, 'id' | 'baseUrl' | 'apiFormat' | 'selectedModel'>,
     messages: ChatMessage[],
@@ -2329,11 +2016,10 @@ export interface BrowserSseParsedBatch {
     done?: boolean;
 }
 
-/** Incremental multi-format SSE / NDJSON parser for the browser `/__provider_proxy`
- *  stream and unit tests. Supports `chat_completions`, Anthropic `messages`,
- *  OpenAI `responses`, and Google `google`, dispatching complete JSON frames on
- *  single newlines as well as blank-line SSE boundaries while peeling chunk-split
- *  `<think>` tags. */
+/**
+ * Reads a stream in any of the four formats, for the dev proxy and the tests. A line is one message, a message can be
+ * cut by a chunk, and `<think>` tags are sorted out.
+ */
 export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) => {
     let lineBuf = '';
     let dataLines: string[] = [];
@@ -2578,13 +2264,7 @@ async function* streamViaProxy(
     options?: ChatRequestOptions
 ): AsyncGenerator<string, void, unknown> {
     const wireMessages = reasoningPreambleMessages(config, messages, options);
-    // The OPEN of this stream is retried by the dispatch site's
-    // `withStreamOpenRetry` wrapper — the single retry authority for all
-    // three streaming transports. This body makes exactly ONE attempt; a
-    // 429, a 5xx or a JSON error frame rides out as a thrown error and the
-    // wrapper re-opens. Only the open is ever retried: once SSE bytes start
-    // flowing, a mid-stream failure surfaces as an error instead of
-    // replaying the answer on top of painted output.
+    // One try. `withStreamOpenRetry` at the caller tries again, and only before the first text.
     const patch = reasoningPatchFor(config, messages, options);
     const response = await (async () => {
         const attempt = await fetch(DEV_PROVIDER_PROXY_PATH, {
@@ -2598,9 +2278,7 @@ async function* streamViaProxy(
                 reasoningEffort: options?.reasoningEffort,
                 jsonMode: options?.jsonMode,
                 jsonSchema: resolveWireJsonSchema(config, options),
-                // Native tool-calling over SSE — without these the proxy strip
-                // silently downgrades every streamed chat to tool-less, so the
-                // desk tools never fire in the dev browser.
+                // The tools must be sent here too, or the dev browser would have none.
                 tools: options?.tools,
                 toolChoice: options?.toolChoice,
                 ...(options?.tools?.length ? { tool_choice: options?.toolChoice ?? 'auto' } : options?.toolChoice ? { tool_choice: options.toolChoice } : {}),
@@ -2616,17 +2294,7 @@ async function* streamViaProxy(
             const result = await attempt.json().catch(() => null);
             const message = result?.message || `Provider stream failed (${attempt.status}).`;
             const error = new Error(message);
-            // The HTTP status is the ground truth and must survive the throw.
-            // It used to be copied ONLY when the provider's own JSON body carried
-            // a `status` field, and the OpenAI-compatible 429 body is
-            // `{error:{message,type,code}}` — no `status`. So a real rate limit on
-            // the streaming path reached the pipeline as a plain Error whose text
-            // is `Provider stream failed (429).`, which `classifyRunFailure`
-            // (hooks/analysisPipeline/runOutcome.ts:48) matches against neither
-            // `status === 429` nor "Too Many Requests": every streaming 429 was
-            // filed as a generic failure, so the backoff branch never ran
-            // (the 2026-10-27 audit L-1b, reproduced in the browser). A body that states
-            // its own status still wins — some gateways are more specific.
+            // Many providers don't repeat the status in their text. Without it a rate limit wouldn't be recognized.
             (error as ProviderError).status = result?.status ?? attempt.status;
             throw error;
         }
@@ -2636,11 +2304,8 @@ async function* streamViaProxy(
     if (contentType.includes('application/json') && !contentType.includes('text/event-stream')) {
         const data = await response.json().catch(() => ({}));
         if (data?.error) {
-            // The gateway answered the open with a JSON error frame (HTTP 200
-            // or 429): `{error:{code:429,message:"Provider returned error"}}`.
-            // Carry the frame's own `code`/`status` on the Error so the retry
-            // classifier reads the wire's word for it — a bare prose-only
-            // Error used to fall out of every retryable bucket.
+            // Some gateways send an error as the first message of a stream. Its code goes along, so that it can be
+            // judged.
             const frameError = new Error(data.error.message || 'Provider request failed.');
             const frame = data.error as { code?: unknown; status?: unknown };
             if (frame?.code !== undefined) (frameError as { code?: unknown }).code = frame.code;
@@ -2761,9 +2426,7 @@ export async function testConnection(config: ProviderConfig): Promise<{ success:
             [{ role: 'user', content: 'Reply with exactly: OK' }],
             { maxTokens: 64, temperature: 0, signal: AbortSignal.timeout(30_000) }
         );
-        // Verify the response actually contains the expected token — a 200
-        // with empty/error content used to report "Connected successfully",
-        // and max_tokens 10 truncated reasoning models into false failures.
+        // A 200 can come with an empty or wrong answer.
         if (!/OK/i.test(result || '')) {
             return { success: false, message: `${config.name} · ${model} responded without the expected 'OK'.` };
         }

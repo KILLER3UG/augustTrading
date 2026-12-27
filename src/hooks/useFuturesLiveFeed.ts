@@ -1,23 +1,7 @@
 /**
- * useFuturesLiveFeed — one websocket subscription bundle per symbol for the
- * trade surface: markPrice@1s + 24h ticker + kline_1m on the market socket,
- * depth20@100ms and kline_<interval> each on their own. While `status === 'live'` the
- * consumers skip their polling entirely; the moment the socket drops the
- * status flips to 'polling' and the existing REST loops take over — so the
- * surface is push-first, never push-only.
- *
- * REST polling fallback: a futures socket can complete the handshake and then
- * send nothing (Binance did this to every price stream when it moved them to
- * /market), and the "push-first" hook would mark itself 'polling' forever and never deliver
- * a fresh mark price. The poll below fires `fetchMarkIndex` +
- * `fetchFuturesTicker24h` every 5 s while no combined frame has arrived
- * for the polling arming window — the mark + 24 h ticker stay live on the
- * surface, level-2 depth keeps its last good value with a `depthStaleSince`
- * stamp (no public REST endpoint for it), and any WS frame tears the poll
- * down within one tick.
- *
- * Reconnects with capped backoff; Binance closes idle/failing sockets
- * silently, so a stale connection is treated as closed.
+ * Live data for one coin: the mark price, the 24h figures, the order book and the candles, each over a websocket. When
+ * a socket is silent or closed, normal requests take over every 5 seconds.
+ * A socket can connect and then never send anything, so only a message counts as "live".
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,10 +17,7 @@ import { useSymbolState } from './useSymbolState';
 
 type FeedStatus = 'connecting' | 'live' | 'polling';
 
-/** Diagnostic only — which source currently produces the mark + ticker. WS
- *  push keeps this at 'ws'; the REST fallback sets it to 'rest'; nothing is
- *  flowing yet ⇒ 'live' is misleading so we use 'live' to mean "WS push
- *  healthy". The public `status` field stays the 3-value FeedStatus. */
+/** Where the prices come from now. Only for finding faults. */
 type PollSource = 'ws' | 'rest' | 'live';
 
 /** Opening the socket and hearing the first frame. The handshake alone can take
@@ -44,10 +25,10 @@ type PollSource = 'ws' | 'rest' | 'live';
 const CONNECT_TIMEOUT_MS = 15_000;
 const MAX_BACKOFF_MS = 10000;
 
-/** The combined feed streams markPrice@1s, so a healthy socket is never
- *  silent for long. If it goes quiet for STALL_MS while still OPEN, it is
- *  half-dead (phantom-live) — force-close so scheduleRetry flips us to
- *  'polling' and REST resumes. STALL_CHECK_MS is how often we test for it. */
+/**
+ * The mark price comes every second. After this much silence the connection is dead even when it looks open, and it is
+ * closed.
+ */
 const STALL_MS = 8000;
 const STALL_CHECK_MS = 5000;
 
@@ -61,14 +42,7 @@ const DEPTH_LIVE_FRESH_MS = 4000;
  *  window without a fresh mark number. */
 const POLL_INTERVAL_MS = 5000;
 
-/** How long the combined feed may stay silent before the REST poll arms.
- *  The 2026-09-16 repro on this network proved a 16 s window is wrong:
- *  the WS opens and stays OPEN but never delivers a single markPrice@1s
- *  frame — scheduleRetry never fires (no onclose), status stays 'connecting',
- *  and the strip froze on the last good value. Arming at 2 s means the
- *  user gets a fresh mark + ticker on every 5 s REST tick within ~5 s of
- *  mount, even when the WS path is completely dead. A healthy WS producing
- *  frames every 1 s keeps the poll dormant via the early-return in armTimer. */
+/** How long to wait for the first message before normal requests start. */
 const POLL_ARM_MS = 2000;
 
 export interface FuturesLiveFeed {
@@ -79,14 +53,12 @@ export interface FuturesLiveFeed {
     depthFeed: LiveDepthFeed;
     kline: LiveKline | null;
     status: FeedStatus;
-    /** Epoch ms when depth went silent (no level-2 push frames). Null while
-     *  depth is still fresh or was never seen. Public REST has no level-2
-     *  endpoint, so the only honest answer is "stale since X" — the surface
-     *  can render that or omit the column. Diagnostic-only addition. */
+    /**
+     * Since when the order book is silent. Null when it is fresh or was never seen. Normal requests don't bring an
+     * order book.
+     */
     depthStaleSince: number | null;
-    /** Diagnostic only — see PollSource. Lets surfaces and the TradingView
-     *  mark line distinguish "fresh from REST" from "fresh from WS push"
-     *  without parsing `status`. */
+    /** For finding faults. */
     pollSource: PollSource;
     /** Did `markIndex` arrive recently enough to act on? The alert services poll
      *  a price themselves once theirs is this old, so an older one handed to
@@ -123,24 +95,8 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
         let closed = false;
         const sockets = new Set<WebSocket>();
 
-        // Mutable handles shared between the WS path and the REST poll below.
-        // lastMarkOrTickerAt: bumped ONLY by markPrice/ticker frames so the
-        //   poll arms even when depth20 keeps flowing (depth alone does not
-        //   guarantee a fresh mark price).
-        // pollHandle: the current setInterval id for the REST fallback (0 if
-        //   dormant). The WS onmessage handler clears it; the poll re-arms
-        //   itself when the silence window has elapsed.
-        // pollInFlight: single-flight guard — a slow REST roundtrip must not
-        //   stack a second poll on top of itself (mirrors the chart's
-        //   TradingChart.tsx load() inFlight flag).
-        // depthSeenAt: epoch ms of the last depth frame; drives
-        //   depthStaleSince so the surface can flag a dead DOM column
-        //   honestly even while mark/ticker keep updating.
-        // latestStatus: mirrors the React `status` state in a mutable cell so
-        // the arming watcher (a long-lived setInterval) can read the most
-        // recent status without re-binding on every setStatus call. Without
-        // this the closure captured 'connecting' forever and the poll
-        // would never arm.
+        // Shared by the sockets and the requests below. `lastMarkOrTickerAt` changes only with a price, not with the
+        // order book. `pollInFlight` allows one request at a time.
         const lastMarkOrTickerAt = { current: 0 };
         const pollHandle = { current: 0 };
         const pollInFlight = { current: false };
@@ -155,13 +111,8 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
             setStatus(next);
         };
 
-        // Each socket owns its OWN reconnect + stall watchdog. Previously a
-        // single shared `gotMessageRef` meant the busy combined feed kept
-        // flipping status 'live' while the kline socket was actually dead
-        // (and one socket's `onclose` called a `start()` that re-opened BOTH,
-        // accumulating duplicate depth feeds on every flap).
-        // The market socket decides `status`; it and the book are never silent
-        // for long, so a stall means half-dead. A quiet coin's candle can be.
+        // Each socket watches and reopens itself, so a busy one can't hide that another is dead. Only the market socket
+        // sets `status`. A quiet coin's candle socket may be silent.
         const open = (url: string, kind: 'market' | 'depth' | 'candle', onData: (payload: unknown) => void): void => {
             let attempt = 0;
             let retryTimer = 0;
@@ -196,17 +147,11 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
                     if (payload) {
                         gotMessage = true;
                         lastMessageAt = Date.now();
-                        // Once the first frame lands, the connectTimer's job is
-                        // done — hand liveness to the rolling stall watchdog.
+                        // The silence check takes over after the first message.
                         window.clearTimeout(connectTimer);
                         if (kind !== 'candle' && stallTimer === 0) {
-                            // Phantom-live guard: a half-open TCP (laptop sleep,
-                            // Wi-Fi roam, NAT timeout) never fires onclose, so
-                            // 'live' would stick and EVERY REST fallback stays
-                            // gated off — the strip freezes on the last frame
-                            // forever. If the 1s markPrice stream goes quiet
-                            // for STALL_MS, force-close: onclose → scheduleRetry
-                            // flips status to 'polling' and REST resumes.
+                            // After sleep or a change of network a dead connection is never reported as closed. Closing
+                            // it starts the normal requests.
                             stallTimer = window.setInterval(() => {
                                 if (closed) { window.clearInterval(stallTimer); stallTimer = 0; return; }
                                 if (gotMessage && Date.now() - lastMessageAt > STALL_MS
@@ -215,11 +160,7 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
                                 }
                             }, STALL_CHECK_MS);
                         }
-                        // Per-frame liveness (status='live', clear poll,
-                        // bump lastMarkOrTickerAt) is handled inside `onData`
-                        // below — keyed on the actual frame type so depth
-                        // alone does NOT keep the REST fallback disarmed on
-                        // networks where markPrice@1s is silently dropped.
+                        // `onData` notes the time, because an order book message must not count as a price.
                         onData(payload);
                     }
                 };
@@ -246,11 +187,7 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
         open(depthStreamUrl(symbol), 'depth', msg => {
             const dp = parseDepth(msg); if (dp) {
                 depthFeed.publish(dp);
-                // Track the last depth frame so the surface can render
-                // "stale since X" honestly when only the REST fallback is
-                // updating mark/ticker. Depth alone does not prove mark/ticker
-                // are healthy, so we do NOT bump lastMarkOrTickerAt and must
-                // not keep the REST poll disarmed.
+                // For the note on how old the order book is. It says nothing about the price.
                 depthSeenAt.current = Date.now();
                 setDepthStaleSince(null);
             }
@@ -259,38 +196,13 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
             const kl = parseKline(msg); if (kl) setKline(kl);
         });
 
-        // ── REST polling fallback ────────────────────────────────────────
-        // Why this exists: on a network where the futures WS completes the
-        // handshake but the host silently drops every frame (the user's
-        // 2026-09-16 repro), `status` flips to 'polling' but no REST
-        // fallback was producing fresh numbers — the chart's "current price
-        // line" and the mark stat froze on the last good value. The poll
-        // below mounts a 5 s interval that hits `/fapi/v1/premiumIndex`
-        // (markPrice/indexPrice/funding clock) and `/fapi/v1/ticker/24hr`
-        // (lastPrice/24h change/volume). Level-2 depth has no public REST
-        // endpoint, so we keep its last WS value and stamp `depthStaleSince`.
-        //
-        // Lifecycle:
-        //   - WS onmessage: clearInterval (the WS push is healthier than any
-        //     5 s REST round-trip). The arming watcher below will re-mount
-        //     the poll if the socket goes silent again.
-        //   - STALL_MS elapses without a frame, while no socket is open:
-        //     poll arms (the connect timer will have already closed the
-        //     dead WS and flipped status to 'polling'). We arm AFTER STALL_MS
-        //     * 2 so we don't fight an alive-but-just-slow socket.
-        //   - Cleanup: clear the interval on unmount/symbol/interval change.
-        //
-        // Single-flight: a slow REST roundtrip must not stack a second poll
-        // on top of itself; `pollInFlight` is the mirror of TradingChart.tsx
-        // `load()`'s inFlight flag.
+        // Fetches the mark price and the 24h figures every 5 seconds while the socket is silent. The order book keeps
+        // its last state.
         const runPollOnce = async (): Promise<void> => {
             if (closed || pollInFlight.current) return;
             pollInFlight.current = true;
             try {
-                // Both endpoints hit the same fapi host the WS would have —
-                // fapi REST is answering fine on this network (the WS host
-                // is the broken one). Run them in parallel; either can fail
-                // independently without poisoning the other.
+                // One may fail without the other.
                 const [mi, tk] = await Promise.all([
                     fetchMarkIndex(symbol).catch(() => null),
                     fetchFuturesTicker24h(symbol).catch(() => null),
@@ -315,13 +227,7 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
                     });
                 }
                 setPollSource('rest');
-                // Stamp the depth column as stale ONLY the first time the
-                // REST fallback takes over without a prior depth frame — a
-                // later push frame will clear it. Use depthSeenAt rather
-                // than lastMarkOrTickerAt because mark frames alone are
-                // enough to keep status 'live' on the same socket; if depth
-                // is gone but mark keeps landing, the surface still wants
-                // the DOM column flagged.
+                // Marks the order book as old when none has come yet. The next message clears it.
                 if (depthSeenAt.current === 0) {
                     setDepthStaleSince(Date.now());
                 } else {
@@ -345,25 +251,12 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
             // watcher runs whether or not the mark/ticker path ever goes live.
             depthFeed.setLive(depthSeenAt.current > 0
                 && Date.now() - depthSeenAt.current < DEPTH_LIVE_FRESH_MS);
-            // Already running? Nothing to do — the interval will keep firing.
             if (pollHandle.current) return;
-            // WS mark/ticker are alive and recent — no REST fallback needed.
+            // The socket works.
             if (lastMarkOrTickerAt.current > 0
                 && Date.now() - lastMarkOrTickerAt.current <= POLL_ARM_MS) return;
-            // Arm the poll when EITHER:
-            //   (a) the combined feed has never produced a mark/ticker frame
-            //       AND we've passed the arming window from mount (the WS
-            //       handshake opened but the host silently drops frames —
-            //       the user's 2026-09-16 repro on this network).
-            //   (b) the WS was alive, has gone silent past POLL_ARM_MS, and
-            //       `latestStatus` is now 'polling' — re-arm so we recover
-            //       after a flap. The status flip happens in scheduleRetry
-            //       when the per-socket stall watchdog closes the dead
-            //       socket; latestStatus mirrors it so this long-lived
-            //       interval sees the update.
-            // Use latestStatus (mutable cell) instead of the captured `status`
-            // closure variable — the latter freezes at 'connecting' for the
-            // lifetime of the effect and would never let (b) fire.
+            // Start when no price ever came, or when the socket has gone silent. `latestStatus` is read, because this
+            // timer outlives a render.
             const elapsedSinceMarkOrTicker = lastMarkOrTickerAt.current > 0
                 ? Date.now() - lastMarkOrTickerAt.current
                 : Date.now(); // never produced: pretend mount = 0

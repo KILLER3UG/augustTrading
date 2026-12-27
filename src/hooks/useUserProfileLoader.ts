@@ -43,7 +43,6 @@ import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService'
 interface UseUserProfileLoaderArgs {
     handleCancelAnalysis: () => void;
 
-
     providerConfigs: ProviderConfig[];
 
     setConversationHistory: React.Dispatch<React.SetStateAction<Conversation[]>>;
@@ -118,31 +117,11 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
 
     const [profileReady, setProfileReady] = useState(false);
     const profileSelectionStartedRef = useRef(false);
-    // Monotonic generation token for loadUserData (mirrors
-    // `GlobalLearningService.generation`). A profile switch mid-load
-    // bumps it; every post-await write site in the loader bails when its
-    // captured seq is no longer current, so a superseded load can never
-    // stampede the outgoing profile's data into the incoming one's state.
+    // Goes up with every load. After each `await` a load checks whether it is still the newest. Otherwise it would
+    // write one profile's data into another.
     const loadSeqRef = useRef(0);
 
-    /**
-     * Everything a loaded profile owns, in one place.
-     *
-     * These ~30 writes used to be inline in `loadUserData`, split across a
-     * hundred lines and interleaved with side effects that are NOT profile
-     * application (the weekly/monthly/hygiene passes, the learning-rule
-     * migration, the startup backup). That made two questions impossible to
-     * answer by reading the loader: "what does a profile switch actually
-     * overwrite?" (all of this, plus nothing else) and "which of these runs
-     * before the first await?" (the answer must be none of them — a write
-     * that lands after an await can be stamped onto the NEXT profile, which
-     * is what `loadSeqRef` exists to prevent).
-     *
-     * So this is a pure application step: it reads `profile` and calls
-     * setters, and it returns nothing. Everything sequenced around it — the
-     * scheduled passes, the rule migration, the backup — stays in
-     * `loadUserData`, where the ordering is still visible.
-     */
+    /** Everything that a change of profile replaces. All of it is written at once, with no `await` in between. */
     const applyLoadedProfile = useCallback((profile: UserProfile): void => {
         setTradeSummaries((profile.tradeSummaries || []).slice(-MAX_TRADE_SUMMARIES));
         setFinalTradeSummary(profile.finalTradeSummary || null);
@@ -156,17 +135,9 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         setVisionModel(profile.settings?.visionModel || '');
         setUseAlgorithmicSummary(profile.settings?.useAlgorithmicSummary ?? false);
         setUseAlgorithmicInsights(profile.settings?.useAlgorithmicInsights ?? false);
-        // Default ON for a profile that never touched the switch: the memory loop
-        // is what makes the assistant remember (item 8 injects the profile,
-        // preferences and index every turn), and item 18 frames this setting as
-        // turning memory OFF — which presupposes it was on. `?? false` made every
-        // existing profile silently run without memory until the trader found the
-        // switch, and a stored false still means the trader said no.
+        // On, unless the trader turned it off.
         setIsGlobalMemoryEnabled(profile.settings?.isGlobalMemoryEnabled ?? true);
-        // Same reasoning as the memory switch above: the flag now gates the seat
-        // prompt (`activeStrategiesBlock`), and the per-book `enabled` checkbox
-        // is the trader's opt-in — an absent master key must not read as
-        // "refuse every book I enabled". A stored false still means they said no.
+        // On, unless the trader turned it off. Each strategy also has its own switch.
         setIsStrategiesEnabled(profile.settings?.isStrategiesEnabled ?? true);
 
         // Accuracy mode is gone: its two instruction lists fold into Standard on
@@ -188,7 +159,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         setCustomInstructions(merged);
 
         setIsHybridIntelligenceEnabled(profile.settings?.isHybridIntelligenceEnabled ?? false);
-
 
         const loadedMemoryConfig = providerConfigs.find(p => p.id === profile.settings?.memoryProvider) || null;
         setMemoryConfig(loadedMemoryConfig);
@@ -213,8 +183,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         setTradeSummaries([]);
         setFinalTradeSummary(null);
         setGlobalMemory(undefined);
-        // Back to the SHIPPED default, which is on — resetting a profile must not
-        // quietly persist "this trader asked for no memory".
+        // The default is on.
         setIsGlobalMemoryEnabled(true);
         setMemoryConfig(null);
         setMemoryModel('');
@@ -269,22 +238,12 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
 
         handleCancelAnalysis();
         setIsLoading(true);
-        // CLOSE THE DOOR BEFORE SWAPPING THE ROOM. Every profile writer in
-        // useProfilePersistence keys its payload on the live state and its key on
-        // `activeUsername`, and this load applies the INCOMING rows before the
-        // username is adopted — so a debounce armed on either side of that seam
-        // serializes one profile's data under the other's name. The flag was only
-        // ever raised, never lowered, so during a switch it still said "ready" from
-        // the profile being replaced (the 2026-10-27 audit L-2). It is raised again at the
-        // one adoption point below, after data AND identity agree.
+        // No profile may be saved while another is loading, or its data would end up under the wrong name. Set again
+        // once the data and the name belong together.
         profileReadyRef.current = false;
 
-        // SWITCH PATH: drop the outgoing profile's live state before the
-        // incoming one loads — the autopilot, the price-alert feed and the
-        // setup watches are singletons whose sockets/maps would otherwise
-        // keep resolving/monitoring the previous user's trades, and the
-        // offline queue must stop replaying the previous user's requests.
-        // (watchService/levelWatchService scope themselves per user.)
+        // These run for the whole app and must stop working for the old profile. `watchService` and `levelWatchService`
+        // do that themselves.
         const { resetTracker } = await import('../services/tracking/trackerService');
         OutcomeAutopilotService.reset();
         resetTracker();
@@ -297,13 +256,8 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             await dbService.initDatabase();
             await initNativeStatusBar();
             await initModelPerformanceService();
-            // The prompt-override / strategy-docs / memory-files trio writes
-            // MODULE SINGLETONS scoped to `username`. A superseded load that
-            // enters this trio after the newer profile's load already reset
-            // them would re-init the OUTGOING profile over the incoming one,
-            // so the staleness check runs BEFORE the trio and after each of
-            // its three awaits — a load that entered mid-trio still bails
-            // before the NEXT singleton write.
+            // The next three each write data for one profile that the whole app shares, so the check runs before and
+            // between them.
             if (isStale()) return;
             await initPromptOverrides(username);
             if (isStale()) return;
@@ -316,13 +270,8 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             }).catch(() => {});
             if (isStale()) return;
 
-            // The legacy profile-fact blob moves into the notebook's facts/
-            // folder here, before anything reads a fact: the reader only looks
-            // at the notebook, so an unmigrated store is an EMPTY store. The
-            // migration keeps the legacy key unless every row landed, so a
-            // failure costs nothing and the next boot retries.
-            // Lazy: this runs once per boot, and a static import would pull the
-            // whole fact store into the startup chunk for it.
+            // Moves old facts into the notebook, before anything reads them. The old copy stays until all of them are
+            // saved.
             const { migrateProfileMemoryToFacts } = await import('../services/learning/facts/migrateFacts');
             await migrateProfileMemoryToFacts(username);
             if (isStale()) return;
@@ -331,35 +280,25 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             await seedBundledSkills(username);
             if (isStale()) return;
 
-            // Pass-1 curated memory: prime the SYNC snapshot the frozen
-            // system prefix reads (one read per boot/user switch), then run
-            // the one-time legacy-notebook preservation. Both are idempotent;
-            // the migration never deletes the legacy notebook bytes.
+            // Reads the memory files that every prompt needs, and then takes over the old notebook. Nothing old is
+            // deleted.
             const {
                 migrateLegacyNotebookToCuratedMemory,
             } = await import('../services/learning/curatedMemory/migrateNotebookMemory');
             const { primeCuratedMemorySnapshot } = await import('../services/learning/curatedMemory/promptSnapshot');
-            // Overlap the notebook reads with the profile/catalog awaits below,
-            // but keep THEIR original order: prime the frozen snapshot first,
-            // then run the one-time legacy preservation. Joining the chain at
-            // the last safe moment removes the boot waterfall without making
-            // the system prefix depend on which read wins a race.
+            // Runs next to the reads below. The order inside stays: first the files, then the old notebook.
             const curatedReady = (async () => {
                 await primeCuratedMemorySnapshot(username);
                 if (isStale()) return;
                 await migrateLegacyNotebookToCuratedMemory(username);
             })();
-            // Warm the skill-lifecycle mirror and run the zero-LLM inactivity
-            // Curator once per profile load (agent skills go stale at 14d,
-            // archived at 30d — reversible, never touching user/bundled/pinned).
+            // Skills by the agent that weren't used for 14 days are marked, and after 30 days archived. Both can be
+            // undone.
             const { primeSkillMetaCache } = await import('../services/learning/skills/skillStatus');
             const { runSkillCurator } = await import('../services/learning/skills/skillTrust');
             await primeSkillMetaCache(username);
             if (isStale()) return;
-            // EXPLICIT username: `last_active_user` is only written at the
-            // tail of this loader, so the ambient active user is still the
-            // OUTGOING profile here. Without it the Curator would both run on
-            // the wrong profile and overwrite the mirror just primed above.
+            // The name must be passed, because the active user is still the old one here.
             void runSkillCurator({ username }).catch(() => { /* best-effort */ });
 
             // Captured, not fired: the regime ledger's cache is read by the
@@ -390,20 +329,14 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             setInsightsUser(username);
             if (isStale()) return;
 
-            // The frozen insight fields (top-level + GlobalMemory) migrate
-            // into the notebook BEFORE the profile is applied to state: the
-            // migration clears them in storage, so the read below and
-            // applyLoadedProfile never see them and persistence cannot write
-            // them back. Failure is tolerated — the fields stay and the next
-            // boot retries.
+            // Must run before the profile is shown, or the old fields would be saved again. When it fails, the next
+            // start tries again.
             await migrateProfileInsights(username);
             if (isStale()) return;
 
             const profile = await dbService.getUserProfile(username);
             if (isStale()) return;
-            // Owner ruling 2026-10-19: the ensemble toggle is gone. Strip the
-            // stored key the first time an upgraded profile is read, so the
-            // profile blob stops carrying a setting nothing honours.
+            // Removes an old setting that nothing reads.
             if (profile?.settings && 'isEnsembleEnabled' in profile.settings) {
                 delete (profile.settings as Record<string, unknown>).isEnsembleEnabled;
                 await dbService.saveUserProfile(username, profile);
@@ -423,10 +356,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                         const next = msg.analysis
                             ? { ...msg, analysis: recalculateAnalysisMetrics(msg.analysis, leverage) }
                             : msg;
-                        // A row stored mid-stream belongs to a run that is not
-                        // running any more. Restoring `isStreaming: true` made a
-                        // killed turn come back looking alive, with a spinner no
-                        // writer would ever clear (the 2026-10-27 audit L-6).
+                        // The run ended with the app, so the message must not look as if it were still being written.
                         return next.isStreaming ? settleMessageRow(next, 'interrupted') : next;
                     });
                     return { ...conv, leverage, messages: correctedMessages };
@@ -437,17 +367,13 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
 
                 const loadedTrades = (profile.tradeLog || []).map(t => withTradeSource({ ...t, leverage: t.leverage || LEGACY_LEVERAGE }));
                 setLoggedTrades(loadedTrades);
-                // F10: pending decision cards mirrored into the persisted
-                // Messages rebind to their stores here — decided-by-evidence
-                // cards render resolved, unlanded ones interactive again, and
-                // the trade-proposal staleness check runs at render with the
-                // fresh mark. One pass per profile load.
+                // Links the saved cards to their data, so that decided ones look decided.
                 try {
                     const { hydrateCardsFromMessages } = await import('../services/trade/cardHydration');
                     hydrateCardsFromMessages(convs.flatMap(c => c.messages), loadedTrades, {
                         hybridIntelligenceEnabled: (profile?.settings as { isHybridIntelligenceEnabled?: boolean } | undefined)?.isHybridIntelligenceEnabled,
                     });
-                } catch { /* a failed hydration degrades to the pre-F10 behavior */ }
+                } catch { /* The cards then stay as they were saved. */ }
 
                 void runWeeklyReviewIfDue(username, loadedTrades).then(res => {
                     if (res) devLog('[WeeklyReview] digest generated:', res.impulse.slice(0, 80));
@@ -461,18 +387,13 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                     console.warn('[MonthlyReport] boot pass failed:', e instanceof Error ? e.message : e);
                 });
 
-                // WS-4.2: the memory hygiene pass is only a pass if something
-                // schedules it. Same due-check discipline as its siblings;
-                // fire-and-forget — the Health tab reads its log lines. The
-                // loaded trade log rides along for the lift review, the way
-                // weekly/monthly take it above.
+                // The regular cleanup of the memories.
                 void import('../services/learning/memoryHygiene')
                     .then(m => m.runMemoryHygieneIfDue(username))
                     .catch(e => {
                         console.warn('[MemoryHygiene] boot pass failed:', e instanceof Error ? e.message : e);
                     });
 
-                // Every profile-owned field, in one call — see applyLoadedProfile.
                 applyLoadedProfile(profile);
 
                 if (profile.learningRules && (profile.learningRules.rules?.length ?? 0) > 0) {
@@ -498,11 +419,8 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                 // rows (legacy-only providers are preserved, not dropped).
                 syncConfidenceCalibrationFromTradeLog(liveTradeLog);
 
-                // ONE owner for "which conversation is active" (see
-                // activeConversationPointer): the durable profile pointer wins;
-                // the dock's legacy session cache is read ONLY when it cannot
-                // resolve (cold migration from an old backup), and the adopted
-                // id is written back through the normal profile save.
+                // The profile's own pointer goes first. The older one of the chat is read only when that one leads
+                // nowhere.
                 const resolvedActive = resolveBootActiveConversation(
                     profile.lastActiveConversationId,
                     convs.map(c => c.id),
@@ -513,9 +431,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                     : undefined) || convs[0];
                 setActiveConversationId(lastActive.id);
 
-                // Cold boot: identity, profile and transcript are now loaded.
-                // Everything below is scheduled maintenance — it owns none of
-                // the pixels about to paint, so it runs off the critical path.
+                // Upkeep that nothing on screen waits for.
                 void (async () => {
                     try {
                         await runMigrations(username);
@@ -528,15 +444,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                         const integrityCheck = await checkDataIntegrity(username, tradeCount);
                         if (isStale() || !integrityCheck.valid || !integrityCheck.tradeCountChanged || !integrityCheck.newLossAlert) return;
                     logIntegrityEvent('DATA_LOSS_DETECTED', integrityCheck);
-                    // Title + body, not one blob in the TITLE slot: the title
-                    // renders bold at body size, so the whole warning came out
-                    // as a five-line block of bold text over the chart. And
-                    // `warning` is the honest tone — cyan `info` reads as a
-                    // status update, and this says trades went missing.
-                    // ONE notice per unchanged loss: the count baseline is not
-                    // re-written to 0, so without the flag this fired on every
-                    // launch. `recoveryBackup` is the best backup, never the
-                    // startup backup that captured the loss.
+                    // The title is bold, so the details go into the text. The same loss is reported only once.
                     const counts = `Your trade log has fewer trades than before (${integrityCheck.previousTradeCount} → ${integrityCheck.currentTradeCount}).`;
                     toast.warning('Data issue detected', integrityCheck.recoveryBackup
                         ? `${counts} A backup with ${integrityCheck.recoveryBackup.tradeCount} trades from ${new Date(integrityCheck.recoveryBackup.timestamp).toLocaleString()} is available — open Settings → Data to restore it.`
@@ -567,17 +475,10 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             profileReadyRef.current = true;
         } catch (error) {
             console.error('App: failed to load user data', error);
-            // A superseded load must not mark the newer profile's pending
-            // load as failed — the current generation owns the UI now.
+            // The newer load decides what is shown.
             if (isStale()) return;
-            // DO NOT COMMIT THE SWITCH. This profile's data was never loaded,
-            // so the React state still holds the PREVIOUS user's
-            // conversations and trades. Adopting the username here made the
-            // 1500ms debounced autosave write that stale state over the
-            // incoming profile: on a fresh boot, empty arrays over a real
-            // trade log; on a switch, one user's trades into another's. Both
-            // reproduced. Stay on the last good state and say so, rather than
-            // trading a transient storage error for the user's data.
+            // The profile wasn't loaded, so the app still holds the old one's data. Changing the name now would save
+            // that data under the wrong profile.
             setIsLoading(false);
             setIsUserModalOpen(false);
             setProfileReady(false);
@@ -588,10 +489,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                 + 'Your previous session is unchanged — try again, or restore from a backup in Settings → Data.',
             );        }
     }, [
-        // 31 of these used to be listed individually and are now reached only
-        // through `applyLoadedProfile`, which carries them itself. Listing them
-        // here again would be a comment about an implementation that is one
-        // call away — and would be wrong the day someone moves a setter.
+        // Brings its own setters along.
         applyLoadedProfile,
         handleCancelAnalysis,
         resetAppState, setActiveConversationId, setActiveUsername,
@@ -599,13 +497,8 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         setIsUserModalOpen, setLoggedTrades, toast, profileReadyRef,
     ]);
 
-    // The workspace scan is a MOUNT-ONLY bootstrap. It must never re-run when
-    // loadUserData's identity changes: its deps include providerConfigs and
-    // the lens/ensemble settings, which legitimately change mid-session, and
-    // a re-run would reload the whole profile from disk (loading flash,
-    // autopilot reset, re-running migrations and startup backups) and wipe
-    // any work not yet covered by the debounced save. The ref keeps each
-    // invocation fresh without re-arming the effect.
+    // Runs once at the start. The function changes with some settings, and a second run would reload the profile and
+    // lose unsaved work.
     const loadUserDataRef = useRef(loadUserData);
     loadUserDataRef.current = loadUserData;
 

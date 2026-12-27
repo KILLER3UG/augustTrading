@@ -1,24 +1,12 @@
 /**
- * chartGeometry — pure, scale-aware chart geometry evaluator & Tier 0 manifest
- * formatter for full structured model visibility.
- *
- * Zero DOM, zero React, zero network: every calculation here is deterministic
- * and unit-tested via `node:test`.
- *
- * Key invariants:
- *  - Stable monotonic `shortId`s (`#D1`, `#D2`, …) per symbol: deleting `#D1`
- *    never renumbers `#D2`, and the next created shape takes `#D{highWater+1}`.
- *  - Diagonal projections (`trend`, `ray`, `channel`) interpolate in LOGICAL
- *    BAR-INDEX space (matching lightweight-charts' x-axis), with negative
- *    logical-index fallback `(anchor.t - firstCandle.time) / barSeconds` for
- *    HTF anchors predating the loaded candle window and positive step fallback
- *    for future bars.
- *  - Logarithmic scale mode uses `exp(lerp(ln(p1), ln(p2), t))` with a `p > 0`
- *    guard before `Math.log`, matching rendered pixels 1:1.
- *  - HTF drawings created on a higher or equal timeframe remain visible and
- *    evaluated on the active timeframe unless restricted by `visibleOnTfs`.
- *  - Touch counting uses ATR-scaled tolerance `max(0.15 * ATR(14), tickSize)`
- *    rather than a fixed percentage.
+ * Works out where the trader's drawings are and what they mean for the price, and writes that down for the model. Pure
+ * functions.
+ * - `#D1`, `#D2`, … are fixed per coin: a deleted number is never used again.
+ * - Sloped lines are worked out by candle number, as the chart does. A point before the first loaded candle gets a
+ * negative number.
+ * - On a logarithmic scale, prices are worked out with logarithms, so they match the picture.
+ * - A drawing from a higher timeframe also shows on lower ones, unless `visibleOnTfs` says otherwise.
+ * - A touch counts within 0.15 × ATR(14), but at least one tick.
  */
 
 import { intervalSeconds, type ChartInterval } from '../../utils/chartIntervals';
@@ -110,10 +98,7 @@ export interface Tier0ManifestInput {
     nowMs?: number;
 }
 
-// Standard retracement ratios (incl. the 0.705 OTE) — the ratio measures how
-// far price has given back from the swing END toward the START, shared with
-// activeSwingFib/calculateFibonacciLevels so every surface labels the same
-// price the same way.
+// How far the price has come back from the end of the move towards its start. The same ratios are used everywhere.
 const FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.705, 0.786, 1] as const;
 // Extensions project the leg PAST its end: start + r × range.
 /** Exported so the chart's no-evalCtx drawing description quotes the SAME
@@ -124,7 +109,7 @@ const STALE_FALLBACK_PCT = 1;
 const STALE_ATR_MULTIPLIER = 2.0;
 const TOUCH_ATR_MULTIPLIER = 0.15;
 
-// ─── Stable monotonic shortIds per symbol ───────────────────────────────────
+// Numbers of drawings
 
 const shortIdHighWater = new Map<string, number>();
 
@@ -184,7 +169,7 @@ export const __resetShortIdCountersForTests = (): void => {
     shortIdHighWater.clear();
 };
 
-// ─── Timeframe visibility & ATR(14) ─────────────────────────────────────────
+// Timeframes and ATR
 
 const tfSecondsSafe = (tf: string | undefined | null): number | null => {
     if (!tf) return null;
@@ -193,11 +178,10 @@ const tfSecondsSafe = (tf: string | undefined | null): number | null => {
     return Number.isFinite(sec) && sec > 0 ? sec : null;
 };
 
-/** Determine whether a drawing is visible on `activeTf`.
- *  - Explicit `visibleOnTfs` wins when non-empty.
- *  - Otherwise HTF drawings (`createdOnTf >= activeTf`) are visible on LTF
- *    charts; LTF drawings (`createdOnTf < activeTf`) are hidden on HTF charts.
- *  - Legacy drawings without `createdOnTf` stay visible on all timeframes. */
+/**
+ * Is the drawing visible on this timeframe? `visibleOnTfs` decides if set. Otherwise it shows on its own timeframe and
+ * lower ones. Older drawings without a timeframe show everywhere.
+ */
 export const isDrawingVisibleOnTf = (
     drawing: Pick<ChartDrawing, 'createdOnTf' | 'visibleOnTfs'> & { persistAcrossTf?: boolean },
     activeTf: string,
@@ -216,17 +200,13 @@ export const isDrawingVisibleOnTf = (
     return createdSec >= activeSec;
 };
 
-/** How many committed shapes the ACTIVE timeframe currently hides (drawings
- *  anchored on a LOWER timeframe than the one on screen). Drives the chart's
- *  quiet "N lower-TF hidden" pill — a count, never a warning banner. */
+/** How many drawings are hidden because they were made on a lower timeframe. */
 export const countHiddenLowerTf = (
     drawings: ReadonlyArray<Pick<ChartDrawing, 'createdOnTf' | 'visibleOnTfs' | 'persistAcrossTf'>>,
     activeTf: string,
 ): number => drawings.filter(d => !isDrawingVisibleOnTf(d, activeTf)).length;
 
-/** ATR(14) over candles: the chart's Wilder ATR, or the mean true range on a
- *  tape of 15 bars or fewer (`chartIndicators` › `atrOrMeanTrueRangeOf`,
- *  O-164). Null when there is no finite positive ATR to scale by. */
+/** ATR(14) as the chart shows it, or the average range with 15 candles or fewer. Null when there is none. */
 export const computeAtr14 = (candles: ReadonlyArray<Pick<EvalCandle, 'high' | 'low' | 'close'>>): number | null =>
     atrOrMeanTrueRangeOf(candles.map(c => c.high), candles.map(c => c.low), candles.map(c => c.close), 14);
 
@@ -246,13 +226,12 @@ export const touchToleranceFor = (
     return Math.max(pctFallback, floor);
 };
 
-// ─── Scale-aware diagonal projection in logical bar-index space ─────────────
+// Sloped lines by candle number
 
-/** Map a unix-second timestamp to a logical bar index on `candles`.
- *  - Inside `[candles[0].time, candles[last].time]`: exact/interpolated bar index.
- *  - Older than `candles[0].time` (pre-window HTF anchor): negative logical index
- *    `(t - first.time) / barSeconds`.
- *  - Newer than `candles[last].time` (future projection): `(n - 1) + (t - last.time) / barSeconds`. */
+/**
+ * The candle number of a time. Between two candles it is a fraction, before the first one it is negative, and after the
+ * last one it goes on in steps of one candle.
+ */
 export const timeToLogicalIndex = (
     t: number,
     candles: ReadonlyArray<Pick<EvalCandle, 'time'>>,
@@ -323,7 +302,7 @@ export const projectDiagonalPrice = (
     return interpolateScalePrice(a.p, b.p, u, scaleMode);
 };
 
-// ─── Single & batch drawing evaluation ──────────────────────────────────────
+// Looking at drawings
 
 const round4 = (n: number): number => {
     if (!Number.isFinite(n)) return n;
@@ -470,16 +449,8 @@ export const evaluateDrawingAtNow = (
                     const upper = Math.max(a.p, b.p);
                     const lower = Math.min(a.p, b.p);
                     bounds = { upper: round4(upper), lower: round4(lower) };
-                    // STANDARD retracement geometry, shared with
-                    // activeSwingFib/calculateFibonacciLevels: the ratio
-                    // measures how far price has given back from the swing END
-                    // (b, the newer anchor) toward the START (a) — on a
-                    // 100→200 up-swing, 0.382 = 161.8 and 0.618 = 138.2.
-                    // Extensions project the leg PAST its end with the SIGNED
-                    // range (a down-leg 200→100 extends DOWNWARD: 1.272 =
-                    // 72.8), are labeled `extension`, and a level that lands
-                    // at or below zero (deep legs × 2.0) is OMITTED — never a
-                    // negative price on the chart or in the model's read.
+                    // Levels between the end (b) and the start (a): on a move from 100 to 200, 0.382 is 161.8.
+                    // Extensions go on past the end, also downwards. A level at or below zero is left out.
                     fibLevels = [
                         ...FIB_RATIOS.map(ratio => ({
                             ratio,
@@ -615,31 +586,21 @@ export const evaluateChartDrawings = (
         .filter(ev => ev.visibleOnActiveTf);
 };
 
-// ─── Deterministic chart revision hash (FNV-1a) ─────────────────────────────
+// A short mark that changes with the chart
 
-// ── Horizontal label deconfliction ──────────────────────────────────────────
-// Two horizontal levels a few dollars apart (an AI plan's `AI · SL 59,660` and
-// `AI · Entry 59,380` on a 4h chart are ~18px apart) put their left-anchored
-// pills on top of each other, and neither reads. The renderer must keep each
-// pill attached to its own price LINE while the pills themselves stop
-// overlapping — so the answer is a placement per pill, not a hidden pill.
-//
-// Deterministic on purpose: the same inputs always give the same pixels, in
-// price order (top-to-bottom Y), with ties broken by the caller's own order.
-// Pure — no canvas, no DOM, no chart library — so the rule is unit-tested.
+// Labels of horizontal lines. Two close prices would put their labels on top of each other, so each gets its own place
+// and stays linked to its line. The same input always gives the same places.
 
 export interface HorizontalLabelRequest {
     /** Stable identity (the drawing id), so a caller maps the answer back. */
     id: string;
-    /** The pill's PREFERRED top edge in CSS px — the label's own y request
-     *  (the renderer asks for the price line's y minus the pill's usual
-     *  offset). Never mutated: `labelY` is where the pill actually lands. */
+    /** Where the label would like to be. `labelY` is where it ends up. */
     anchorY: number;
 }
 
 export interface HorizontalLabelPlacement {
     id: string;
-    /** The pill's preferred top edge, echoed back — never moved. */
+    /** The same as in the request. */
     anchorY: number;
     /** Resolved top edge of the pill in CSS px. */
     labelY: number;
@@ -660,18 +621,8 @@ export interface HorizontalLabelLayout {
 }
 
 /**
- * Push colliding horizontal pills apart.
- *
- *  · sorted top-to-bottom (price order preserved; equal anchors keep input
- *    order), so the first pill keeps its place and later ones move down;
- *  · a forward pass enforces `pillHeight + minGap` between neighbours;
- *  · a backward pass pulls the stack back inside `maxY` when it runs off the
- *    bottom, which nudges pills UP rather than clipping them;
- *  · a final forward clamp keeps the top inside `minY`.
- *
- * When the pane cannot physically hold the stack (`needed > maxY - minY`) the
- * pills are spread evenly across the pane instead: order and bounds survive,
- * and the caller still gets a connector for every moved pill.
+ * Moves labels apart that overlap, in order of price. Later ones move down; if the stack runs off the bottom, it moves
+ * up. If there isn't room for all, they are spread evenly.
  */
 export const resolveHorizontalLabelOffsets = (
     labels: ReadonlyArray<HorizontalLabelRequest>,
@@ -774,7 +725,7 @@ export const computeChartRevision = (input: {
     return `rev-${(hash >>> 0).toString(16).padStart(8, '0')}`;
 };
 
-// ─── High-signal Tier 0 user-turn manifest ──────────────────────────────────
+// The text the model gets with each question
 
 const fmtPx = (v: number): string => {
     if (!Number.isFinite(v)) return '—';

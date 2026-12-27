@@ -1,7 +1,4 @@
-/**
- * ProviderConfigService — CRUD for runtime-configurable AI provider settings.
- * Stores provider configs via PreferencesService (localStorage / Capacitor Preferences).
- */
+/** The AI providers the trader set up: load, save, change, and ask a provider for its models. */
 
 import {
     ProviderConfig,
@@ -32,11 +29,8 @@ import { isProviderReady } from '../../utils/providerUtils';
 
 const STORAGE_KEY = 'provider_configs_v1';
 
-// ─── Secret Encryption (Electron safeStorage bridge) ─────────────────────────
-// API keys are encrypted at rest on desktop via the OS keychain. Web/Capacitor
-// builds have no bridge and keep plaintext (unchanged behavior). Encrypted
-// values are prefixed "enc:v1:" so we can distinguish them from legacy
-// plaintext and fail open (return as-is) if the bridge is unavailable.
+// On the desktop, keys are encrypted with the system's keyring and start with "enc:v1:". The web and Capacitor builds
+// have no bridge and store plain text.
 
 interface CryptoBridge {
     encryptSecret: (plaintext: string) => Promise<string | null>;
@@ -58,18 +52,8 @@ function getCryptoBridge(): CryptoBridge | null {
 const isEncrypted = (value: string): boolean => value.startsWith('enc:v1:');
 
 /**
- * Encrypt a key for storage, and SAY whether it could be.
- *
- * The failure mode is deliberate: on a system without a working OS keyring
- * (e.g. Linux without gnome-keyring/kwallet) `encryptSecret` returns null,
- * and throwing there made EVERY provider save fail with no recovery path. So
- * the key is stored as plaintext - and the only record of that was a console
- * line the trader never sees.
- *
- * So the caller is told, and the flag rides on the provider record so the
- * UI can stop calling it "encrypted at rest".
- *
- * @returns the value to store, and whether it is stored in the clear
+ * Encrypts a key for storage. Without a working keyring (for example Linux without gnome-keyring) the key is stored as
+ * plain text, and `plaintext` says so, so that Settings doesn't call it encrypted.
  */
 async function encryptKey(apiKey: string): Promise<{ value: string; plaintext: boolean }> {
     if (!apiKey || isEncrypted(apiKey)) return { value: apiKey, plaintext: false };
@@ -78,11 +62,7 @@ async function encryptKey(apiKey: string): Promise<{ value: string; plaintext: b
     if (!bridge) return { value: apiKey, plaintext: true };
     const encrypted = await bridge.encryptSecret(apiKey);
     if (!encrypted) {
-        // Fail open (matching decryptKey): on systems without a working OS
-        // keyring (e.g. Linux without gnome-keyring/kwallet) encryptSecret
-        // returns null — throwing here made EVERY provider save fail with no
-        // recovery path. Store plaintext so the app stays usable, and let the
-        // caller say so out loud.
+        // Failing here would make every save fail on such a system.
         console.warn('[ProviderConfigService] safeStorage unavailable — storing API key as plaintext.');
         return { value: apiKey, plaintext: true };
     }
@@ -92,16 +72,10 @@ async function encryptKey(apiKey: string): Promise<{ value: string; plaintext: b
 async function decryptKey(stored: string): Promise<string> {
     if (!stored || !isEncrypted(stored)) return stored;
     const bridge = getCryptoBridge();
-    // Bridge unavailable (web/Capacitor — documented plaintext storage): return
-    // the stored payload as-is, unchanged behavior for those platforms.
+    // The web and Capacitor builds store plain text.
     if (!bridge) return stored;
-    // The bridge EXISTS but the DECRYPT failed (OS keychain rotated, fresh
-    // session, DPAPI/keyring credentials changed). Returning the raw
-    // `enc:v1:…` blob as the apiKey was fail-OPEN in the wrong direction: the
-    // ciphertext satisfies the non-empty readiness check (`apiKey.trim().length
-    // > 0`) and got sent verbatim as the Bearer token to the provider. Mark
-    // the provider NOT-READY instead — an empty key keeps it present in the
-    // list, fails readiness, and the UI prompts the user to re-enter the key.
+    // The keyring refused. The encrypted text must never go out as a key, so the key is empty. The provider then counts
+    // as not ready, and the trader is asked for the key again.
     try {
         const decrypted = await bridge.decryptSecret(stored);
         if (decrypted) return decrypted;
@@ -113,23 +87,13 @@ async function decryptKey(stored: string): Promise<string> {
     }
 }
 
-// ─── Provider Configuration Service ───────────────────────────────────────
-
 export function getDefaultConfigs(): ProviderConfig[] {
     return [];
 }
 
-// ─── CRUD Operations ────────────────────────────────────────────────────────
-
-// Ciphertexts whose decryption FAILED this session, by provider id. A failed
-// decrypt yields apiKey '' (deliberate — the ciphertext must never ride out
-// as a Bearer token), but the stored ciphertext is still the ONLY copy of the
-// key: if a later read-modify-write save round-tripped that '', it would
-// overwrite the ciphertext irrecoverably and the user would lose every key
-// the OS keyring only TEMPORARILY could not open. saveProviderConfigs
-// re-persists the preserved ciphertext for any entry still carrying the
-// failed-decrypt empty key; a re-entered (non-empty) key encrypts normally
-// and evicts the entry.
+// Encrypted keys that couldn't be opened in this session, by provider id. The stored text is the only copy of such a
+// key, and the keyring may refuse only for a while. Saving therefore writes it back, unless the trader entered a new
+// key.
 const undecryptableCiphertexts = new Map<string, string>();
 
 /**
@@ -142,13 +106,12 @@ function nonNegativeNumber(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
-/** A positive integer — the shape a context window has to be. */
+/** A whole number above zero, as a context window must be. */
 function positiveNumber(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined;
 }
 
-/** A capability override is tri-state by design: `undefined` means "decide by
- *  detection", so a stored string or a stray `1` must NOT become `true`. */
+/** `undefined` means "decide by detection", so any other stored value must not become `true`. */
 function triState(value: unknown): boolean | undefined {
     return value === true ? true : value === false ? false : undefined;
 }
@@ -174,11 +137,8 @@ export async function loadProviderConfigs(): Promise<ProviderConfig[]> {
         const apiFormat: ApiFormat = parseApiFormat(config.apiFormat);
         const models = Array.isArray(config.models)
             ? config.models.filter((model): model is string => typeof model === 'string' && model.trim().length > 0)
-            // Legacy configs predate the models array — keep the old
-            // 'default' placeholder so they still work. An EMPTY array (all
-            // models deleted via removeModelFromProvider) must STAY empty:
-            // resurrecting 'default' sent a phantom model to the API that
-            // failed on every call.
+            // Configs without a list get the placeholder 'default'. An empty list stays empty: a made-up model would
+            // fail on every call.
             : ['default'];
         const selectedModel = typeof config.selectedModel === 'string' && models.includes(config.selectedModel)
             ? config.selectedModel
@@ -208,17 +168,7 @@ export async function loadProviderConfigs(): Promise<ProviderConfig[]> {
             isBuiltIn: config.isBuiltIn === true,
             models,
             selectedModel,
-            // The optional fields are read back with the same coercions the
-            // editor applies, and they are COPIED because this literal is what
-            // the rest of the app sees: a field left out here is silently lost
-            // on every app start while the save path keeps writing it. That is
-            // not hypothetical — `contextWindowTokens`, `thinkingCapable`,
-            // `jsonSchemaCapable` and the two pricing rates were all being
-            // dropped, so a window the trader typed (or a limit discovery
-            // learned) held for the session and vanished on restart, and
-            // `utils/contextWindow` fell back to its assumed default.
-            // Compaction decides how much history survives, so it has to be
-            // sized off the number the provider editor shows.
+            // A field missing here is lost at every start, even though saving still writes it.
             inputUsdPer1k: nonNegativeNumber(config.inputUsdPer1k),
             outputUsdPer1k: nonNegativeNumber(config.outputUsdPer1k),
             thinkingCapable: triState(config.thinkingCapable),
@@ -232,9 +182,7 @@ export async function loadProviderConfigs(): Promise<ProviderConfig[]> {
                 : undefined,
         } satisfies ProviderConfig;
     }));
-    // Owner ruling 2026-10-19: the per-provider ensemble roster is gone. A
-    // stored row that still carries it is rewritten once, through the normal
-    // save path (which preserves undecryptable key ciphertexts).
+    // `ensembleModels` no longer exists. A stored row that has it is saved once without it.
     if (saved.some((raw) => raw && typeof raw === 'object' && 'ensembleModels' in raw)) {
         await saveProviderConfigs(configs).catch(() => undefined);
     }
@@ -246,16 +194,11 @@ export async function loadProviderConfigs(): Promise<ProviderConfig[]> {
  */
 export async function saveProviderConfigs(configs: ProviderConfig[]): Promise<void> {
     const encrypted = await Promise.all(configs.map(async c => {
-        // A failed-decrypt provider still carries apiKey '' (see
-        // loadProviderConfigs). Re-persist the ORIGINAL ciphertext rather
-        // than encrypting '' — otherwise any unrelated CRUD op (add a model,
-        // toggle a provider) permanently destroyed the stored key the moment
-        // the OS keyring was briefly unavailable.
+        // The key couldn't be opened, so its stored text is written back. Encrypting '' would destroy the key.
         const preserved = c.apiKey ? undefined : undecryptableCiphertexts.get(c.id);
         if (preserved !== undefined) return { ...c, apiKey: preserved };
         const { value: apiKey, plaintext } = await encryptKey(c.apiKey || '');
-        // The key was re-entered (or the provider carries no key) — the
-        // preserved copy is superseded either way.
+        // A new key replaces the kept text.
         undecryptableCiphertexts.delete(c.id);
         // The record says whether the key it holds is encrypted at rest, so
         // the Settings surface can say so instead of assuming it.
@@ -269,11 +212,7 @@ export async function saveProviderConfigs(configs: ProviderConfig[]): Promise<vo
     }
 }
 
-// Serialize read-modify-write cycles. Every CRUD op below reloads the full
-// list, mutates, and saves; two overlapping ops (e.g. toggling Enable while a
-// model add is in flight) would both read the same snapshot and the second
-// save would clobber the first op's change (mirrors SqliteService's
-// runExclusiveWrite pattern).
+// Changes run one after another. Each one loads the list, changes it and saves it, so two at once would lose the first.
 let providerWriteChain: Promise<unknown> = Promise.resolve();
 function runExclusiveProviderWrite<T>(fn: () => Promise<T>): Promise<T> {
     const run = providerWriteChain.then(fn, fn);
@@ -320,12 +259,8 @@ export async function addCustomProvider(provider: {
 }): Promise<ProviderConfig[]> {
     return runExclusiveProviderWrite(async () => {
         const configs = await loadProviderConfigs();
-        // No phantom 'default' model seed (audit 2026-09-15): readiness is
-        // `models.length > 0 || selectedModel`, so seeding ['default'] minted
-        // a provider that looked READY with a fake model that 400s on every
-        // call — and the picker rendered the phantom. A provider added
-        // without models stays NOT ready until the user refreshes/picks real
-        // models from the endpoint.
+        // No placeholder model: the provider would look ready and then fail on every call. It is not ready until a real
+        // model is picked.
         const firstModel = provider.selectedModel || provider.models?.[0] || '';
         let resolvedId = provider.id?.trim() ? sanitizeProviderId(provider.id) : `custom-${Date.now()}`;
         if (configs.some(c => c.id === resolvedId)) {
@@ -438,28 +373,19 @@ export async function updateModelInProvider(providerId: string, oldModelId: stri
 }
 
 /**
- * Get only enabled providers that have a usable model AND either an API key
- * or a local base URL — Ollama / LM Studio style servers are keyless, so an
- * empty key must not make them "not ready". The predicate is providerUtils's,
- * so this list and every caller cannot drift apart again.
+ * The providers that can be used: enabled, with a model, and with a key or a local address (Ollama and LM Studio need
+ * no key).
  */
 export function getReadyProviders(configs: ProviderConfig[]): ProviderConfig[] {
     return configs.filter(isProviderReady);
 }
 
 /**
- * Discover a provider's available models through its /models endpoint.
- *
- * Endpoint + auth per API format:
- *  - OpenAI-compatible (chat_completions / responses): GET {baseUrl}/models
- *    with `Authorization: Bearer <key>` → { data: [{ id }] }
- *  - Anthropic (messages): GET {baseUrl}/models with `x-api-key` +
- *    `anthropic-version` headers → { data: [{ id }] }
- *  - Gemini / Google format: GET {baseUrl}/models?key=<key>
- *    → { models: [{ name: "models/..." }] } (the "models/" prefix is stripped)
- *
- * Returns the model ids, deduped and in the provider's order. Throws
- * user-safe errors (network / HTTP status / unparseable / empty).
+ * Asks a provider for its models:
+ * - OpenAI-compatible: `GET {baseUrl}/models` with a bearer key.
+ * - Anthropic: the same with `x-api-key` and `anthropic-version`.
+ * - Gemini: `GET {baseUrl}/models?key=…`; the "models/" in front of each name is removed.
+ * The ids come back without duplicates, in the provider's order. Errors have texts that can be shown.
  */
 function parseDiscoverErrorBody(raw: string): string {
     try {
@@ -528,14 +454,8 @@ export function parseDiscoveredModelIds(body: unknown): string[] {
 }
 
 /**
- * The base URL discovery should probe: validated (throws on a bad URL) and
- * with the endpoint path suffix stripped.
- *
- * The suffix list and the host rules come from the SHARED policy module —
- * this function used to carry a third inline copy of both, one of the copies
- * that had drifted (the vite dev proxy stripped four suffixes, this and
- * the old desktop shell stripped six, so a base URL pasted from a provider's docs
- * resolved to a different origin per transport).
+ * The address to ask: checked (a bad one throws) and without the path of an endpoint at its end. The rules are the
+ * shared ones.
  */
 export function normalizeBaseUrlForModels(rawUrl: string): string {
     // assertValidProviderUrl first so the caller gets the specific
@@ -554,10 +474,8 @@ function throwDiscoverHttpError(status: number, rawBody: string): never {
 }
 
 /**
- * Fetch GET {baseUrl}/models without CORS. Chat already goes through Electron
- * IPC / the Vite dev proxy; discovery used to call the provider from the
- * renderer and failed with a generic "could not reach" on every provider
- * that doesn't send Access-Control-Allow-Origin.
+ * `GET {baseUrl}/models` through the desktop app or the dev proxy. From the page itself, most providers would be
+ * blocked by CORS.
  */
 async function fetchDiscoverPayload(config: {
     baseUrl: string;
@@ -624,10 +542,7 @@ async function fetchDiscoverPayload(config: {
                 return lastResult;
             }
         } catch (e) {
-            // A timeout on ONE endpoint must not cancel the fallback chain —
-            // reaching the next candidate is the entire reason it exists. One
-            // hanging /v1/models used to abort the whole sweep, so a provider
-            // that answered fine on /v1/… was never given the chance.
+            // One address that hangs must not stop the others from being tried.
             if ((e as Error)?.name === 'AbortError') timedOut = true;
             lastResult = { status: 0, body: (e as Error)?.message || '' };
         } finally {
@@ -655,11 +570,10 @@ export async function discoverProviderModels(config: {
 /** Model ids PLUS rich hydrated catalog entries & context windows. */
 export interface DiscoveredModelCatalog {
     ids: string[];
-    /** modelId → context window in tokens. Sparse: only models the provider
-     *  actually reported a window for. An absent key means "no claim", NOT
-     *  "small window" — `utils/contextWindow` falls through to the measured
-     *  limit or the default, and a false zero here would compact a 1M model to
-     *  nothing. */
+    /**
+     * Context window in tokens by model, only where the provider gave one. Zero would mean a tiny window and shorten
+     * every chat.
+     */
     windows: Record<string, number>;
     /** Rich normalized catalog entries hydrated from the `/models` payload. */
     entries?: ModelCatalogEntry[];
@@ -668,19 +582,9 @@ export interface DiscoveredModelCatalog {
 }
 
 /**
- * Discover the provider's models and their context windows.
- *
- * `discoverProviderModels` is this function's ids-only face, kept because that
- * is what the model editor and the catalog refresh need; the windows are for
- * `utils/contextWindow.resolveContextWindow`, which otherwise has to choose
- * between a number the trader typed and an assumption.
- *
- * The field names below are what the gateways actually send, and they are not
- * one standard: OpenRouter/Together use `context_length`, Groq `context_window`,
- * llama.cpp `context_length`, vLLM `max_model_len`, Ollama's `/api/show`
- * `context_length`, Gemini `inputTokenLimit`. A provider that uses none of them
- * (OpenAI, DeepSeek, Anthropic) yields no windows — which is precisely the case
- * the assumed default and the measured-limit recovery exist for.
+ * The provider's models and their context windows. The field has a different name at each gateway: `context_length`
+ * (OpenRouter, Together, llama.cpp, Ollama), `context_window` (Groq), `max_model_len` (vLLM), `inputTokenLimit`
+ * (Gemini). OpenAI, DeepSeek and Anthropic give none.
  */
 export async function discoverProviderModelCatalog(config: {
     baseUrl: string;
@@ -692,10 +596,7 @@ export async function discoverProviderModelCatalog(config: {
     }
     const key = (config.apiKey || '').trim();
     if (!(config.baseUrl || '').trim()) throw new Error('Base URL is required to discover models.');
-    // Keyless LOCAL providers (Ollama / LM Studio) answer /models with no
-    // auth — demanding a key here made the one endpoint that could tell the
-    // user "no key needed" reject them before the request. Remote providers
-    // still require a key.
+    // Local servers need no key.
     if (!key && !isLocalBaseUrl(config.baseUrl)) throw new Error('API key is required to discover models.');
     assertValidProviderUrl(config.baseUrl);
 
@@ -717,13 +618,10 @@ export async function discoverProviderModelCatalog(config: {
     return { ids, windows: parseDiscoveredModelWindows(parsed), entries, partial: isPartOfAList(parsed) };
 }
 
-/** The keys a context window hides under, across the families this app talks
- *  to. Ordered by how specific they are: `context_length` is what a gateway
- *  that knows its own model reports, `max_model_len` is vLLM's, and
- *  `input_token_limit` is Google's. `total_tokens`/`max_tokens` are
- *  deliberately NOT here — those are request caps, not the window, and reading
- *  a 4096 output cap as a context window would make every turn compact itself
- *  into amnesia. */
+/**
+ * Where the context window can be, the most specific first. `max_tokens` and `total_tokens` are left out: they limit an
+ * answer or a request, not the window.
+ */
 const WINDOW_KEYS = [
     'context_length',
     'context_window',

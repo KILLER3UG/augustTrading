@@ -1,11 +1,6 @@
 /**
- * GenericAnalysisService — Consolidated analysis service parameterized by ProviderConfig.
- *
- * Replaces the 9 per-provider main services + 9 accuracy services. All AI calls
- * route through GenericProviderService (no per-provider clients, no process.env keys).
- *
- * `analyzeTradingView` unifies the standard-mode and accuracy-mode prompt paths
- * via composePrompt (contract once + this-turn job + extras).
+ * The larger AI tasks: a chart analysis, a quick answer, reading a chart picture, and summaries. All of them send
+ * through `GenericProviderService`.
  */
 
 import { ProviderConfig } from '../../types/provider';
@@ -38,8 +33,6 @@ import { resolveDefaultSymbol } from '../analysis/marketData/symbolFromText';
 import { isVisionModel } from '../../utils/modelUtils';
 import type { ToolAction } from '../../types/message';
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
 const fileToBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => resolve((reader.result as string).split(',')[1]);
@@ -53,18 +46,8 @@ function isSmallContextModel(modelId: string): boolean {
     return m.includes('kimi') || m.includes('gpt-oss-20b') || m.includes('mistral-7b');
 }
 
-// ─── Analyst structured-plan extraction ─────────────────────────────────────
-// Analysts write readable prose (the prompts forbid JSON), but every
-// structured consumer downstream — per-analyst Monte Carlo, the consensus
-// panel, pre-debate divergence detection, Bayesian calibration, and the
-// Gate's confidence-conflict challenge — keys on
-// analysis.entryPoints/stopLoss/takeProfit/probability. Before this parser
-// existed the pipeline stored a hardcoded Neutral/Low placeholder per
-// analyst, silently killing all of those consumers. This mines the fields
-// out of the prose: labeled values first (Direction / Entry / Stop Loss /
-// Probability), then a TRADE PLAN BLOCK if a model still emits one. Prompts
-// no longer mandate that block — a fabricated N/A pad is worse than omitting
-// a field.
+// An analyst writes prose, but other parts need the numbers. This finds the direction, entry, stop, targets and
+// probability in the text.
 
 export interface ParsedTradePlan {
     direction?: 'Long' | 'Short' | 'Neutral';
@@ -78,11 +61,7 @@ export interface ParsedTradePlan {
 /** The price words of a labeled line: "94,500 – 94,800 (4H demand)" → "94,500 – 94,800". */
 const priceWords = (line: string): string | undefined => readPrice(line)?.text;
 
-/**
- * Value after a labeled line: the inline capture, or the NEXT line when the
- * label ends with the colon — the lens prompts put the value on the
- * following line ("**Optimal Entry Zone:**\n$93,800 to $94,200").
- */
+/** The text after a label, or the next line when nothing follows the colon. */
 const labeledValue = (text: string, match: RegExpMatchArray | null, group = 1): string => {
     if (!match) return '';
     const inline = (match[group] ?? '').trim();
@@ -95,15 +74,8 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
     if (!text) return {};
     const plan: ParsedTradePlan = {};
 
-    // --- Direction: labeled forms first ("Direction:", "MACRO BIAS:",
-    // "TECHNICAL BIAS:", "VERDICT:", "Bias:"), then explicit ALL-CAPS
-    // LONG/SHORT (lens roles write "TECHNICAL BIAS: LONG"). Labels may be
-    // markdown-bolded with the COLON INSIDE the markers ("**MACRO
-    // VERDICT:** Bullish") — the \*{0,2} bridges on both sides of the colon
-    // see through that. Bare lowercase "bullish"/"bearish" in prose is
-    // never enough — sentence noise. A label whose line lists competing
-    // options ("LONG / SHORT / NO TRADE") means the model echoed the
-    // template — no verdict.
+    // A label first, else LONG or SHORT in capitals. The label can be bold. "bullish" inside a sentence isn't enough. A
+    // line that lists several options is the template and no answer.
     const dirLabel = text.match(/Direction\s*\*{0,2}\s*:\s*\*{0,2}\s*(Long|Short|Neutral|Bullish|Bearish|Buy|Sell)/i)
         || text.match(/(?:MACRO|TECHNICAL|FINAL|TRADE|TOTAL)\s*(?:BIAS|VERDICT|RECOMMENDATION|OUTLOOK)\s*\*{0,2}\s*:\s*\*{0,2}\s*(?:(?:STRONG|WEAK|CONFIRMED)\s+)?(Long|Short|Neutral|Bullish|Bearish|Buy|Sell|NO\s*TRADE)/i)
         || text.match(/(?:Bias|Verdict|Outlook|Thesis|Recommendation)\s*\*{0,2}\s*:\s*\*{0,2}\s*(Long|Short|Neutral|Bullish|Bearish|Buy|Sell|NO\s*TRADE)/i);
@@ -115,11 +87,7 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
         const labelEnd = (dirLabel.index ?? 0) + dirLabel[0].length;
         const lineEnd = text.indexOf('\n', labelEnd);
         const labelLine = text.slice(labelEnd, lineEnd === -1 ? text.length : lineEnd);
-        // Echo detection: the template prints "Long/Short/Neutral" (lowercase,
-        // slash-separated) — the old case-sensitive single-word check never
-        // caught it, so a literal template echo parsed as a real verdict.
-        // A line listing ≥2 distinct options means the model echoed the
-        // template, not a decision.
+        // Two or more options in one line mean that the model copied the template.
         const optionWords = ['LONG', 'SHORT', 'NEUTRAL', 'NO TRADE'];
         const echoedCount = optionWords.filter(w =>
             new RegExp(w.replace(' ', '\\s+'), 'i').test(labelLine)
@@ -133,8 +101,7 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
         if (explicitLong !== explicitShort) plan.direction = explicitLong ? 'Long' : 'Short';
     }
 
-    // --- Entry (single price or zone — both survive parsePrice; the value
-    // may sit on the next line, see labeledValue) ---
+    // A price or a zone.
     const entryLine = text.match(/Entry(?:\s*Zone)?\s*\*{0,2}\s*:\s*\*{0,2}\s*([^\n]*)/i);
     if (entryLine) {
         const entryRaw = labeledValue(text, entryLine);
@@ -144,8 +111,7 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
         }
     }
 
-    // --- Stop loss ("Stop Loss:", "SL:"; "Stop Loss Percentage:" is
-    // deliberately NOT matched — the colon comes after "Percentage"). ---
+    // "Stop Loss Percentage:" doesn't match.
     const slLine = text.match(/(?:Stop Loss|SL)\s*(?:1)?\s*\*{0,2}\s*:\s*\*{0,2}\s*([^\n]*)/i);
     if (slLine) {
         const slRaw = labeledValue(text, slLine);
@@ -166,11 +132,8 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
             .filter((t): t is string => !!t);
     }
 
-    // --- Probability (the master prompt's "Long Probability %: 65%"; a bare
-    // "Probability: 65" too). 1–10 role scales ("MACRO CONFIDENCE: 7") are
-    // NOT probabilities and stay unmatched — the schema's confidence path
-    // handles those separately. The range-guard rejects a template echo
-    // ("<0-100>%") — "100" inside a range must not read as 100%.
+    // In percent. A confidence from 1 to 10 is something else and doesn't match, and neither does the template's
+    // "<0-100>%".
     const probMatch = text.match(/Probability\s*\*{0,2}\s*%?\s*:\s*\*{0,2}\s*(?<![-–—])(\d+(?:\.\d+)?)\s*%/i);
     if (probMatch) {
         const p = parseFloat(probMatch[1]);
@@ -180,9 +143,7 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
     // --- Confidence label ("Confidence: High") ---
     const confMatch = text.match(/(?:Confidence|Conviction)\s*\*{0,2}\s*:\s*\*{0,2}\s*(High|Medium|Med|Low|Avoid)/i);
     if (confMatch) {
-        // Echo guard: "**Family Confidence:** High / Medium / Low" (a template
-        // echo listing multiple options) must not parse as a real label —
-        // the old check turned it into confidence='High'.
+        // "High / Medium / Low" is the template and no answer.
         const labelEnd = (confMatch.index ?? 0) + confMatch[0].length;
         const lineEnd = text.indexOf('\n', labelEnd);
         const labelLine = text.slice(labelEnd, lineEnd === -1 ? text.length : lineEnd);
@@ -204,8 +165,6 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
 
     return plan;
 };
-
-// ─── analyzeTradingView ─────────────────────────────────────────────────────
 
 export interface AnalyzeTradingViewParams {
     prompt: string;
@@ -231,12 +190,8 @@ export interface AnalyzeTradingViewParams {
      */
     systemPromptOverride?: string;
     /**
-     * Per-seat independence directive (ensemble openings, Lenses off).
-     * Rendered into the SYSTEM prompt near the front — not appended to the
-     * user message — so each seat's payload differs from its first bytes.
-     * Free-tier gateways dedupe/cache concurrent near-identical prompts keyed
-     * on the payload bulk; a differing tail at the end of a long shared user
-     * message does not break those cache keys, a differing system head does.
+     * What makes this seat's view different. It stands near the start, because some gateways treat requests with the
+     * same start as one.
      */
     seatDirective?: string;
     signal?: AbortSignal;
@@ -257,11 +212,9 @@ export interface AnalyzeTradingViewParams {
      *  but no history to recall. */
     trades?: LoggedTrade[];
     onReasoning?: (reasoning: string) => void;
-    /** Visible content deltas as they stream — lets the Floor show the
-     *  answer (and any untagged thinking) forming live, not just at the end. */
+    /** Shows the answer while it is being written. */
     onPartialOutput?: (chunk: string) => void;
-    /** Wire-audit sink (P5) — receives the applied reasoning-route label for
-     *  this call so the answer's row can show what the wire received. */
+    /** Hears which thinking level was really sent. */
     onWireAudit?: (entry: WireAuditEntry) => void;
     /** model side-effects from this seat's desk-tool loop
      *  (forge_tool / amend_memory / custom_* receipts). */
@@ -320,10 +273,7 @@ export async function analyzeTradingView(
            - Visually confirm the "Market Classification Family" based on candle structure.`
         : '';
 
-    // --- BUILD SYSTEM PROMPT ---
-    // Contract once, then persona/job, then extras. Nested harness copies are stripped.
-    // The seat directive sits directly after the contract so seats diverge from
-    // the first bytes of the payload (see AnalyzeTradingViewParams.seatDirective).
+    // The fixed rules first, then what this seat should do, then the rest.
     const seatBlock = seatDirective
         ? `**INDEPENDENT SEAT DIRECTIVE**\n\n${seatDirective}`
         : '';
@@ -353,7 +303,6 @@ export async function analyzeTradingView(
         { id: 'output', text: outputContract },
     ]);
 
-
     // --- BUILD USER PROMPT ---
     const isLiveMarketData = prompt.includes("**LIVE MARKET DATA**");
     const isHybridIntelligenceData = prompt.includes("HYBRID INTELLIGENCE") || prompt.includes("VERIFIED MARKET DATA");
@@ -369,11 +318,7 @@ export async function analyzeTradingView(
         ? truncateTextToTokens(`\n\n**RECENT INSIGHTS:**\nUse matching closed trades only. Ignore unrelated coins/regimes:\n${recentInsights}\n`, 600)
         : "\n\n** RECENT INSIGHTS:** No recent trade insights available.\n";
 
-    /** One clip for every context block that rides this prompt. The old
-     *  form appended a bare "...[truncated]", which let a model read 200
-     *  chars of trade history as the whole record — naming what was dropped
-     *  and how much is what turns "I have nothing on this setup" into "I
-     *  have an excerpt of it". */
+    /** A shortened text says how much is missing. Without that a model takes a piece of the trade history for all of it. */
     const clipContext = (text: string, kept: number, source: string): string =>
         text.length > kept
             ? `${text.slice(0, kept)} ${clipNote({ source, kept, total: text.length })}`
@@ -390,10 +335,7 @@ export async function analyzeTradingView(
         systemPrompt = effectiveSystemPrompt;
         userPromptText = `${formattedPrompt}\n\n${marketDataOverride}\n\n${minimalImages}\n\n${minimalPattern}\n\n${minimalInsights}\n\nPresent your readable trade proposal.`;
     } else {
-        // Capable models get the LARGER budgets — this was inverted (they
-        // were cut harder than the small-context branch, defeating the
-        // token-level truncation above). Pattern memory & insights are the
-        // highest-value context for the trade proposal.
+        // A more capable model gets more text.
         const truncatedImages = clipContext(imageSummaryContext, 800, 'chart image summaries');
         const truncatedPattern = clipContext(patternMemoryContext, 600, 'pattern memory');
         const truncatedInsights = clipContext(recentInsightsContext, 300, 'recent insights');
@@ -419,19 +361,12 @@ export async function analyzeTradingView(
         messages.push({ role: 'user', content: userPromptText });
     }
 
-    // --- CALL THE GENERIC CLIENT (optional desk-tools loop, then stream) ---
-    // Temperature: 0.35 default — pro-trader discipline wants determinism.
-    // The analysis is scheduled at high effort. The ensemble that used to
-    // pass a per-seat temperature (0.55–0.85) when Lenses were OFF was
-    // removed with the debate engine; `temperature` remains the caller's
-    // override for this single analysis call, which is why the default is
-    // the pro-trader number rather than a sampling spread.
+    // A low temperature, because the same chart should give the same answer.
     const options: ChatRequestOptions = { jsonMode: false, maxTokens: TASK_BUDGETS.analysis, temperature: temperature ?? 0.35, signal, onReasoning, reasoningEffort: effortForTask('analysis'), onWireAudit };
     let responseText = '';
     let reasoningAccumulated = '';
     try {
-        // LAZY: the desk whale loads on the first tool turn, not at boot
-        // (O-146 — the entry chunk carries it no longer).
+        // Loaded on first use, so that the app starts faster.
         const { streamChatWithDeskTools } = await import('../analysis/DeskToolsService');
         for await (const chunk of streamChatWithDeskTools(config, messages, {
             ...options,
@@ -491,12 +426,7 @@ export async function analyzeTradingView(
             finalOutput = recovered.output || finalOutput;
         }
 
-        // Analysts deliberately do not produce the structured trade plan as
-        // JSON — but their prose is mined for the setup fields so the
-        // per-analyst Monte Carlo, consensus panel, divergence detection and
-        // Bayesian calibration all receive real data instead of the old
-        // hardcoded Neutral/Low placeholder (which silently dead-coded every
-        // one of those consumers).
+        // Finds the trade's numbers in the text of the analyst.
         const parsedPlan = extractStructuredPlanFromProse(finalOutput);
         const analysis: TradeAnalysis = sanitizeTradeAnalysis({
             direction: parsedPlan.direction,
@@ -525,15 +455,7 @@ export async function analyzeTradingView(
     }
 }
 
-// ─── getQuickResponse ───────────────────────────────────────────────────────
-
-/**
- * The empty-visible fallback. A reasoning model can burn the whole chat
- * token budget inside its chain of thought and stream ZERO visible text —
- * the stream completes cleanly, so no provider error fires, but "could not
- * generate a response" is a lie: it generated a lot, we just starved the
- * answer. When reasoning arrived, say so — it names the real fix.
- */
+/** A model can use up all its tokens on thinking and write no answer. Then the message says so. */
 const emptyVisibleFallback = (reasoningSeen: boolean): string =>
     reasoningSeen
         ? '(The model spent its entire reply budget on hidden reasoning and never produced an answer — pick a lighter-thinking model or raise the chat budget.)'
@@ -563,31 +485,16 @@ export async function getQuickResponse(
         onReasoning?.(reasoning);
     };
     const result = await sendChatRequest(config, messages, { maxTokens: TASK_BUDGETS.chat, signal, onReasoning: noteReasoning, reasoningEffort: effortForTask('chat') });
-    // Defensive: some apiFormats leave  bodies in the final content.
-    // Strip them here (idempotent — chat_completions already peeled them via
-    // splitChatContent) and route any leftover to the reasoning side channel
-    // so the bubble's Thinking row owns it instead of the visible reply.
+    // In some formats the thinking arrives inside the answer. It goes to the thinking row.
     const stripped = extractAndStripThinkBlocks(result || '');
     if (stripped.leaked.trim()) noteReasoning(stripped.leaked);
-    // Chat replies render via MarkdownRenderer — the light sanitizer keeps the
-    // model's markdown (bold/lists/code) instead of flattening it to plain text.
+    // Keeps the markdown.
     return sanitizeAIResponseLight(stripped.visible || emptyVisibleFallback(reasoningSeen));
 }
 
 /**
- * Streaming casual-chat reply (perceived speed). Same contract
- * as getQuickResponse, but visible deltas are pushed to `onChunk` as they
- * arrive so the bubble renders incrementally instead of appearing all at once
- * after completion. Reasoning deltas still flow through `onReasoning`. The
- * transport already routes think-tag bodies to the reasoning side channel, so
- * the accumulated visible text is clean; a final strip is a safety net.
- *
- * `effort` is LAST and optional: every existing caller passes positionals only
- * and a chat turn that never names a tier must keep sending the task default
- * (`effortForTask('chat')`), not a new one. It exists because the composer's
- * dial was previously honored by the dock's seat turn and ignored here, so the
- * same chip on the Agents surface changed nothing on the wire — and a control
- * that changes nothing is worse than no control.
+ * Like `getQuickResponse`, but the text goes to `onChunk` as it comes. Without `effort` the usual thinking level of a
+ * chat applies.
  */
 export async function streamQuickResponse(
     config: ProviderConfig,
@@ -615,11 +522,8 @@ export async function streamQuickResponse(
         if (reasoning.trim()) reasoningSeen = true;
         onReasoning?.(reasoning);
     };
-    // One streaming pass into `visible` with a given output budget.
-    // Double safety net: chat_completions already gates think-tag bodies into
-    // the reasoning channel at the transport, but other apiFormats (and the
-    // Electron non-streaming path) can still leak them into content. Gating
-    // here guarantees the live bubble never shows scratchpad markup.
+    // One stream with its own token limit. Some formats send the thinking inside the answer, so it is sorted out here
+    // too.
     const pump = async (maxTokens: number): Promise<void> => {
         const gate = createThinkingStreamGate();
         for await (const chunk of streamChatRequest(config, messages, {
@@ -634,10 +538,7 @@ export async function streamQuickResponse(
                 }
             },
             reasoningEffort: resolveComposerEffort(effort),
-            // A history this app shortened to fit the model's window is said in
-            // the thinking channel, which this surface already shows. NOT routed
-            // through `noteReasoning`: that flag decides whether the empty-reply
-            // retry runs, and a compaction line is not the model having thought.
+            // Not through `noteReasoning`: a note from August doesn't mean that the model was thinking.
             onContextCompact: line => onReasoning?.(`\n${line}\n`),
         })) {
             if (!chunk) continue;
@@ -662,11 +563,7 @@ export async function streamQuickResponse(
         }
     };
     await pump(TASK_BUDGETS.chat);
-    // A reasoning model can burn the ENTIRE chat budget inside its chain of
-    // thought and finish cleanly with zero visible text — the stream worked,
-    // the answer didn't exist. One retry with a doubled budget so the reply
-    // actually lands (only on this exact empty-visible-after-reasoning case,
-    // never on aborts, so cost stays bounded).
+    // All tokens went into thinking. One more try with twice the limit, and not after a stop.
     if (!visible.trim() && reasoningSeen && !signal?.aborted) {
         console.warn('[streamQuickResponse] reasoning consumed the chat budget — retrying once with doubled maxTokens');
         await pump(TASK_BUDGETS.chat * 2);
@@ -675,8 +572,6 @@ export async function streamQuickResponse(
     if (stripped.leaked.trim()) noteReasoning(stripped.leaked);
     return sanitizeAIResponseLight(stripped.visible || emptyVisibleFallback(reasoningSeen));
 }
-
-// ─── summarizeChartImage (vision/OCR) ───────────────────────────────────────
 
 export async function summarizeChartImage(
     config: ProviderConfig,
@@ -811,8 +706,6 @@ export async function summarizeChartImage(
     }
 }
 
-// ─── Strategy helpers ───────────────────────────────────────────────────────
-
 export async function searchStrategies(
     config: ProviderConfig,
     query: string,
@@ -884,8 +777,6 @@ export async function getStrategyDescription(
     const result = await sendChatRequest(config, [{ role: 'user', content: prompt }], { signal, temperature: 0.25 });
     return sanitizeAIResponse(result || "Failed to retrieve strategy description.");
 }
-
-// ─── Memory helpers ─────────────────────────────────────────────────────────
 
 export async function summarizeTrade(
     config: ProviderConfig,
@@ -966,15 +857,8 @@ ${summariesText}
 Return ONLY the structured summary.
 `;
 
-    // Reasoning-capable models (DeepSeek-R1, etc.) often prefix the answer
-    // with their chain of thought — either inline or because the gateway
-    // omits the final content field and the client salvages reasoning as the
-    // response text. The answer is the block starting at the LAST
-    // "Executive Summary" heading that still contains the other mandated
-    // headings. Never store the thinking as pattern memory.
-    // maxTokens is raised well above the ~4000-char summary: with the default
-    // 4096 tokens, a long reasoning trace can truncate the response BEFORE
-    // the answer is emitted, leaving only chain of thought behind.
+    // Some models put their thinking in front of the answer, and it must never be saved as a memory. The answer starts
+    // at the last "Executive Summary" heading. The limit is high, so that the answer still fits after long thinking.
     const request = (content: string) => sendChatRequest(config, [{ role: 'user', content }], { signal, maxTokens: 8192, temperature: 0.25 });
 
     let raw = sanitizeAIResponse(await request(prompt) || '');
@@ -995,16 +879,8 @@ Return ONLY the structured summary.
 }
 
 /**
- * The pattern-memory prompt mandates the exact heading list (see
- * generateFinalSummary). When a reasoning model leaks its chain of thought
- * into the response — inline, or via the reasoning-only fallback in the
- * provider layer — the real answer is the block that starts at the LAST
- * line beginning with the first required heading AND still contains a
- * quorum of the remaining headings (the CoT only *mentions* headings
- * inside prose; the draft emits them as standalone lines).
- *
- * Returns the extracted answer, or null when the response contains no
- * structured answer (pure reasoning / unusable output).
+ * The part that starts at the last line with the first heading and that has enough of the other headings. Thinking only
+ * mentions the headings inside a sentence. Null without such a part.
  */
 export function extractStructuredSummary(
     response: string,
@@ -1027,12 +903,7 @@ export function extractStructuredSummary(
     const [firstHeading, ...otherHeadings] = headings;
     if (!firstHeading) return null;
 
-    // Normalize a line for heading comparison: strip leading/trailing
-    // markdown decoration and list numbering ("1. ", "1) "). A line is in
-    // heading form when it is EXACTLY the heading, or the heading followed
-    // by a colon and content on the same line ("Executive Summary: The
-    // dataset…"). Prose that merely mentions the heading ("Need 'Executive
-    // Summary' include…") never normalizes to it.
+    // Without markdown marks and numbers. A heading is alone on its line or followed by a colon.
     const normalizeHeadingLine = (line: string): string =>
         line
             .replace(/^[\s#>*_\-~`"'«»]+/, '')
@@ -1059,9 +930,7 @@ export function extractStructuredSummary(
         ).length;
         if (matched < 3) continue;
 
-        // The answer always ends with the Conclusion section — require
-        // actual content AFTER its heading line. This stops a reasoning-only
-        // checklist that trails off at "Conclusion: …" from being stored.
+        // The last section must have text. Otherwise it is only a list of headings from the thinking.
         let lastConclusionIdx = -1;
         for (let j = tail.length - 1; j >= 0; j--) {
             if (isHeadingForm(tailNorms[j], 'Conclusion')) { lastConclusionIdx = j; break; }

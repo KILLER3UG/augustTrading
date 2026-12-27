@@ -8022,7 +8022,7 @@ const checkDiaryRetrieval = async () => {
     // itself still never writes a prompt: neither writer appears in its body.
     const passBody = svcSrc.slice(
         svcSrc.indexOf('export const runHarnessOptimizationPass'),
-        svcSrc.indexOf("// ─── The trader's decisions"),
+        svcSrc.indexOf('export const approveHarnessRevision'),
     );
     ok('harness-opt: the pass itself never writes — neither prompt writer in its body',
         passBody.length > 0 && !/savePromptOverride|proposePromptChange/.test(passBody));

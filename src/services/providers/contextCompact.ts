@@ -1,61 +1,9 @@
 /**
- * contextCompact — automatic compaction of the outbound message array.
- *
- * The bug this fixes: a desk turn grows its own request. Every round appends an
- * assistant tool-call message plus one `tool` reply per call, and a tool reply
- * is a market payload — an order book, a liquidation ladder, a notebook read —
- * each up to the per-result cap in `budgetToolContent`. Eight rounds of three
- * tools is twenty-four payloads inside ONE request, and nothing anywhere looked
- * at the running total. The Agents surface had the same shape from the other side:
- * `chatSurfaceTurnMessages` maps the WHOLE stored conversation onto the wire,
- * so turn thirty sends twenty-nine prior turns verbatim. When the request gets
- * too big the provider either refuses it outright or — the worse shape, because
- * it looks like a normal turn — answers with `finish_reason: length` and the
- * trader sees the "THE PROVIDER STOPPED EARLY" line and no reply.
- *
- * Compaction is therefore a budget, not a feature: `messages` comes in, a
- * token ceiling goes out, and the array is shrunk to fit BEFORE the request is
- * made.
- *
- * ## What gets shrunk, in what order
- *
- * Ordered by how little the seat loses:
- *
- *  1. **Old tool payloads** — the seat already read them, and the payload it is
- *     reasoning over now is the newest one. Kept as a head slice plus a
- *     `clipNote`, which is this app's own dialect for "the rest is MISSING, not
- *     absent" (`utils/harnessMarks.ts`); where the result was spilled to an
- *     artifact the note says so, because then the seat can page the rest back
- *     with `read_tool_output` rather than re-fetching it.
- *  2. **Old assistant prose** — same shape, same note. Reasoning summaries are
- *     the least load-bearing bytes in a tool loop.
- *  3. **Whole oldest turns, dropped** — only when 1 and 2 cannot reach the
- *     ceiling, and only as ATOMIC groups. What a dropped turn DECIDED is not
- *     dropped with it: `droppedTurnDigest` keeps a short structured line per
- *     trader question, commit/watch/trigger call and answer, prefixed (as a
- *     harness turn) onto the oldest message still sent — so a long desk session
- *     keeps its open setups, levels and armed alerts after the bytes are gone. An assistant message carrying
- *     `tool_calls` and its `tool` replies live or die together: OpenAI-compatible
- *     gateways 400 on a `tool_calls` block with no matching reply, and the
- *     failure lands as "the model did not answer" — the exact symptom this
- *     module exists to remove. `turnGroups` is the only place that decides what
- *     "together" means.
- *
- * ## What never gets touched
- *
- * The system block (it is the mandate, not the history); the trailing
- * `keepAtLeast` messages (the current question, the answer forming under it and
- * the tool results being read — collapse those and the seat answers a different
- * question); and the last user turn, always. When even that cannot fit, the
- * result says so in `stillOver` and the caller fails LOUDLY instead of silently
- * dropping the trader's own words.
- *
- * ## The estimate is an estimate
- *
- * `utils/tokenEstimate.estimateTokens` is biased high on purpose, so a compacted
- * request is a little smaller than the ceiling rather than a little bigger. Tool
- * schemas are NOT in the message array and cannot be counted here; that is what
- * `WIRE_FRAMING_SAFETY_TOKENS` in the ceiling is for.
+ * Shortens a chat that has grown too long for the model. Every tool result stays in the request, so a turn with many
+ * lookups grows quickly.
+ * The oldest text goes first: tool results are shortened, then answers, then whole turns are dropped. The question and
+ * the newest messages stay. A tool call and its result always go together, because providers refuse one without the
+ * other. Every cut leaves a note for the model and a line for the trader.
  */
 
 import type { ChatMessage, ContentPart } from './GenericProviderService';
@@ -70,26 +18,16 @@ import {
     type ContextWindowSource,
 } from '../../utils/contextWindow';
 
-/** Head kept when a tool payload is compacted. Small enough to matter on a
- *  crowded wire, big enough that the payload's own header line survives — desk
- *  results start with what they are, and that is the part the seat needs to
- *  know it already looked this up. */
+/** The start of a result says what it is, so the model knows that it already looked it up. */
 const TOOL_HEAD_KEEP_CHARS = 400;
-/** Stage-1 microcompaction thresholds: a tool output past the protected tail
- *  larger than this is stubbed EVERY round (zero-LLM-cost) to its head + a
- *  re-read pointer, before any ceiling math runs. */
+/** An old tool result longer than this is always shortened, even when there is room. */
 export const MICRO_STUB_CHARS = 2_000;
 export const MICRO_HEAD_KEEP_CHARS = 700;
 
 /** Head kept when old assistant prose is compacted. */
 const ASSISTANT_HEAD_KEEP_CHARS = 600;
 
-/** A flat estimate for one image part. The app cannot compute the provider's
- *  real patch count, and a char-derived number for base64 is meaningless (it
- *  scales with ENCODING overhead, not with content). Over-estimating costs an
- *  earlier compaction; under-estimating costs a rejected request. Images ride
- *  in the trailing turn, which the keep-rule protects, so in practice this
- *  count only decides whether the COMPACTOR runs, not what it drops. */
+/** A guess, since the size of the data says nothing. Too high only shortens a chat earlier. */
 const IMAGE_TOKEN_ESTIMATE = 1_500;
 
 /** Maximum number of `image_url` parts retained across an outbound conversation
@@ -149,16 +87,7 @@ const textOf = (content: ChatMessage['content']): string => {
     return content.map((part: ContentPart) => (part?.type === 'text' ? part.text ?? '' : '')).join('\n');
 };
 
-/**
- * Estimated tokens one wire message costs — content, tool-call arguments and
- * images. The framing constant inside `estimateTokens` is per call, so a message
- * with three tool calls pays it three times: over-estimating again.
- *
- * Per-message estimates live in a WeakMap keyed by the message object. The
- * fingerprint is compared on every read so an in-place content mutation cannot
- * serve a stale estimate, while an unchanged transcript reuses the number
- * without walking a single codepoint.
- */
+/** The estimated tokens of a message: text, tool calls and images. Kept per message until the message changes. */
 interface MessageEstimateEntry {
     content: string;
     calls: string;
@@ -203,12 +132,7 @@ export const estimateMessageTokens = (message: ChatMessage): number => {
 export const estimateMessagesTokens = (messages: readonly ChatMessage[]): number =>
     messages.reduce((sum, m) => sum + estimateMessageTokens(m), 0);
 
-/**
- * Running totals with prefix sums. Compaction asks "are we under the ceiling?"
- * after every edit; recomputing the whole array each time is O(n²) on a long
- * transcript. A ledger updates one message in O(1) amortised (a delta riding
- * the prefix tail) and answers totals/segments in O(1).
- */
+/** Running totals, so that a change to one message doesn't mean counting all of them again. */
 class TokenLedger {
     private readonly tokens: number[];
     private readonly prefix: number[];
@@ -246,10 +170,10 @@ class TokenLedger {
     }
 }
 
-// ─── What a dropped turn decided ───────────────────────────────────────────
-
-/** Tool calls whose arguments ARE the decision — kept, compactly, when the
- *  turn that made them is dropped. A market read is not here: it is re-readable. */
+/**
+ * Tools whose arguments are a decision. They are kept in short form when their turn is dropped. A look at the market
+ * can be repeated.
+ */
 export const DIGEST_DECISION_TOOLS: ReadonlySet<string> = new Set([
     'present_trade', 'emit_signal', 'decline_trade', 'watch_price', 'wake_me', 'cancel_watch',
     'mark_trade_levels', 'standing_trigger', 'background_task', 'paper_order', 'memory_add', 'memory_update',
@@ -263,10 +187,7 @@ const oneLine = (text: string, max = DIGEST_LINE_CHARS): string => {
     return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
-/** A decision call's arguments as `key=value` pairs: the levels and ids a
- *  later turn needs, without JSON's quotes and braces (the digest's token cost
- *  is measured by bench:harness, O-155). Numbers keep their full precision —
- *  a level is the fact being carried. Nested values are summarised. */
+/** As `key=value`, which is shorter than JSON. Numbers stay exact. */
 export const compactCallArgs = (raw: string, max = 120): string => {
     let parsed: unknown;
     try { parsed = JSON.parse(raw); } catch { return oneLine(raw, max); }
@@ -308,12 +229,8 @@ export const digestLinesFor = (messages: readonly ChatMessage[]): string[] => {
 };
 
 /**
- * Which digest lines fit, DECISIONS FIRST. When the dropped turns produced
- * more lines than the cap, every decision call (newest first) is kept before
- * any trader quote or prose answer, and the survivors stay in conversation
- * order. `npm run bench:harness -- --only digest` measured the old newest-16
- * rule: quotes and "Done —" acknowledgements filled the cap and only ~5 turns
- * of decisions survived (O-155).
+ * Which lines to keep when there are too many: decisions first, newest first, then the rest. They stay in the order of
+ * the chat.
  */
 export const selectDigestLines = (lines: readonly string[], max = DIGEST_MAX_LINES): string[] => {
     if (lines.length <= max) return [...lines];
@@ -353,23 +270,13 @@ const attachDigest = (out: ChatMessage[], digest: string): number => {
     return idx;
 };
 
-/**
- * Atomic drop units, oldest first.
- *
- * One group is a message that can be deleted on its own, or an assistant turn
- * with `tool_calls` PLUS every `tool` reply that follows it. `user` turns never
- * join a group: a harness continuation (`Continue. Write your reply now…`) is
- * droppable even when the tool round before it is not — the seat is told what to
- * do in its system mandate, so the pointer is the cheapest byte in the array.
- */
+/** What can be dropped together, oldest first: a single message, or an answer with its tool calls and their results. */
 export const turnGroups = (messages: readonly ChatMessage[]): number[][] => {
     const groups: number[][] = [];
     for (let i = 0; i < messages.length; i++) {
         const m = messages[i];
         if (m.role === 'tool') {
-            // A tool reply with no assistant `tool_calls` above it (a text
-            // protocol, or an array that started mid-turn) still belongs to the
-            // group ending here — never left dangling alone.
+            // A result without its call joins the group before it.
             const last = groups[groups.length - 1];
             if (last && messages[last[last.length - 1]].role !== 'tool') {
                 last.push(i);
@@ -396,7 +303,7 @@ export interface CompactAction {
     index: number;
     /** Tool name for a payload action. */
     name?: string;
-    /** Bytes kept vs bytes that existed — the numbers the note tells the seat. */
+    /** Characters that were kept, and that there were. */
     kept: number;
     total: number;
 }
@@ -425,12 +332,7 @@ export interface CompactResult {
      *  were stubbed this pass (0 when none qualified), and how many outputs. */
     microCompactChars: number;
     microCompactCount: number;
-    /**
-     * Still over the ceiling AFTER doing everything possible. Non-zero means
-     * the request cannot be made to fit — the caller must say so rather than
-     * send it and let the provider answer with an error the trader cannot act
-     * on.
-     */
+    /** More than 0 means that the request can't be made to fit. The caller must tell the trader and not send it. */
     stillOver: number;
     /** One line for the transcript: what the trader lost from this request. */
     notice: string;
@@ -462,25 +364,16 @@ const stubFor = (label: string, text: string, keep: number): string => {
 const inTail = (index: number, length: number, keepAtLeast: number): boolean =>
     index >= length - keepAtLeast;
 
-/** Is this user-role message the harness speaking (a continuation nudge, a
- *  results block, a repair instruction) rather than the trader? Harness turns
- *  ride the `user` role because most transports have no mid-conversation
- *  system role — see `utils/harnessMarks.ts`. */
+/**
+ * Whether August wrote this message. It uses the user's role, because most providers allow no system message in the
+ * middle.
+ */
 const isHarnessAuthoredUserTurn = (m: ChatMessage): boolean =>
     m.role === 'user' && typeof m.content === 'string' && m.content.includes(HARNESS_TURN_MARK);
 
 /**
- * Where the ACTIVE turn begins: the newest user message the TRADER authored.
- *
- * Everything from this index to the end of the array is the turn in flight —
- * the question being answered, the harness continuations that keep it going,
- * and every tool result the seat is reasoning over RIGHT NOW. Compaction
- * protects that span whole: the live-tested failure was the active turn's
- * freshly fetched `get_market_packet` / `get_regime` results being shortened
- * mid-turn, which sent the seat back to re-fetch what it had just been handed.
- *
- * Returns 0 when no trader turn exists (an all-harness array) — the
- * conservative reading, since then everything might be part of the work.
+ * The newest message by the trader. Everything after it belongs to the current turn, and its results are still needed.
+ * 0 without one.
  */
 export const activeTurnStartIndex = (messages: readonly ChatMessage[]): number => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -490,20 +383,14 @@ export const activeTurnStartIndex = (messages: readonly ChatMessage[]): number =
 };
 
 /**
- * Fit a message array to a token ceiling, oldest-first, losing the least
- * load-bearing bytes first. See the header for the order and the guarantees.
- *
- * `protectFrom` is the index the ACTIVE turn starts at: indices at or above it
- * are left untouched this pass (null disables that protection — the emergency
- * path, where the active turn itself cannot fit).
+ * Shortens to a number of tokens, oldest first. Messages from `protectFrom` on stay as they are. Null allows
+ * everything, for when even the current turn is too long.
  */
 const compactToFit = (input: CompactInput, keepAtLeast: number, protectFrom: number | null): CompactResult => {
     const beforeTokens = estimateMessagesTokens(input.messages);
     const actions: CompactAction[] = [];
 
-    // Pass 0: prune excess historical images (oldest first, keeping the newest
-    // `maxHistoryImages` snapshots intact) so multi-turn vision histories never
-    // bloat the wire with stale chart screenshots.
+    // First, older images. The newest `maxHistoryImages` stay.
     const imagePrune = pruneHistoryImages(input.messages, input.maxHistoryImages ?? DEFAULT_MAX_HISTORY_IMAGES);
     const out: ChatMessage[] = imagePrune.messages;
     if (imagePrune.prunedCount > 0) {
@@ -522,18 +409,12 @@ const compactToFit = (input: CompactInput, keepAtLeast: number, protectFrom: num
     // O(1) instead of re-estimating the whole array on each pass.
     const ledger = new TokenLedger(out);
 
-    // STAGE-1 MICROCOMPACTION (zero-LLM-cost, every round): a stale bulky tool
-    // output PAST the protected tail is stubbed to its head slice + a re-read
-    // pointer BEFORE any ceiling math — three old packet dumps would otherwise
-    // ride every later round intact until they forced the destructive passes.
-    // Structure is preserved (role, name, tool_call_id stay; the artifact id
-    // lives in the head), and the savings are reported for the trace.
+    // Next, long tool results that are old. Only the start stays, with a note on how to read the rest.
     let microCompactChars = 0;
     let microCompactCount = 0;
     for (let i = 0; i < out.length; i++) {
         if (inTail(i, out.length, keepAtLeast)) break;
-        // The active turn's own results are never micro-stubbed in the normal
-        // path — only the emergency pass (protectFrom = null) may touch them.
+        // Not in the current turn, unless there is no other way.
         if (protectFrom !== null && i >= protectFrom) break;
         const m = out[i];
         if (m.role !== 'tool') continue;
@@ -549,8 +430,7 @@ const compactToFit = (input: CompactInput, keepAtLeast: number, protectFrom: num
 
     const total = (): number => ledger.total();
 
-    // Pass 1 + 2: shrink the bodies, oldest first. `role === 'tool'` first
-    // because a payload is bulkier and less load-bearing than prose.
+    // Tool results before answers, because they are longer and matter less.
     for (const pass of ['tool', 'assistant'] as const) {
         for (let i = 0; i < out.length; i++) {
             if (total() <= input.ceilingTokens) break;
@@ -562,8 +442,7 @@ const compactToFit = (input: CompactInput, keepAtLeast: number, protectFrom: num
             const text = textOf(m.content);
             if (text.length < 1_200) continue;
             const keep = pass === 'tool' ? TOOL_HEAD_KEEP_CHARS : ASSISTANT_HEAD_KEEP_CHARS;
-            // A head slice that is NOT smaller than what is already there buys
-            // nothing and costs a dangling note; skip rather than grow.
+            // It would save too little.
             if (text.length - keep < 400) continue;
             const label = pass === 'tool' ? (m.name || 'tool result') : 'earlier reply';
             out[i] = { ...m, content: stubFor(label, text, keep) };
@@ -578,15 +457,8 @@ const compactToFit = (input: CompactInput, keepAtLeast: number, protectFrom: num
         }
     }
 
-    // Pass 3: drop whole groups, oldest first, never into the protected tail
-    // and never the last USER turn. The tail is a count of recent messages; in
-    // a tool loop the question lives at the START of the array while every
-    // round appends after it, so the question leaves the tail after three
-    // rounds. Dropping it here would send tool results with no question — the
-    // seat would answer something the trader never asked. Recompute the index
-    // each pass because each splice shifts it.
-    // What the dropped groups decided, oldest first; its own cost counts
-    // against the ceiling so carrying it can never push the request over.
+    // Last, whole groups, oldest first. The trader's last question always stays: in a turn with many tools it lies far
+    // back. What the dropped groups decided is kept as a short list.
     const digestLines: string[] = [];
     const withDigest = input.digest !== false;
     const digestCost = (): number => (withDigest && digestLines.length > 0 ? estimateTokens(droppedTurnDigest(digestLines)) + 2 : 0);
@@ -604,11 +476,7 @@ const compactToFit = (input: CompactInput, keepAtLeast: number, protectFrom: num
                 && (protectFrom === null || g[0] < protectFrom);
         });
         if (!droppable) break;
-        // ONE action per group: a group is the unit the trader lost, and
-        // counting its messages would make the notice say "3 turns dropped"
-        // about one tool round.
-        // Groups are contiguous index ranges (see `turnGroups`), so a prefix
-        // sum answers this in O(1) instead of re-estimating every dropped msg.
+        // One group counts as one turn, so the notice names the right number.
         const droppedTokens = ledger.segment(droppable[0], droppable[0] + droppable.length);
         const droppedNames = droppable
             .map(index => out[index])
@@ -645,29 +513,15 @@ const compactToFit = (input: CompactInput, keepAtLeast: number, protectFrom: num
         actions,
         stillOver,
         notice: (stillOver > 0
-            // The compactor did everything it is allowed to do and the request
-            // STILL does not fit. Said here rather than left for the provider's
-            // 400, because "the window is smaller than this conversation" is
-            // something the trader can act on and a raw HTTP error is not.
+            // The trader can act on this message, but not on the provider's error.
             ? `CONTEXT FULL: even after compaction this request is ${stillOver.toLocaleString()} estimated tokens over a ${input.ceilingTokens.toLocaleString()}-token ceiling, so the oldest of it cannot be sent at all. `
             : '') + compactNotice(actions, beforeTokens, afterTokens),
     };
 }
 
 /**
- * Compact an outbound array, protecting the ACTIVE turn.
- *
- * Two passes, by escalation:
- *  1. **Older turns first** — everything before `activeTurnStartIndex` is
- *     fair game (micro-stub, shorten, drop); the active turn's question,
- *     continuations and tool results are untouched.
- *  2. **Emergency only** — when even the fully protected request is still over
- *     the ceiling, the active turn itself cannot fit, and its OLDEST tool
- *     results are trimmed (the tail — the newest results and the forming
- *     answer — stays protected by `keepAtLeast`). This is the last resort the
- *     live thrash bug made necessary: a single multi-tool turn that alone
- *     crosses the ceiling must still send, but it must not quietly lose the
- *     results it is about to reason over while older turns could pay instead.
+ * Shortens a chat in two steps. First everything before the current turn. Only when that isn't enough, the oldest tool
+ * results of the current turn as well.
  */
 interface MessageFingerprint {
     role: string;
@@ -686,14 +540,7 @@ interface CompactCacheEntry {
     result: CompactResult;
 }
 
-/**
- * An unchanged transcript must not be re-scanned: the same array, the same
- * ceiling and the same message bytes return the IDENTICAL result object. The
- * fingerprint is made of cheap identity/value checks (a string content compares
- * by reference first), so even a large transcript is validated in linear time
- * without re-estimating a single token. Replacing or editing any message mints
- * a different fingerprint and rebuilds the result.
- */
+/** The same messages and the same limit give the same result without counting again. */
 let compactResultCache = new WeakMap<ChatMessage[], CompactCacheEntry>();
 
 const messageFingerprint = (m: ChatMessage): MessageFingerprint => ({
@@ -750,13 +597,7 @@ const fmtTokens = (n: number): string => {
     return String(n);
 };
 
-/** Human line for the transcript. Written from the ACTIONS the compactor
- *  actually took, so it cannot claim a drop that never happened — the same rule
- *  that keeps every other harness notice a measurement.
- *
- *  Calm by design (2026-11-23): one muted sentence, no all-caps shout, no
- *  overflow — the trader needs to know what was folded away and the token
- *  span, not a warning. */
+/** One quiet line for the trader, made from what was really done. */
 const compactNotice = (actions: CompactAction[], before: number, after: number): string => {
     if (actions.length === 0) return '';
     const images = actions.filter(a => a.kind === 'image-prune').length;
@@ -771,21 +612,10 @@ const compactNotice = (actions: CompactAction[], before: number, after: number):
     return `Compacted ${parts.join(', ')} · ${fmtTokens(before)} → ${fmtTokens(after)} estimated tokens`;
 };
 
-// ─── Skill carry-over ───────────────────────────────────────────────────────
-
 /** Skill bodies the loop loaded with `skill_view` this turn, keyed by slug. */
 export type LoadedSkillBodies = ReadonlyMap<string, string>;
 
-/**
- * The skills whose FULL body is no longer in the outbound array.
- *
- * A `skill_view` result is a tool payload, and tool payloads are the first
- * thing compaction shortens: the seat that read the procedure before the cut
- * is left with a head slice and a clip note, or nothing at all. Exact
- * containment is the test — the body the tool returned is what the seat was
- * following, and a stub is deliberately not the body. A skill the loop never
- * read is not in the map and is never claimed.
- */
+/** Skills that the model read this turn and whose full text was cut. Shortened text counts as cut. */
 export const skillsLostToCompaction = (
     messages: readonly ChatMessage[],
     bodies: LoadedSkillBodies,
@@ -847,14 +677,7 @@ const clipBodyForBudget = (slug: string, body: string, tokens: number): string =
     })}`;
 };
 
-/**
- * Re-attach the full text of skills compaction removed, bounded.
- *
- * The body the seat read is still in the loop's own message array — compaction
- * only rewrote the outbound copy — so this is a restoration, not a re-read.
- * Order is the read order (`skill_view` moves a re-read slug to the end), so
- * the most recently loaded procedure sits closest to the current request.
- */
+/** Adds the text of those skills again, up to a limit. The one read last stands closest to the question. */
 export const carryOverSkillBodies = (
     messages: readonly ChatMessage[],
     bodies: LoadedSkillBodies,
@@ -924,8 +747,6 @@ export const carryOverSkillBodies = (
     };
 };
 
-// ─── The wire-facing entry point ────────────────────────────────────────────
-
 export interface WireCompactResult extends CompactResult {
     /** The window the ceiling was taken from, and which evidence supplied it. */
     windowTokens: number;
@@ -934,12 +755,8 @@ export interface WireCompactResult extends CompactResult {
 }
 
 /**
- * Compact an outbound message array to what THIS provider+model can hold.
- *
- * `windowTokensOverride` is the measured-limit path: a provider that just
- * rejected the request stated its real window in the error, and that number
- * beats everything `resolveContextWindow` can say about it — including the
- * user's own override, because the request has already been refused once.
+ * Shortens a chat to what the model can take. `windowTokensOverride` is a limit that the provider just stated. It goes
+ * before all others, also before the number in Settings.
  */
 export const compactForWire = (
     config: ProviderConfig,

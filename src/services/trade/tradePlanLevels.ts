@@ -1,17 +1,6 @@
 /**
- * tradePlanLevels — the pure half of the harness level-watch: derive the
- * watchable levels of a presented trade plan, detect direction-aware
- * touches on live price ticks, and render the plan / a hit as the text the
- * Chart AI model reads. Mirrors the chatPanel/chatStore split (pure logic +
- * a singleton service), so every rule here is unit-testable with no React
- * and no network.
- *
- * CONTRACT: this is ADVISORY ONLY. It warns the model that a level was
- * reached; it never resolves anything. OutcomeAutopilotService owns SL/TP
- * resolution + post-mortem for logged trades. Both watch the same levels on
- * purpose — one grades the trade, one prompts the conversation — and the
- * fire-once latch (persisted per user by levelWatchService) keeps a level
- * from ever pinging twice, across reloads.
+ * The rules for watching a plan's levels: which ones there are, when the price reaches them, and what the model is
+ * told. `levelWatchService` runs them. They only warn.
  */
 
 import { intervalMsOf } from '../../utils/chartIntervals';
@@ -50,20 +39,16 @@ export interface WatchPlan {
     takeProfits: number[];
     /** Epoch ms the watch was first armed (stamped by levelWatchService.arm). */
     armedAt?: number;
-    /** Chart timeframe the plan was created on (e.g. '15m', '1h', '4h').
-     *  Feeds `planValidityMs(plan.interval)` so watch and autopilot quote the
-     *  same 24-bar entry deadline (O-169). */
+    /** Such as `15m`. It sets how long the entry stays valid. */
     interval?: string;
-    /** Epoch ms after which a plan whose ENTRY never fired is expired as a
-     *  no-fill (O-26). A plan whose entry fired is a live position and is
-     *  never expired by this window. */
+    /** After this time a plan without an entry is over. A filled plan never ends this way. */
     validUntil?: number;
 }
 
-/** How long a presented plan's entry stays valid, by the chart timeframe it
- *  was planned on: 24 bars of that timeframe, floored at 2 h and capped at
- *  7 days. An unknown timeframe gets 24 h. One rule, so the card, the watch
- *  and the model's context all quote the same deadline. */
+/**
+ * How long an entry stays valid: 24 candles, at least 2 hours and at most 7 days. 24 hours when the timeframe is
+ * unknown.
+ */
 export const PLAN_VALIDITY_BARS = 24;
 const PLAN_VALIDITY_MIN_MS = 2 * 3_600_000;
 const PLAN_VALIDITY_MAX_MS = 7 * 86_400_000;
@@ -74,15 +59,10 @@ export const planValidityMs = (interval?: string | null): number => {
     return Math.min(PLAN_VALIDITY_MAX_MS, Math.max(PLAN_VALIDITY_MIN_MS, bar * PLAN_VALIDITY_BARS));
 };
 
-/** When a setup's ENTRY window closes, epoch ms — or null when there is no
- *  creation time to count from. The model's own `validityDurationMinutes`
- *  wins when it gave one; otherwise the window is `planValidityMs`, the same
- *  rule the plan watch and the card quote. Without this fallback no producer
- *  set a window, so an untriggered setup was never written as ENTRY_NOT_HIT
- *  and the accuracy denominator lost every setup that never fired (O-26).
- *
- *  It bounds the ENTRY only: a setup whose entry fired is a position, and a
- *  position is not closed by a default window. */
+/**
+ * When the entry stops being valid, in milliseconds. The model's own time goes first. Null when it isn't known when the
+ * plan was made. It never ends a filled position.
+ */
 export const entryWindowEndsAt = (
     createdAt: string | undefined,
     validityDurationMinutes?: number,
@@ -118,20 +98,8 @@ export interface LevelHit {
 }
 
 /**
- * The ONE rule for "is this a number we can put on a chart".
- *
- * Every path that turns a model-supplied number into a price on the user's
- * live chart, a watch trigger, or a plan level goes through here. There is no
- * second copy: the drawing tools used to accept any finite number, so `0` and
- * `-5` became a line at zero and the caller was told "Drew on the chart" —
- * a success receipt for something that cannot exist.
- *
- * `Number.isFinite` alone is not enough. Zero is finite. So is -1. Both are
- * finite, and both are not prices.
- *
- * Returns the rejection reason, or null when the value is usable. `field` is
- * used in the message so a four-price `prices: []` array says WHICH one is
- * wrong, rather than the model re-guessing all of them.
+ * Why this can't be a price, or null when it can. 0 and -1 are numbers, but no prices. Every price that a model gives
+ * must pass this. `field` names it in the message.
  */
 export const priceArgError = (raw: unknown, field = 'price'): string | null => {
     const n = usablePrice(raw);
@@ -139,20 +107,7 @@ export const priceArgError = (raw: unknown, field = 'price'): string | null => {
     return null;
 };
 
-/**
- * Coerce a model-supplied value to a usable price, or null if it is not one.
- *
- * The same rule as `chartData.parsePrice` and `keyLevels.parsePrice` — finite
- * and greater than zero — but it was implemented with a plain `Number()`,
- * while those two route strings through `analysisUtils.parsePrice`. That made
- * the drawing tools the only price reader in the app that could not read
- * "69,000": the verdict overlay and the key-level loader both accept it, and a
- * model told "prices[0] must be a positive number" about a perfectly ordinary
- * number has no way to guess that the comma was the problem.
- *
- * Numbers still take the fast path, so this stays cheap on the common case and
- * accepts a real numeric price exactly as before.
- */
+/** Reads a price from a number or a text such as "69,000". Null when it is none. */
 export const usablePrice = (raw: unknown): number | null => {
     if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : null;
     if (typeof raw !== 'string') return null;
@@ -172,10 +127,10 @@ export const buildPlanLevels = (p: WatchPlan): PlanLevel[] => {
     return levels;
 };
 
-/** Direction-aware touch: is `price` at or through this level? A Long's
- *  entry/stop sit BELOW the market (fire at `<=`), its targets ABOVE (`>=`);
- *  a Short mirrors. A touch test subsumes mid-tick crossings — any print on
- *  the far side of the level fires, however fast the market moved. */
+/**
+ * Whether the price is at or past the level. On a long the entry and the stop are below the price and the targets
+ * above.
+ */
 const touches = (level: PlanLevel, price: number, direction: 'Long' | 'Short'): boolean => {
     if (!Number.isFinite(level.price) || level.price <= 0) return false;
     const beyond = direction === 'Long'
@@ -184,10 +139,7 @@ const touches = (level: PlanLevel, price: number, direction: 'Long' | 'Short'): 
     return beyond;
 };
 
-/** Every unfired level this tick touches. `prev` is the last accepted tick:
- *  an unchanged print can't newly touch anything, so it's skipped (the
- *  feed's 1s mark price repeats constantly). The first tick (prev === null)
- *  is judged on the plain touch test — the "first-tick fallback". */
+/** The levels that this price reaches and that weren't reported. The same price twice changes nothing. */
 export const detectLevelHits = (
     levels: PlanLevel[],
     direction: 'Long' | 'Short',
@@ -203,17 +155,7 @@ export const detectLevelHits = (
         .map(l => ({ levelId: l.id, kind: l.kind, label: l.label, price: l.price, hitPrice: price, at }));
 };
 
-// ── DRAWN LEVELS ─────────────────────────────────────────────────────────────
-// Everything above grades a plan's levels against a LIVE tick. What was
-// missing is the question the app never asked of the shapes the MODEL draws:
-// a seat can put twenty levels on a chart and every one of them is unmeasured
-// forever. Nothing scores whether price ever reached them, so a model that
-// draws nonsense and a model that draws structure are indistinguishable - and
-// the user has no way to learn which one they are talking to.
-//
-// Pure functions over a candle series. WHEN to run them is a service's
-// problem; what "reached" means belongs beside the code that already owns that
-// question, not inside a component.
+// Below: did the price ever reach a level that a model drew?
 
 /** How a model-drawn level fared once the market had time to reach it. */
 export type DrawnLevelVerdict = 'untouched' | 'touched' | 'pending';
@@ -227,24 +169,8 @@ export interface DrawnLevelScore {
 }
 
 /**
- * Did the market reach a price the model drew?
- *
- * Scored against each BAR'S RANGE, not its close, because a level can be
- * traded through intrabar and a close-only test would report a level the
- * market plainly reached as untouched. Same lesson the touch detector above
- * encodes: a print on the far side fires however fast the market moved. The
- * bar's range must SPAN the level - a bar that merely traded on the far side
- * of it is not a touch, or a level the market had already walked past would
- * read as reached forever.
- *
- * `drawnAtSeconds` restricts the scan to bars at or after the shape was drawn.
- * Scanning history the model could already see when it chose the price would
- * let it claim credit for a level that only worked afterwards, or bury a bad
- * one under a swing from before it drew anything.
- *
- * 'pending' when there are not yet enough bars to judge: a level drawn two
- * minutes ago has not had a fair test, and calling that 'untouched' is the
- * same failure pointed the other way.
+ * Looks at the whole range of each candle since the drawing was made. The range must contain the level. A candle that
+ * only traded on the other side of it doesn't count.
  */
 export const scoreDrawnLevel = (
     levelPrice: number,
@@ -255,10 +181,7 @@ export const scoreDrawnLevel = (
     if (!Number.isFinite(levelPrice) || levelPrice <= 0) {
         return { verdict: 'untouched', missPct: Infinity, barsSince: 0 };
     }
-    // Bars arrive in either unit: KlineService rows carry Binance's open time
-    // in MILLISECONDS, the chart's own rows SECONDS. Comparing a millisecond
-    // bar to a seconds stamp counted every past bar as "after the drawing",
-    // so a level touched before the plan existed read as reached.
+    // The candles come in milliseconds or in seconds.
     const drawnAtMs = drawnAtSeconds * 1000;
     const after = candles.filter(c => toMs(c.time) >= drawnAtMs);
     if (after.length < minBars) {
@@ -266,16 +189,8 @@ export const scoreDrawnLevel = (
     }
     let miss = Infinity;
     for (const c of after) {
-        // The bar's range must SPAN the level. Testing `low <= level` alone
-        // would call any bar that traded below it a touch, including one that
-        // never came near from the other side — which is how a level the
-        // market had already walked past reads as "reached" forever.
         if (c.high >= levelPrice && c.low <= levelPrice) { miss = 0; break; }
-        // Perpendicular gap from the level to the bar's range, as a percent.
-        // Whichever side the bar sits on, the gap is how far away the NEAREST
-        // edge is — not how far the far edge is, which would let a wide bar
-        // that never came close report a smaller miss than a narrow one that
-        // nearly touched.
+        // The gap from the level to the nearest end of the candle, in percent.
         miss = Math.min(miss, (Math.max(levelPrice - c.high, c.low - levelPrice) / levelPrice) * 100);
     }
     const missPct = Math.max(0, Math.abs(miss));
@@ -310,13 +225,8 @@ const barMissPctToZone = (bar: Pick<EvalCandle, 'high' | 'low'>, lower: number, 
 };
 
 /**
- * Generalized drawing-respect scorer for ALL chart drawing shapes:
- * horizontal lines (`hline`), diagonals (`trend`, `ray`), parallel `channel`s,
- * `rect` zones, `fib` retracements (0.382 / 0.5 / 0.618 key levels), and
- * `long_position` / `short_position` entry levels.
- *
- * Uses the exact same logical-bar-index + linear/log scale projection as
- * `chartGeometry.ts`, restricted strictly to bars at or after creation.
+ * The same for every kind of drawing. A slanted line is followed the way the chart draws it, and only candles after the
+ * drawing count.
  */
 export const scoreDrawnShape = (
     drawing: ChartDrawing,
@@ -430,12 +340,8 @@ export const describeLevelAccuracyForModel = (scores: DrawnLevelScore[]): string
 };
 
 /**
- * Stale-plan guard: levels to latch SILENTLY at arm time. If the market is
- * already through the stop or a target when the plan is armed, the plan is
- * already invalidated or paid — pinging "SL HIT" on tick 0 for a plan the
- * user just watched die is noise, so every level is suppressed. An entry
- * already in range is NOT stale (the zone is live right now) — it fires on
- * the first tick like any other touch.
+ * Levels to skip when a plan starts. When the stop or a target was already passed, all are skipped. An entry that is in
+ * reach now is reported.
  */
 export const staleLevelsAtArm = (p: WatchPlan, priceAtArm: number | null): string[] => {
     if (priceAtArm === null || !Number.isFinite(priceAtArm) || priceAtArm <= 0) return [];
@@ -470,9 +376,7 @@ export const describePlanForModel = (p: WatchPlan, firedIds: string[]): string =
 export const formatLevelHitForModel = (p: WatchPlan, hit: LevelHit, firedIds: string[]): string => {
     const when = phtClock(hit.at);
     const others = firedIds.filter(id => id !== hit.levelId);
-    // The instruction rides its OWN line. The dock's notice row renders the
-    // signal's first line only — one joined line used to print the model's
-    // orders ("WARN THE USER NOW…") as an all-caps amber transcript row.
+    // On its own line, because the chat shows only the first one.
     const event = [
         `[HARNESS SIGNAL — price event, not the user] Plan ${p.planId}: ${hit.label} @ ${hit.price} HIT (mark ${hit.hitPrice}, ${when} PHT).`,
         `Level id ${hit.levelId}.`,

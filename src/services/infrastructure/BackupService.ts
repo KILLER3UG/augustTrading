@@ -1,11 +1,6 @@
 /**
- * BackupService - Automated backup management
- * Handles auto-save, versioned backups, and import validation
- *
- * On native platforms (Android/iOS), backups are persisted via the
- * Capacitor Filesystem API to a non-evictable directory, because WebView
- * IndexedDB can be cleared by the OS under storage pressure. On web, the
- * original IndexedDB store is used.
+ * Backups of a profile: made by hand or automatically, restored, imported and exported. On Android and iOS they are
+ * files, because the system may clear IndexedDB there. The web uses IndexedDB.
  */
 
 import { getUserProfile, overwriteUserProfile } from './dbService';
@@ -64,7 +59,6 @@ const initBackupDB = (): Promise<IDBDatabase> => {
  */
 const readFileAsString = async (data: string | Blob): Promise<string> => {
     if (typeof data === 'string') return data;
-    // Blob path — convert via arrayBuffer, then decode.
     const buf = await (data as Blob).arrayBuffer();
     return new TextDecoder().decode(buf);
 };
@@ -109,16 +103,13 @@ export const createBackup = async (username: string): Promise<BackupMetadata | n
             return null;
         }
 
-        // The id embeds the SANITIZED username — the raw name can contain
-        // characters that collide after filename sanitization ("a.b" vs "a_b"
-        // both become "a_b"), letting one user list/delete the other's backups.
+        // The cleaned name can be the same for two traders ("a.b" and "a_b"), so a list or a delete must not rely on it
+        // alone.
         const safeUser = username.replace(/[^a-zA-Z0-9_-]/g, '_');
         const backupId = `backup-${safeUser}-${Date.now()}`;
         const timestamp = new Date().toISOString();
         const profileJson = JSON.stringify(profile);
-        // F6: preferences sidecar — provider configs (with keys), learning
-        // rules, price alerts, autopilot state. Restoring a backup previously
-        // only restored the profile, silently dropping all of these.
+        // The settings go along: providers with their keys, learned rules, alerts and the autopilot.
         const preferences = await (await import('./ExportService')).exportPreferencesData();
         // The export records what it skipped; carry it up to the person who
         // pressed the button instead of leaving it inside the sidecar file.
@@ -126,10 +117,6 @@ export const createBackup = async (username: string): Promise<BackupMetadata | n
             ? (preferences._backup_notices as unknown[]).map(String)
             : [];
         const preferencesJson = JSON.stringify(preferences);
-        // (The reasoning-corpus sidecar is gone with ThinkingStoreService —
-        // nothing wrote to that store any more, so backups no longer carry it.
-        // Old backups that do have a .thinking.json sidecar are restored
-        // without it; their profile and preferences still apply.)
         const sizeBytes = new Blob([profileJson]).size;
         const metadata: BackupMetadata = {
             id: backupId,
@@ -219,10 +206,8 @@ export const getBackups = async (username: string): Promise<BackupMetadata[]> =>
             });
             const safeUser = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '_');
             const prefix = `${safeUser(username)}_`;
-            // Read only the .meta.json sidecar files for this user. The
-            // prefix is a cheap pre-filter — the AUTHORITATIVE check is the
-            // username stored in the metadata (usernames sharing a sanitized
-            // prefix, e.g. "bob" vs "bob_2", must not see each other's).
+            // Only this trader's info files. The start of the name is a quick filter; the name inside the file decides,
+            // because "bob" also matches "bob_2".
             const metaFiles = result.files
                 .map(f => f.name)
                 .filter(name => name.startsWith(prefix) && name.endsWith('.meta.json'));
@@ -305,7 +290,7 @@ const readBackupProfile = async (backupId: string): Promise<{ username: string; 
             username = meta.username || '';
             timestamp = meta.timestamp || timestamp;
         } catch { /* meta missing — best effort */ }
-        // Preferences sidecar (F6) — old backups don't have one.
+        // Older backups have no settings file.
         let preferencesJson: string | null = null;
         try {
             const prefsResult = await Filesystem.readFile({
@@ -315,9 +300,6 @@ const readBackupProfile = async (backupId: string): Promise<{ username: string; 
             });
             preferencesJson = await readFileAsString(prefsResult.data);
         } catch { /* prefs sidecar missing — pre-F6 backup */ }
-        // (Old backups may still carry a .thinking.json sidecar from the
-        // deleted reasoning corpus — it is intentionally NOT read; a restore
-        // applies the profile and preferences and ignores it.)
         return { username, timestamp, profileJson, preferencesJson };
     }
 
@@ -344,10 +326,7 @@ export const deleteBackup = async (backupId: string): Promise<boolean> => {
                 path: NATIVE_BACKUP_DIR,
                 directory: Directory.Documents,
             });
-            // Match the id followed by the extension separator — a bare
-            // `includes(backupId)` also matched OTHER backups whose ids share
-            // the string as a prefix ("backup-bob-1000" matched
-            // "backup-bob-10000"), deleting the wrong user's/version's data.
+            // With the dot at the end, because "backup-bob-1000" is also the start of "backup-bob-10000".
             const toDelete = result.files.filter(f => f.name.includes(`${backupId}.`));
             for (const f of toDelete) {
                 await Filesystem.deleteFile({
@@ -410,16 +389,8 @@ export const exportBackupToFile = async (backupId: string): Promise<void> => {
 };
 
 /**
- * Restore a backup — REPLACES the profile stored under the backup's username
- * with the backed-up snapshot (delete-sync in sqliteSaveUserProfile removes
- * rows absent from the backup, so a smaller/older backup truly restores).
- *
- * ATOMICITY: every apply-step (profile write, preferences sidecar) that
- * FAILS aborts the restore with a thrown, step-named error —
- * a mixed-generation state (new profile + old prefs) never reports success.
- * A best-effort safety backup of the CURRENT state is taken before anything
- * is applied (when the profile exists) so a failed/partial restore is
- * reversible from Settings → Backups.
+ * Puts a backup in place of the profile it belongs to. Rows that aren't in the backup are deleted. If any step fails,
+ * the restore stops with an error that names the step. The current state is saved as a backup first, if there is one.
  */
 export const restoreBackup = async (
     backupId: string
@@ -439,11 +410,7 @@ export const restoreBackup = async (
             return { success: false, error: 'Backup contains an invalid profile' };
         }
 
-        // Pre-restore safety net: snapshot the CURRENT profile before any
-        // write so a mid-restore failure is reversible. Best-effort —
-        // createBackup returns null (already warns) when there is no current
-        // profile or the snapshot itself failed; that must not block a
-        // restore of a profile that legitimately doesn't exist yet.
+        // This may fail without stopping the restore: the profile may not exist yet.
         let safetyBackupId: string | null = null;
         try {
             const safety = await createBackup(profile.username);
@@ -455,7 +422,7 @@ export const restoreBackup = async (
             ? ` A pre-restore safety backup (${safetyBackupId}) was created and can be restored from Settings → Backups.`
             : ' No pre-restore safety backup was available.';
 
-        // ── Step 1: profile ───────────────────────────────────────────────
+        // Step 1: the profile
         try {
             await overwriteUserProfile(profile);
         } catch (error) {
@@ -465,18 +432,9 @@ export const restoreBackup = async (
             );
         }
 
-        // ── Step 2: preferences sidecar ───────────────────────────────────
-        // F6: restore the preferences sidecar (provider configs, learning
-        // rules, alerts, autopilot state). Old backups don't have one — the
-        // profile restore still succeeds without it. But when a sidecar IS
-        // present, any failure (bad JSON, import crash, or per-key write
-        // failures reported by the import) aborts the restore loudly — the
-        // prefs generation must not silently diverge from the profile's.
-        // Keys skipped by the restore allow-list do NOT abort the restore
-        // (they're data the current app build can't name), but they must not
-        // vanish without a trace either: their names ride back to the UI in
-        // the success result (see findings F6/F12 — both import surfaces
-        // report the ImportPreferencesReport).
+        // Step 2: the settings. Older backups have none, and that is fine. If they exist, any error stops the restore,
+        // so that old settings never go with a new profile. Settings this version doesn't know are skipped and named in
+        // the result.
         let skippedPreferenceKeys: string[] = [];
         if (record.preferencesJson) {
             try {
@@ -512,25 +470,9 @@ export const restoreBackup = async (
 };
 
 /**
- * Cleanup old backups.
- *
- * The rule used to be `backups.slice(MAX_BACKUPS)` and nothing else: five
- * records, one auto-backup per 30 minutes, so a day of trading kept roughly
- * 2.5 hours of recovery history — and the newest-5 window counted IMPORTED
- * records too, which is what the comment at `importBackupFromText` claims they
- * are exempt from. A trader who imported a file could therefore evict one of
- * the machine's own backups, and a trader whose notebook was corrupted at
- * 09:00 could discover at 12:00 that the only copy of yesterday was already
- * deleted. Both directions of that are memory loss, which is the one thing
- * this store exists to prevent.
- *
- * So: the newest MAX_BACKUPS always, plus one per day for DAILY_TIER_DAYS and
- * one per week for WEEKLY_TIER_WEEKS beyond that (bounded at MAX_BACKUPS + 7 +
- * 4 records), plus the newest MAX_IMPORTED imports. Imports are excluded from
- * the automatic window entirely — they are deliberate acts, not churn.
- *
- * Pure, because the jsdom suite has no IndexedDB: this is every decision the
- * sweep makes, and `cleanupOldBackups` only performs them.
+ * Which backups to delete. Kept are the newest MAX_BACKUPS, one per day for 7 days, one per week for 4 weeks after
+ * that, and the newest MAX_IMPORTED imports. Imports never push out the automatic ones. This only decides;
+ * `cleanupOldBackups` deletes.
  */
 export const DAILY_TIER_DAYS = 7;
 export const WEEKLY_TIER_WEEKS = 4;
@@ -686,13 +628,7 @@ export const getImportPreview = (data: { username?: string; conversations?: unkn
     };
 };
 
-// ─── IMPORT ─────────────────────────────────────────────────────────────────
-// `exportBackupToFile` has always written a profile-shaped envelope documented
-// as "compatible with the existing import flow" — but no import flow existed, so
-// the one artifact a trader could carry off a machine was unreadable by this
-// app. These two functions are that missing half: the pure builder holds every
-// decision (what the file may contain, what it cannot), and the async importer
-// just stores what it produced.
+// Import: reads the files that `exportBackupToFile` writes.
 
 export interface ImportOutcome {
     ok: boolean;
@@ -720,8 +656,7 @@ export interface BackupRecord {
     tradeCount: number;
 }
 
-/** Turn exported JSON into a storable backup record. Pure — no storage, no
- *  Capacitor, so every branch of it is testable. */
+/** Turns an exported file into a backup, without storing anything. */
 export const buildBackupRecordFromExport = (text: string): ImportOutcome => {
     let data: unknown;
     try {
@@ -772,12 +707,8 @@ export const buildBackupRecordFromExport = (text: string): ImportOutcome => {
 };
 
 /**
- * Import a file written by `exportBackupToFile` into the backup list.
- *
- * NON-DESTRUCTIVE by design: it stores a record and returns. Restoring — the
- * step that replaces a live profile — stays behind `restoreBackup` and the
- * confirm dialog that already guards it, so choosing a file can never silently
- * overwrite a journal.
+ * Adds an exported file to the list of backups. It changes no profile; that happens only through `restoreBackup`, after
+ * a confirmation.
  */
 export const importBackupFromText = async (text: string): Promise<ImportOutcome> => {
     const outcome = buildBackupRecordFromExport(text);

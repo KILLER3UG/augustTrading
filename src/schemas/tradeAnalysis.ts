@@ -1,13 +1,7 @@
 /**
- * Zod schemas for runtime validation at provider → pipeline boundaries.
- *
- * Two layers:
- *  - STRICT schema (TradeAnalysisSchema): exact shape, used by the lenient
- *    pipeline below as the final normalization target.
- *  - LENIENT pipeline (SanitizedTradeAnalysisSchema): accepts messy AI output
- *    (synonyms, "75%", objects-where-strings-belong) and normalizes it into a
- *    valid TradeAnalysis. This is the live boundary used by
- *    sanitizeTradeAnalysis — safeParse + semantic fixups, defaults on failure.
+ * Checks and cleans what a model returns as a trade analysis. `SanitizedTradeAnalysisSchema` accepts untidy answers
+ * (other words, "75%", an object where text belongs) and turns them into a valid analysis; `sanitizeTradeAnalysis` uses
+ * it. `TradeAnalysisSchema` is the exact shape it should end in.
  */
 
 import { z } from 'zod';
@@ -20,9 +14,7 @@ import { isRecord, oneOf, type UnknownRecord } from '../utils/isRecord';
 import { STRATEGY_FAMILIES, normalizeStrategyFamily } from '../types/strategy';
 import type { TradeAnalysis, MarketConditions, LevelProbabilities, ProbabilityReasoning } from '../types';
 
-// =============================================================================
-// PRIMITIVE SCHEMAS
-// =============================================================================
+// Small parts
 
 const EntryPointSchema = z.object({
   description: z.string(),
@@ -43,8 +35,7 @@ const MarketConditionsSchema = z.object({
   macd: z.string(),
   sentiment: z.string(),
   prices: z.record(z.string(), z.string()).optional(),
-  // O-46 snapshot values — see MarketConditions. Optional + nullable so
-  // pre-snapshot rows parse and a missing value stays absent.
+  // From the market snapshot, see MarketConditions. Older rows don't have them.
   atr: z.string().nullable().optional(),
   prevDayRange: z.string().nullable().optional(),
   sessionVwap: z.string().nullable().optional(),
@@ -63,9 +54,7 @@ const KeyLevelsSchema = z.object({
   resistance: z.array(z.string()),
 });
 
-// =============================================================================
-// DEVIL'S ADVOCATE
-// =============================================================================
+// The case against the trade
 
 const DevilsAdvocateSchema = z.object({
   bearCaseReasons: z.array(z.string()),
@@ -74,9 +63,7 @@ const DevilsAdvocateSchema = z.object({
   riskScore: z.number().min(0).max(100),
 });
 
-// =============================================================================
-// DUAL SCENARIO
-// =============================================================================
+// Two scenarios
 
 const ScenarioDefinitionSchema = z.object({
   trigger: z.string(),
@@ -93,9 +80,7 @@ const DualScenarioAnalysisSchema = z.object({
   confidenceInSelection: z.number().min(0).max(100),
 });
 
-// =============================================================================
-// PROBABILITY ESTIMATION
-// =============================================================================
+// Probability
 
 const ProbabilityReasoningSchema = z.object({
   indicatorBasis: z.string(),
@@ -127,9 +112,7 @@ const LevelProbabilitiesSchema = z.object({
   calculationMode: z.enum(['AI', 'Algo']).optional(),
 });
 
-// =============================================================================
-// GATE KEEPER RESULT
-// =============================================================================
+// Trade check
 
 const GateResultSchema = z.object({
   passed: z.boolean(),
@@ -154,9 +137,7 @@ const GateResultSchema = z.object({
   insights: z.array(z.string()),
 });
 
-// =============================================================================
-// EVIDENCE & INVALIDATION (structured AI accountability)
-// =============================================================================
+// Evidence, and what would prove the plan wrong
 
 const EvidenceClaimSchema = z.object({
   claim: z.string(),
@@ -172,9 +153,7 @@ const InvalidationCriterionSchema = z.object({
   note: z.string().optional(),
 });
 
-// =============================================================================
-// MAIN TRADE ANALYSIS SCHEMA
-// =============================================================================
+// The whole analysis
 
 export const TradeAnalysisSchema = z.object({
   coinName: z.string().optional(),
@@ -229,22 +208,17 @@ export const TradeAnalysisSchema = z.object({
   })).optional(),
   invalidationCriteria: z.array(InvalidationCriterionSchema).optional(),
   recommendationContract: z.any().optional(),
-  // ── Sanitizer audit fields (see SanitizerAuditFields below) ──
+  // Notes from the cleaning, see SanitizerAuditFields below
   levelsCorrected: z.boolean().optional(),
   levelFixes: z.array(z.string()).optional(),
   probabilitySource: z.enum(['stated', 'inferred']).optional(),
 });
 
 /**
- * Audit metadata the lenient sanitizer attaches to its output so downstream
- * ledgers/calibration can stay honest about fabricated numbers (Tier-0 #7 /
- * financial-tier findings):
- *  - probabilitySource: 'inferred' marks a probability FABRICATED from the
- *    confidence word (85/65/45/15) or safe default — never model-stated —
- *    so ledgers can exclude it from calibration.
- *  - levelsCorrected/levelFixes: the model's SL/TP ordering violated the
- *    direction (e.g. a Long stop ABOVE entry); `sanitizeLevelOrdering`
- *    mirrored/re-sorted it and recorded human-readable fix strings.
+ * What the cleaning had to change or guess:
+ * - `probabilitySource: 'inferred'`: the probability was made up from the confidence word (85/65/45/15), so it must not
+ * count when the model's accuracy is measured.
+ * - `levelsCorrected` and `levelFixes`: the stop or a target was on the wrong side of the entry and was moved.
  */
 interface SanitizerAuditFields {
   levelsCorrected?: boolean;
@@ -254,12 +228,7 @@ interface SanitizerAuditFields {
 
 type SanitizedTradeAnalysis = TradeAnalysis & SanitizerAuditFields;
 
-// =============================================================================
-// LENIENT AI-BOUNDARY PIPELINE
-// Accepts messy AI output and normalizes it into a valid TradeAnalysis.
-// Shape coercion lives in the schema; cross-field business rules live in
-// applySemanticFixups (both unit-tested in tests/tradeAnalysisSchema.test.ts).
-// =============================================================================
+// Cleaning untidy answers. The schema fixes the shape of single fields, applySemanticFixups the rules between fields.
 
 /** ensureString semantics: null→'', string→sanitized, number/boolean→String,
  *  object→best-effort text extraction (AI often nests objects in string slots). */
@@ -287,13 +256,7 @@ const coercedStringArray = (): z.ZodType<string[]> =>
     Array.isArray(val) ? val.map(coerceToString).filter((s) => s.length > 0) : []
   );
 
-/**
- * Case-insensitive confidence coercion: models write "high", "HIGH",
- * "High (85%)", "MED" — normalize to the canonical union before the strict
- * match, so a legitimately confident answer isn't silently downgraded to
- * Medium/65 (the old `['High','Medium','Low','Avoid'].includes(raw.confidence)`
- * rejected every variant).
- */
+/** Models write "HIGH", "High (85%)" or "MED". Without this, such an answer would become Medium. */
 const normalizeConfidence = (s: string): 'High' | 'Medium' | 'Low' | 'Avoid' | undefined => {
   const lower = (s || '').toLowerCase().replace(/\(.*?\)/g, '').trim();
   if (lower.includes('avoid')) return 'Avoid';
@@ -303,8 +266,7 @@ const normalizeConfidence = (s: string): 'High' | 'Medium' | 'Low' | 'Avoid' | u
   return undefined;
 };
 
-/** Price extraction for entry/TP objects: a nested {value|level|price} object
- *  used to stringify to "[object Object]" and pass validation as a price. */
+/** The price can be inside an object: {value}, {level} or {price}. */
 const cleanNestedPrice = (val: unknown): string => {
   if (val && typeof val === 'object') {
     const obj = val as Record<string, unknown>;
@@ -406,10 +368,8 @@ export const CoercedTradeAnalysisSchema = z.object({
       : undefined
   ),
   strategy: coercedString(),
-  // The controlled family vocabulary: accept the enum verbatim, a known
-  // alias ("momentum", "stat-arb"), or free text — anything that is not a
-  // family resolves through the keyword classifier. applySemanticFixups
-  // backfills from `strategy` when this field is absent entirely.
+  // Takes a family name, a known other name ("momentum", "stat-arb") or free text, which is sorted by keywords. If it
+  // is missing, applySemanticFixups uses `strategy`.
   strategyFamily: z.any().optional().transform((v) =>
     typeof v === 'string' ? normalizeStrategyFamily(v, classifyStrategyFamily) : undefined
   ),
@@ -418,16 +378,14 @@ export const CoercedTradeAnalysisSchema = z.object({
     if (Array.isArray(v)) {
       return v.map((ep) => CoercedEntryPointSchema.parse(ep)).filter((ep) => ep.price !== '');
     }
-    // A bare price ("95000") or object ({ price: 95000 }) — wrap into a
-    // single entry instead of silently dropping the value to [].
+    // A single price or object becomes a list with one entry.
     if (v !== undefined && v !== null && v !== '') {
       return [CoercedEntryPointSchema.parse({ price: v })].filter((ep) => ep.price !== '');
     }
     return [];
   }),
   stopLoss: z.any().optional().transform((v): string => {
-    // Objects ("{level: 94500}") used to become the literal string
-    // "[object Object]" — extract the level/price field before cleaning.
+    // A price inside an object, such as {level: 94500}.
     if (v && typeof v === 'object') {
       const obj = v as Record<string, unknown>;
       const extracted = obj.level ?? obj.price ?? obj.value ?? obj.text;
@@ -443,7 +401,7 @@ export const CoercedTradeAnalysisSchema = z.object({
     if (Array.isArray(v)) {
       return v.map((tp) => CoercedTakeProfitSchema.parse(tp)).filter((tp) => tp.price !== '');
     }
-    // A bare price ("96000") — wrap into a single TP.
+    // A single price becomes a list with one target.
     if (v !== undefined && v !== null && v !== '') {
       return [CoercedTakeProfitSchema.parse({ price: v })].filter((tp) => tp.price !== '');
     }
@@ -487,8 +445,7 @@ export const CoercedTradeAnalysisSchema = z.object({
   originalConfidence: z.any().optional().transform((v) =>
     typeof v === 'string' ? normalizeConfidence(v) : undefined
   ),
-  // Quarantine stamp (REVIEW sentinel) — validated, never coerced into
-  // something else: an unknown reason must drop, not fabricate a state.
+  // An unknown reason is dropped, never turned into another one.
   verdictReview: z.any().optional().transform((v): TradeAnalysis['verdictReview'] => {
     if (!v || typeof v !== 'object') return undefined;
     const rec = v as Record<string, unknown>;
@@ -508,11 +465,8 @@ export const CoercedTradeAnalysisSchema = z.object({
   invalidationCriteria: z.any().optional(),
   analystConsensus: z.any().optional(),
   recommendationContract: z.any().optional(),
-  // App-owned fields attached by the pipeline AFTER the first parse
-  // (analysisResultProcessor) and re-read when a stored row is re-parsed
-  // (leverage change, journal edit, profile load). Listed here so the strip
-  // below cannot silently delete the risk veto, the sizing ticket or the
-  // amendment trail; forwarded with a shape guard in applySemanticFixups.
+  // The app adds these after the first check, and a stored row is checked again later. Without them here, the risk
+  // veto, the size and the list of changes would be deleted.
   riskVeto: z.any().optional(),
   positionSize: z.any().optional(),
   sessionGuard: z.any().optional(),
@@ -521,9 +475,7 @@ export const CoercedTradeAnalysisSchema = z.object({
   planVersion: z.any().optional(),
   amendsMessageId: z.any().optional(),
   planDiff: z.any().optional(),
-  // Declared on the STRICT TradeAnalysisSchema above, but this lenient one is
-  // the live parser — without its own copy the ordering gate's repair flag is
-  // stripped before applySemanticFixups can carry it forward.
+  // Must be here as well, or it is dropped before applySemanticFixups sees it.
   levelsCorrected: z.any().optional(),
   levelFixes: z.any().optional(),
 });
@@ -536,7 +488,7 @@ export const createDefaultTradeAnalysis = (): SanitizedTradeAnalysis => ({
   direction: 'Neutral',
   confidence: 'Medium',
   probability: 65, // Default to Medium/65 to prevent the "always 15%" bug
-  probabilitySource: 'inferred', // fabricated default — must not feed calibration
+  probabilitySource: 'inferred', // Our own number, so it must not count for the model's accuracy.
   strategy: 'Analysis unavailable',
   strategyFamily: undefined,
   activeStrategies: [],
@@ -569,8 +521,7 @@ const normalizeLevelProbabilities = (lp: unknown): LevelProbabilities | undefine
   if (!isRecord(lp)) return undefined;
   const reasoningOf = (v: unknown) => (isRecord(v) ? (v as unknown as ProbabilityReasoning) : undefined); // objects only
   const lr = isRecord(lp.reasoning) ? lp.reasoning : undefined;
-  // Level probabilities must live on the 0-100 scale — a model emitting
-  // 150 or -5 previously passed through unclamped into the UI/calibration.
+  // Always between 0 and 100, whatever the model writes.
   const clampProb = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0);
   const tpProbabilities: LevelProbabilities['tpProbabilities'] = Array.isArray(lp.tpProbabilities)
     ? lp.tpProbabilities.map((item: unknown) => (isRecord(item) ? item : {})).map((p: UnknownRecord) => ({
@@ -608,15 +559,10 @@ const normalizeLevelProbabilities = (lp: unknown): LevelProbabilities | undefine
  * Returns null when nothing usable was produced.
  */
 
-/** Parse a sanitizer price string via the CANONICAL desk parser
- *  (`parsePrice` in utils/parsePrice) so the ordering gate below sees the
- *  SAME number every other consumer derives: "95000", "94,500" and "$95.5"
- *  parse as before, an annotated level ("94500 4h", "94500 - 4h") parses as
- *  94500 — the old digit-strip glued the annotation onto the number
- *  ("94500 4h" → 945004), feeding the gate a phantom price it then
- *  "mirror-repaired" into a fabricated level persisted with ok. Ranges
- *  ("3210 - 3220") resolve to their midpoint, like the desk path. Null when
- *  nothing numeric survives. Hoisted function — TDZ discipline. */
+/**
+ * Reads a price the same way as the rest of the app: "94500 4h" is 94500, and a range is its middle. Null when there is
+ * no number.
+ */
 function parseLevelPrice(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string' || value.trim() === '') return null;
@@ -629,10 +575,7 @@ function formatLevelPrice(value: number): string {
   return String(value);
 }
 
-/**
- * Cross-field business rules applied after shape coercion. Ported 1:1 from
- * the legacy hand-rolled sanitizer — see tests/tradeAnalysisSchema.test.ts.
- */
+/** The rules between fields, after the shape is fixed. */
 export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAnalysis => {
   const analysis: SanitizedTradeAnalysis = {
     coinName: raw.coinName,
@@ -643,8 +586,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
     probability: 65,
     grade: raw.grade,
     strategy: raw.strategy,
-    // Backfill the family from the free-text strategy when the model did not
-    // name one — legacy rows and enum-blind models still land in a bucket.
+    // Older rows, and models that name no family, get one from the strategy text.
     strategyFamily: raw.strategyFamily ?? classifyStrategyFamily(raw.strategy),
     activeStrategies: raw.activeStrategies,
     entryPoints: raw.entryPoints,
@@ -666,11 +608,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
     verdictReview: raw.verdictReview,
     validityDurationMinutes: raw.validityDurationMinutes,
     levelCitations: Array.isArray(raw.levelCitations) ? raw.levelCitations : undefined,
-    // The ordering gate below re-derives this from the levels it is handed, so
-    // a row whose levels were ALREADY mirrored would re-parse as un-flagged —
-    // and the journal would credit the analyst for a plan the sanitizer
-    // inverted. Carry the prior verdict forward; a fresh violation still sets
-    // it to true.
+    // Levels that were already moved look fine now, so the earlier note must be kept. A new problem sets it too.
     levelsCorrected: raw.levelsCorrected,
     levelFixes: Array.isArray(raw.levelFixes) ? raw.levelFixes : undefined,
   };
@@ -680,9 +618,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
   if (typeof raw.probability === 'number') {
     probValue = raw.probability;
   } else if (typeof raw.probability === 'string') {
-    // Ranges ("75-80%") resolve to their MIDPOINT — the naive digit-strip
-    // turned "75-80" into 7580, which clamped to 100% (a range becoming a
-    // max-confidence trade).
+    // A range such as "75-80%" becomes its middle.
     const rangeMatch = raw.probability.match(/(\d+(?:\.\d+)?)\s*[-–—~]\s*(\d+(?:\.\d+)?)/);
     if (rangeMatch) {
       probValue = (parseFloat(rangeMatch[1]) + parseFloat(rangeMatch[2])) / 2;
@@ -694,33 +630,24 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
 
   // Treat 0 or negative as missing/invalid to avoid the "always 15%" bug.
   if (!isNaN(probValue) && probValue > 0) {
-    // Normalize decimals (0.85 → 85). STRICT less-than: a bare "1" means 1%
-    // on the 0-100 scale (100% would be written 100) — the old `<= 1` rule
-    // turned every "probability: 1" into 100%.
+    // 0.85 means 85. A plain 1 means 1%, not 100%.
     if (probValue < 1) probValue = probValue * 100;
     if (probValue > 100) probValue = 100;
     analysis.probability = Math.round(probValue);
     analysis.probabilitySource = 'stated';
 
-    // An EXPLICIT 'Avoid' from the model stays an Avoid — the old code
-    // force-fitted any number under 40 into Avoid/15, discarding genuine
-    // low-confidence signals (e.g. a real 35% estimate). Comparison is
-    // case-insensitive so "avoid"/"AVOID" (and "High (85%)" variants) land
-    // on the right branch.
+    // Only an answer that says 'Avoid' is an Avoid. A low number alone is a real, weak opinion.
     if (normalizeConfidence(raw.confidence) === 'Avoid') {
       analysis.confidence = 'Avoid';
     } else if (analysis.probability >= CONFIDENCE_LADDER.high) analysis.confidence = 'High';
     else if (analysis.probability >= CONFIDENCE_LADDER.medium) analysis.confidence = 'Medium';
     else analysis.confidence = 'Low'; // genuine 1–54 % → Low, not Avoid (CONFIDENCE_LADDER)
   } else {
-    // Fallback: derive probability from the confidence string. Normalized
-    // case-insensitively ("high", "High (85%)") — previously any variant
-    // silently collapsed to Medium/65.
+    // No number: use the confidence word.
     const conf = normalizeConfidence(raw.confidence) ?? 'Medium';
     analysis.confidence = conf;
     analysis.probability = conf === 'High' ? 85 : conf === 'Low' ? 45 : conf === 'Avoid' ? 15 : 65;
-    // The 85/65/45/15 numbers are OUR fabrication from a word, not a model
-    // estimate — flagged so ledgers/calibration can exclude them.
+    // Made up from a word, so it is marked.
     analysis.probabilitySource = 'inferred';
   }
 
@@ -729,13 +656,8 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
     analysis.direction = 'Neutral';
   }
 
-  // ── Direction-aware SL/TP ordering gate (Tier-0 #7) ──
-  // A Long with the stop ABOVE entry (or a target below it) used to pass
-  // every downstream check with a Math.abs-flavored "healthy" R:R, and the
-  // outcome scanner then credited the inverted plan as an instant win.
-  // Malformed model JSON is CORRECTED here (mirror + re-sort via
-  // utils/levelOrder), never rejected — and the repair is flagged so
-  // downstream (journal, gate, outcome engine) can be honest about it.
+  // The stop or a target is on the wrong side of the entry, for example a long with its stop above it. Without this
+  // check, such a plan would later count as an instant win. It is mirrored and sorted, and marked as corrected.
   const orderEntry = parseLevelPrice(analysis.entryPoints[0]?.price);
   if (analysis.direction !== 'Neutral' && orderEntry !== null && orderEntry > 0) {
     const order = sanitizeLevelOrdering(
@@ -750,8 +672,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
       if (order.correctedStopLoss !== null && parseLevelPrice(analysis.stopLoss) !== order.correctedStopLoss) {
         analysis.stopLoss = formatLevelPrice(order.correctedStopLoss);
       }
-      // Build a NEW array (never mutate the coerced input — purity is pinned
-      // by tests/tradeAnalysisSchema.test.ts).
+      // A new list: the input must not be changed.
       analysis.takeProfit = analysis.takeProfit.map((tp, i) => {
         const corrected = order.correctedTakeProfits[i];
         return corrected !== null && parseLevelPrice(tp.price) !== corrected
@@ -786,7 +707,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
     analysis.levelProbabilities = normalizedProbs;
   }
 
-  // ── Dual scenario analysis (previously dropped silently by the sanitizer) ──
+  // Two scenarios
   if (isRecord(raw.dualScenarioAnalysis)) {
     const dsa = raw.dualScenarioAnalysis;
     const cleanScenario = (s: unknown) => (!isRecord(s) ? undefined : {
@@ -801,9 +722,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
       analysis.dualScenarioAnalysis = {
         bullish,
         bearish,
-        // Unrecognized selections coerce to 'neutral' — fabricating 'bullish'
-        // made a garbage string a directional call that flowed into cards and
-        // calibration (financial-tier fix, deep-dive 2026-09-15).
+        // Anything unclear becomes 'neutral', never a direction.
         selectedScenario: oneOf(['bullish', 'bearish', 'neutral'] as const, dsa.selectedScenario) ?? 'neutral',
         selectionReasoning: coerceToString(dsa.selectionReasoning),
         confidenceInSelection: typeof dsa.confidenceInSelection === 'number'
@@ -872,7 +791,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
     analysis.sessionGuard = raw.sessionGuard as TradeAnalysis['sessionGuard'];
   }
   if (typeof raw.kellyAdvisory === 'string') analysis.kellyAdvisory = raw.kellyAdvisory;
-  // null is a fetched-but-unavailable rate, not a settled 0% — both must survive.
+  // null means it couldn't be fetched, which is not 0%.
   if (typeof raw.fundingRate === 'number' || raw.fundingRate === null) {
     analysis.fundingRate = raw.fundingRate;
   }
@@ -897,12 +816,8 @@ export const parseTradeAnalysis = (raw: unknown): SanitizedTradeAnalysis => {
   const result = SanitizedTradeAnalysisSchema.safeParse(withCoin);
   if (!result.success) return createDefaultTradeAnalysis();
   const data = result.data;
-  // A parsed-but-empty payload (garbage / declined output) is NOT a real
-  // analysis — the lenient schema can't reject it (all defaults), so it used
-  // to fabricate a plausible "Medium 65%" trade that got logged, calibrated
-  // and counted in thinking records as if the model had spoken. Mark it
-  // instead. A genuine "Avoid"/no-trade verdict still has substance via its
-  // direction/confidence, so it is preserved.
+  // An answer without any content would pass with defaults and look like a real "Medium 65%" trade, so it is marked. A
+  // real "Avoid" has content and stays.
   const hasSubstance =
     data.entryPoints.length > 0 || data.stopLoss !== '' || data.takeProfit.length > 0 ||
     data.strategy !== '' || data.direction !== 'Neutral' || data.confidence !== 'Medium';
