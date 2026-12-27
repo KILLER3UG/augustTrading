@@ -9,6 +9,7 @@ import { EmptyState } from '../ui/EmptyState';
 import { defaultLeverage } from '../../utils/conversationUtils';
 import { askDesk, askDeskDraft, openSettingsSection } from '../../utils/askDesk';
 import { addChatSystemEntry } from '../../services/trade/chatStore';
+import { countedOutcome } from '../../utils/countedResult';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
 import { toneClass, TONE } from '../../utils/runStatus';
 import SetupLifecycleCard from '../analysis/SetupLifecycleCard';
@@ -68,8 +69,7 @@ const TradeDetailView: React.FC<{
     const { direction, stopLoss, stopLossPercentage, entryPoints, takeProfit, coinName, invalidationCriteria } = analysis;
     const [viewerImageUrl, setViewerImageUrl] = useState<string | null>(null);
     const safeDirection = direction || 'Neutral';
-    // Realized share of the best move the tape offered. Null until the outcome
-    // was recorded with a measured excursion window.
+    // Null until the outcome was recorded with a measured price move.
     const capture = captureEfficiencyPct(trade);
 
     // --- Dynamic Mode Styling ---
@@ -95,7 +95,7 @@ const TradeDetailView: React.FC<{
                     </p>
 
                     <div className="mb-4 flex flex-wrap items-center gap-2">
-                        <OutcomeBadge outcome={outcome} />
+                        <OutcomeBadge outcome={countedOutcome(trade)} />
                         {isSimulatedTrade(trade) && (
                             <span
                                 data-testid="simulated-badge"
@@ -378,7 +378,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
             if (tradeTypeFilter === 'scalp' && tt !== 'scalp') return false;
             if (tradeTypeFilter === 'swing' && tt && tt !== 'swing') return false;
         }
-        if (outcomeFilter !== 'all' && trade.outcome !== outcomeFilter) return false;
+        if (outcomeFilter !== 'all' && trade.outcome !== outcomeFilter && countedOutcome(trade) !== outcomeFilter) return false;
         if (simFilter === 'real' && isSimulatedTrade(trade)) return false;
         if (simFilter === 'simulated' && !isSimulatedTrade(trade)) return false;
         return true;

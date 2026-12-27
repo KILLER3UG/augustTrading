@@ -50,7 +50,7 @@ export interface PaperTradeResult {
     positionId: string;
     /** Newest exit first. */
     exits: PaperSettledTrade[];
-    /** Part of it is still open, so there is no result yet. */
+    /** Part of it is still open, so this is the result so far. */
     stillOpen: boolean;
     usd: number;
     roePct: number | null;
@@ -81,6 +81,28 @@ export const paperTradeResults = (account: Pick<PaperAccount, 'positions' | 'clo
     });
 };
 
+/**
+ * Every finished trade as one settlement, with its exits added together. Learning reads these: exit by exit, a
+ * trade that sold at a target and was then stopped out would count as a win and a loss.
+ */
+export const finishedPaperTrades = (account: Pick<PaperAccount, 'positions' | 'closedTrades'>): PaperSettledTrade[] =>
+    paperTradeResults(account).filter(t => !t.stillOpen).map(({ exits, usd, exitPrice }) => {
+        if (exits.length === 1) return exits[0];
+        const total = (of: (t: PaperSettledTrade) => number): number => exits.reduce((sum, t) => sum + of(t), 0);
+        const qtyOf = (t: PaperSettledTrade): number => t.closedQty ?? t.qty;
+        const qty = total(qtyOf);
+        return {
+            ...exits[0],
+            qty, closedQty: qty, exitPrice,
+            grossPnlUsd: total(t => t.grossPnlUsd),
+            feesUsd: total(t => t.feesUsd),
+            fundingPaidUsd: total(t => t.fundingPaidUsd),
+            netPnlUsd: usd,
+            // Each part carries its share of the planned risk, so weighting by size gives the R of the whole trade.
+            rMultiple: qty > 0 ? total(t => t.rMultiple * qtyOf(t)) / qty : exits[0].rMultiple,
+        };
+    });
+
 /** How far price is from the entry to the next target, 0 to 100. Null without a target or a live price. */
 export const progressToTarget = (position: PaperPosition, mark: number | null | undefined): number | null => {
     if (!isPrice(mark)) return null;
@@ -100,6 +122,9 @@ export const signedPct = (n: number | null): string => (n === null ? '—' : sig
 export const signedR = (n: number | null): string => (n === null ? '—' : fmtSignedR(n));
 
 export const OUTCOME_LABEL: Record<PaperOutcome, string> = { win: 'Win', loss: 'Loss', even: 'Break-even' };
+/** Such as "Win", or "Win so far" while part of the trade is open. */
+export const resultSoFarLabel = (outcome: PaperOutcome, stillOpen: boolean): string =>
+    `${OUTCOME_LABEL[outcome]}${stillOpen ? ' so far' : ''}`;
 export const EXIT_LABEL: Record<PaperSettledTrade['exitReason'], string> = {
     tp: 'Target hit', sl: 'Stop hit', manual_close: 'Closed by hand', liquidation: 'Liquidated',
 };

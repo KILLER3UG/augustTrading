@@ -14,6 +14,7 @@
  */
 
 import { LoggedTrade } from '../types';
+import { countedOutcome, countedOutcomeText, countedR } from './countedResult';
 import { computeJournalStats, decidedAtOf } from './journalAnalytics';
 import { phtDayKey } from './timezone';
 
@@ -131,7 +132,7 @@ export const selectRecentTrades = (trades: LoggedTrade[], filter: TradeLogFilter
             // "BTC" must match "BTCUSDT": compare on the base, not the whole string.
             if (symbol !== coin && !symbol.startsWith(coin)) return false;
         }
-        if (outcome && (t.outcome ?? '').toUpperCase() !== outcome) return false;
+        if (outcome && (t.outcome ?? '').toUpperCase() !== outcome && (countedOutcome(t) ?? '').toUpperCase() !== outcome) return false;
         if (strategy) {
             const row = (t.analysis?.strategy ?? '').toLowerCase();
             const family = (t.analysis?.strategyFamily ?? '').toLowerCase();
@@ -167,6 +168,7 @@ const rowLine = (row: Omit<TradeLogRow, 'line'>): string => {
 export const buildRecentTradesBrief = (trades: LoggedTrade[]): RecentTradesBrief => {
     const ordered = [...(trades ?? [])].sort((a, b) => loggedTime(a) - loggedTime(b));
     const rows: TradeLogRow[] = ordered.map(t => {
+        const realizedR = typeof t.realizedR === 'number' ? countedR(t) : undefined;
         const tags = [
             ...(t.mistakeTags ?? []),
             ...(t.rootCauseClass ? [t.rootCauseClass] : []),
@@ -177,10 +179,10 @@ export const buildRecentTradesBrief = (trades: LoggedTrade[]): RecentTradesBrief
             decidedAt: decidedAtOf(t),
             symbol: t.analysis?.coinName ?? '—',
             direction: t.analysis?.direction ?? '—',
-            outcome: t.outcome ?? '—',
+            outcome: countedOutcomeText(t) ?? '—',
             ...(typeof t.pnlAmount === 'number' ? { pnlDollars: t.pnlAmount } : {}),
             ...(typeof t.pnlPercent === 'number' ? { pnlPercent: t.pnlPercent } : {}),
-            ...(typeof t.realizedR === 'number' ? { realizedR: t.realizedR } : {}),
+            ...(realizedR !== undefined ? { realizedR } : {}),
             ...(t.analysis?.strategy ? { strategy: t.analysis.strategy } : {}),
             tags,
         };
@@ -192,7 +194,6 @@ export const buildRecentTradesBrief = (trades: LoggedTrade[]): RecentTradesBrief
     const stats = computeJournalStats(ordered);
     const dollarRows = ordered.filter(t => typeof t.pnlAmount === 'number');
     const percentRows = ordered.filter(t => typeof t.pnlPercent === 'number');
-    const rRows = ordered.filter(t => typeof t.realizedR === 'number');
 
     return {
         rows,
@@ -201,7 +202,7 @@ export const buildRecentTradesBrief = (trades: LoggedTrade[]): RecentTradesBrief
         losses: stats.losses,
         unresolved: ordered.length - (stats.wins + stats.losses),
         winRate: stats.wins + stats.losses > 0 ? stats.winRate : null,
-        avgRealizedR: round(mean(rRows.map(t => t.realizedR as number))),
+        avgRealizedR: round(mean(rows.flatMap(r => r.realizedR ?? []))),
         netPnLDollars: round(sum(dollarRows.map(t => t.pnlAmount as number))),
         netPnLPercent: round(sum(percentRows.map(t => t.pnlPercent as number)), 1),
         streak: stats.currentStreak,
