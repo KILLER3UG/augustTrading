@@ -31,7 +31,6 @@ export const PREF_KEYS = {
     MODEL_PERFORMANCE_DATA: 'model_performance_data',
     ROLLING_WINDOW_DATA: 'rolling_window_data',
     CONFIDENCE_CALIBRATION: 'confidence_calibration',
-    CONFLUENCE_STATS: 'confluence_historical_stats',
     ATTRIBUTED_INSIGHTS: 'attributed_insights_kb',
 
     // Alerts

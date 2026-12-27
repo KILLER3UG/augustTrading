@@ -3,7 +3,6 @@
 import { TradeOutcome, type AIProvider, type Message } from '../../types';
 import type { LoggedTrade } from '../../types/trade';
 import { parsePrice } from '../../utils/analysisUtils';
-import { calculateConfluenceScore, trackConfluenceOutcome } from '../analysis/TimeframeConfluenceService';
 import {
     creditedWinForAnalyst, getTradeProviders, recordProviderConfidenceCalibration, trackTradeOutcome,
 } from '../backtesting/ModelPerformanceService';
@@ -79,14 +78,6 @@ export const recordConfidenceOutcome = async (
             : {}),
         provider: Object.keys(message.modelsUsed || {})[0],
     });
-    try {
-        const direction = analysis.direction as 'Long' | 'Short' | 'Neutral' | undefined;
-        if (direction && direction !== 'Neutral') {
-            trackConfluenceOutcome(calculateConfluenceScore(analysis, direction).score, outcome);
-        }
-    } catch (e) {
-        console.warn('[Confluence] Failed to track outcome:', e);
-    }
 };
 
 /** Scores the models that made the plan. The same two exceptions apply. */
