@@ -92,6 +92,13 @@ CI runs the type checks, the doc and contract gates, `lint`, `build`, and the th
 once, verifies it, signs the updater manifest, and only then publishes it. Neither workflow builds
 artifacts on a developer machine.
 
+## Web demo
+
+[vercel.json](vercel.json) builds the public demo: the normal web build with `VITE_DEMO_WORKSPACE=1`,
+which opens a first-time visitor on a hand-written, labelled sample workspace
+(`src/services/demo/demoWorkspace.ts` › `buildDemoProfile`). No other build sets the flag. The demo
+holds no API key: a visitor who wants a live analysis connects their own model.
+
 ## Installing
 
 The Windows installer opens on a license agreement — the MIT license plus a trading-risk
