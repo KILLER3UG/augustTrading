@@ -93,7 +93,7 @@ describe('1 — the active composer pick is strictly authoritative for memory ca
 
     it('the three inherited consumers still resolve through the service', async () => {
         const title = await import('../src/services/trade/sessionTitle');
-        const settle = await import('../src/services/learning/settlementReflection');
+        const settle = await import('../src/services/learning/tradeReflection/reflectOnTrade');
         const post = await import('../src/services/tracking/postMortemDiagnosis');
         assert.equal(typeof title.generateSessionTitle, 'function');
         assert.equal(typeof settle.reflectOnClosedTrade, 'function');

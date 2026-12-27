@@ -3,7 +3,7 @@ import { ProviderConfig } from '../../types/provider';
 import { getFirstReadyProvider, isProviderReady } from '../../utils/providerUtils';
 import { activeModelPair } from '../../services/infrastructure/ActiveModelConfig';
 import { extractPdfText } from '../../services/infrastructure/pdfTextExtractor';
-import { summarizeStrategiesPdf } from '../../services/learning/strategySummarizer';
+import { summarizeStrategiesPdf } from '../../services/learning/strategies/summarizeStrategyBook';
 import { ocrPdfPages } from '../../services/learning/pdfOcrService';
 import {
     initStrategyDocs,

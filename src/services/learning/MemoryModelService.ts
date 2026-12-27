@@ -15,7 +15,7 @@ import { getFirstReadyProvider } from '../../utils/providerUtils';
  * a second picker, never a rival to the composer. When neither resolves, the
  * first ready provider keeps background learning alive.
  *
- * `sessionTitle.ts`, `settlementReflection.ts` and `postMortemDiagnosis.ts`
+ * `sessionTitle.ts`, `reflectOnTrade.ts` and `postMortemDiagnosis.ts`
  * inherit this resolver; their call shape (`resolveMemoryConfig(username)`) is
  * unchanged by the optional injection seam below.
  */

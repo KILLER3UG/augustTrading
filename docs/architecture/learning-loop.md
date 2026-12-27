@@ -32,7 +32,7 @@ trade, without writing a skill:
 
 ### 2. The settlement reflection
 
-`src/services/learning/settlementReflection.ts` › `reflectOnClosedTrade` makes a bounded model
+`src/services/learning/tradeReflection/reflectOnTrade.ts` › `reflectOnClosedTrade` makes a bounded model
 call for eligible non-tracker settlements. It preserves an existing post-mortem of at least 40
 trimmed characters, leaves the row unchanged on failure or decline, and guards repeat attempts
 with a bounded per-user/trade session set. Its packet uses the stored row and any supplied injected

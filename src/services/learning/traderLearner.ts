@@ -1,23 +1,10 @@
 /**
- * traderLearner — the "keeps learning your preferences, habits, and ways of
- * working, making every collaboration the start of the next one" loop, for
- * trading. Every couple of Chart AI sessions it makes ONE independent LLM
- * call over the recent conversations and distills DURABLE facts about the
- * TRADER (not the market) into `facts/`:
+ * Learns lasting facts about the trader from recent chats: favourite coins, risk habits, repeated mistakes, how they like
+ * their answers. Every second chat, one model call reads the conversation. What it finds is saved like any other memory,
+ * marked as automatic, and can be deleted in Settings.
  *
- *   • preferred symbols / timeframes / session times
- *   • risk habits (sizing, stop discipline, leverage comfort)
- *   • recurring mistakes the user themselves keeps making
- *   • strategy preferences and how they like answers delivered
- *
- * Saving under the same slug means a refined habit UPDATES its entry rather
- * than duplicating, and the always-loaded index means the very next session
- * starts with everything learned so far. Entries are tagged source:'auto',
- * visible (AUTO badge) and forgettable in Settings → Assistant memory —
- * automatic, never invisible. Market lessons do NOT belong here; they have
- * the whole skill/notebook pipeline.
+ * Lessons about the market do not belong here. Those become skills and notes.
  */
-
 import type { ProviderConfig } from '../../types/provider';
 import { sendChatRequest, type ChatMessage } from '../providers/GenericProviderService';
 import { TASK_BUDGETS } from '../providers/taskBudgets';
@@ -48,12 +35,12 @@ export const setTraderLearningEnabled = (on: boolean, username = getActiveUserna
     try { localStorage.setItem(`${TOGGLE_KEY}:${username}`, on ? '1' : '0'); } catch { /* noop */ }
 };
 
-/** Bump the per-user session counter; true when a learn pass is due. */
-const recordSessionForLearning = (username: string, every = EVERY_SESSIONS): boolean => {
+/** Counts one chat, and says whether it is time to learn. */
+const recordSessionForLearning = (username: string): boolean => {
     try {
         const key = `${COUNTER_KEY}:${username}`;
         const n = Number(localStorage.getItem(key) || '0') + 1;
-        if (n >= every) {
+        if (n >= EVERY_SESSIONS) {
             localStorage.setItem(key, '0');
             return true;
         }
@@ -69,18 +56,15 @@ const LearnedFactSchema = z.object({
     description: z.string().min(10).max(160),
     kind: z.string(),
     body: z.string().min(10).max(1_000),
-    /** The display category. Free-form so the learner can create trading
-     *  categories the fixed subject set does not name. */
+    /** The group it is shown in. The model may make a new one. */
     section: z.string().min(2).max(40).optional(),
-    /** For a BEHAVIORAL RULE ("when X, avoid Y") only: the facts that were
-     *  knowable BEFORE the entry, so the promotion gate can refuse a rule
-     *  whose support is a post-entry price path. */
+    /** For a rule such as "when X, avoid Y": what could be known before the trade. */
     knowableAtEntry: z.array(z.string()).max(6).optional(),
 });
 
-export type LearnedFact = z.infer<typeof LearnedFactSchema>;
+type LearnedFact = z.infer<typeof LearnedFactSchema>;
 
-const LEARNER_PROMPT = (transcript: string, existingIndex: string): string => [
+const learnerPrompt = (transcript: string, existingIndex: string): string => [
     'From this trading-app conversation, extract DURABLE facts about the TRADER — the kind of thing that should shape every future collaboration.',
     'Look for: preferred symbols/timeframes/session times; risk habits (sizing, stop discipline, leverage comfort); recurring mistakes THEY make; strategy preferences; how they like answers delivered (concise vs deep, numbers-first, warnings wanted…).',
     'Rules:',
@@ -98,33 +82,73 @@ const LEARNER_PROMPT = (transcript: string, existingIndex: string): string => [
     transcript.slice(-12_000),
 ].join('\n');
 
-/** One learner pass: distill durable trader facts from recent sessions into
- *  `facts/`. Returns how many entries were written. Never throws. */
+/** Both the switch for this and the one for memory as a whole must be on. */
+const mayLearn = async (username: string): Promise<boolean> => {
+    if (!isTraderLearningEnabled(username)) return false;
+    try {
+        return (await getUserProfile(username))?.settings?.isGlobalMemoryEnabled !== false;
+    } catch {
+        return true;
+    }
+};
+
+/**
+ * A rule about how the trader behaves needs evidence from enough chats, and must be checkable before a trade. One about
+ * risk is never saved from here, because only the trader sets those.
+ */
+const ruleIsSupported = (text: string, knowableAtEntry: string[], sessions: number): boolean => {
+    if (!/\b(?:when|whenever|always|never|avoid|until|instead of|cap|risk|stop|size|leverage)\b/i.test(text)) return true;
+    const affectsRiskRules = /\b(?:risk|stop|size|sizing|leverage|guardrail)\b/i.test(text);
+    const ids = Array.from({ length: sessions }, (_, i) => `session-${i}`);
+    return checkProfileBiasPromotionEligibility({
+        evidenceIds: ids,
+        sessionIds: ids,
+        biasStatement: text,
+        knowableAtEntry,
+        ...(affectsRiskRules ? { affectsRiskRules: true, traderConfirmed: false } : {}),
+    }).ok;
+};
+
+/** Checks one fact and saves it. True when it was saved. */
+const saveFact = async (fact: LearnedFact, known: ReadonlySet<string>, sessions: number, username: string): Promise<boolean> => {
+    const slug = slugify(fact.name);
+    if (!slug || known.has(`${slug}|${fact.description.toLowerCase()}`)) return false;
+    const kind: ProfileMemoryKind = normalizeKind(fact.kind) ?? 'user';
+    const text = `${fact.description}\n${fact.body}`;
+    const { filterMemoryWrite } = await import('../../utils/memoryWriteFilters');
+    const verdict = filterMemoryWrite(text);
+    if (verdict.refused) return false;
+    if (verdict.sensitive && getHarnessSettings().sensitiveMemoryEnabled !== true) return false;
+    if (!ruleIsSupported(text, fact.knowableAtEntry ?? [], sessions)) return false;
+    const saved = await rememberWithConsolidation({
+        slug,
+        name: fact.name,
+        title: memoryEntryLabel(fact.name),
+        description: fact.description,
+        kind,
+        body: fact.body,
+        source: 'auto',
+        tag: 'observed',
+        ...(fact.section ? { section: fact.section } : {}),
+        ...(verdict.sensitive ? { sensitive: true } : {}),
+    }, { username });
+    return saved.ok && !('conflict' in saved.result) && saved.result.persisted !== false;
+};
+
+/** Returns how many facts were saved. Never throws. */
 export const runTraderLearner = async (
     username: string,
     config: ProviderConfig,
     transcripts: string[],
 ): Promise<number> => {
-    if (!isTraderLearningEnabled(username)) return 0;
-    // The learner is a memory writer, so the memory switch is its gate too.
-    // It ran behind its own toggle only, which meant a trader who turned
-    // memory OFF still had facts distilled and stored (the 2026-10-27 audit M-2's
-    // sibling). A profile that cannot be read falls through to the old
-    // default-on behaviour rather than silently disabling learning.
-    try {
-        const profile = await getUserProfile(username);
-        if (profile?.settings?.isGlobalMemoryEnabled === false) return 0;
-    } catch { /* no readable profile: keep the learner's own toggle */ }
+    if (!(await mayLearn(username))) return 0;
     const flat = transcripts.join('\n\n').trim();
-    // Length + toggle checks come BEFORE the counter bump, so a tiny or
-    // disabled session never consumes the every-2 cadence.
-    if (flat.length < MIN_TRANSCRIPT_CHARS) return 0;
-    if (!recordSessionForLearning(username)) return 0;
+    if (flat.length < MIN_TRANSCRIPT_CHARS || !recordSessionForLearning(username)) return 0;
     const existing = buildProfileMemoryIndex(username);
     try {
         const raw = await sendChatRequest(
             config,
-            [{ role: 'user', content: LEARNER_PROMPT(flat, existing) } as ChatMessage],
+            [{ role: 'user', content: learnerPrompt(flat, existing) } as ChatMessage],
             { maxTokens: TASK_BUDGETS.chat, temperature: 0.2, reasoningEffort: effortForTask('postMortem') },
         );
         const parsed = extractAndParseJson(raw);
@@ -134,60 +158,7 @@ export const runTraderLearner = async (
         let written = 0;
         for (const item of arr.slice(0, 3)) {
             const fact = LearnedFactSchema.safeParse(item);
-            if (!fact.success) continue;
-            const slug = slugify(fact.data.name);
-            if (!slug) continue;
-            if (known.has(`${slug}|${fact.data.description.toLowerCase()}`)) continue; // no churn
-            const kind: ProfileMemoryKind = normalizeKind(fact.data.kind) ?? 'user';
-            // The SAME gate the `remember` tool runs, on the path nobody presses.
-            // The learner used to store whatever the model distilled with no
-            // classification and no setting check, so a health/finances/identity
-            // fact could be written unflagged and then advertised in the index
-            // every seat reads (the 2026-10-27 audit M-2). A refused fact is dropped; a
-            // sensitive one is stored FLAGGED, and only when the trader allows
-            // sensitive memory at all.
-            const { filterMemoryWrite } = await import('../../utils/memoryWriteFilters');
-            const verdict = filterMemoryWrite(`${fact.data.description}
-${fact.data.body}`);
-            if (verdict.refused) continue;
-            if (verdict.sensitive && getHarnessSettings().sensitiveMemoryEnabled !== true) continue;
-            // A behavioral rule distilled from OBSERVED sessions is a
-            // persistent trader-profile BIAS promotion, and it goes through
-            // the same gate a rule proposal does: >=3 evidence items across
-            // >=3 distinct sessions, hindsight-free (knowable at entry), and
-            // trader confirmation when it touches risk rules. The transcripts
-            // this pass ran on ARE the evidence — each one a distinct
-            // session's review. A refused promotion is a dropped fact, not an
-            // error: the trader states a risk rule themselves (tag 'stated')
-            // or confirms it on a rule card.
-            const biasText = `${fact.data.description}
-${fact.data.body}`;
-            const biasShaped = /\b(?:when|whenever|always|never|avoid|until|instead of|cap|risk|stop|size|leverage)\b/i.test(biasText);
-            if (biasShaped) {
-                const affectsRiskRules = /\b(?:risk|stop|size|sizing|leverage|guardrail)\b/i.test(biasText);
-                const promotion = checkProfileBiasPromotionEligibility({
-                    evidenceIds: transcripts.map((_, i) => `session-${i}`),
-                    sessionIds: transcripts.map((_, i) => `session-${i}`),
-                    biasStatement: biasText,
-                    knowableAtEntry: fact.data.knowableAtEntry ?? [],
-                    ...(affectsRiskRules ? { affectsRiskRules: true, traderConfirmed: false } : {}),
-                });
-                if (!promotion.ok) continue;
-            }
-            const saved = await rememberWithConsolidation({
-                slug, name: fact.data.name,
-                // The learner's name is a kebab id; the row label is what a
-                // reader sees, so it is humanized once, here.
-                title: memoryEntryLabel(fact.data.name),
-                description: fact.data.description,
-                kind,
-                body: fact.data.body,
-                source: 'auto',
-                tag: 'observed',
-                ...(fact.data.section ? { section: fact.data.section } : {}),
-                ...(verdict.sensitive ? { sensitive: true } : {}),
-            }, { username });
-            if (saved.ok && !('conflict' in saved.result) && saved.result.persisted !== false) written += 1;
+            if (fact.success && await saveFact(fact.data, known, transcripts.length, username)) written += 1;
         }
         return written;
     } catch (e) {

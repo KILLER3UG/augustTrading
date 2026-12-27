@@ -1952,7 +1952,8 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 (() => {
     const lc = loadModule('src/utils/lessonClause.ts');
     const schema = loadModule('src/schemas/learning.ts');
-    const reflection = loadModule('src/services/learning/settlementReflection.ts');
+    const reflection = loadModule('src/services/learning/tradeReflection/reflectOnTrade.ts');
+    const { SETTLEMENT_REFLECTION_FALLBACK } = loadModule('src/services/learning/tradeReflection/reflectionPrompt.ts');
 
     const current = lc.parseLessonClauses('When the daily low is swept, do wait for the 1h reclaim close.');
     ok('lesson clause: the current sentence parses into when + action',
@@ -1999,7 +2000,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
             thenAction: 'wait for the 1h reclaim close',
         }) === null);
 
-    const prompt = reflection.SETTLEMENT_REFLECTION_FALLBACK;
+    const prompt = SETTLEMENT_REFLECTION_FALLBACK;
     ok('reflection prompt: asks for when/action and no old pair',
         /"when":/.test(prompt) && /"action":/.test(prompt)
         && !/ifCondition|thenAction/.test(prompt));
@@ -2074,7 +2075,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         .split('\n').find(l => /^\s*title: asString\(call\.arguments\./.test(l)) || '';
     ok('memory writes: both model paths store the short title',
         /call\.arguments\.name/.test(deskTitleLine) && /call\.arguments\.title/.test(deskTitleLine)
-        && /title: memoryEntryLabel\(fact\.data\.name\)/.test(read('src/services/learning/traderLearner.ts')),
+        && /title: memoryEntryLabel\(fact\.name\)/.test(read('src/services/learning/traderLearner.ts')),
         deskTitleLine.trim());
 
     const card = read('src/components/settings/ProfileMemoryCard.tsx');
@@ -2091,7 +2092,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         && /memory-group-/.test(card));
     ok('memory tool: the model can name a new section',
         /section: \{ type: 'string', description: 'The display section/.test(readDeskSources())
-        && /section: fact\.data\.section/.test(read('src/services/learning/traderLearner.ts')));
+        && /section: fact\.section/.test(read('src/services/learning/traderLearner.ts')));
     ok('memory page: export is a real download, not a dead button',
         /exportTextAsFile\(memoryExportMarkdown\(entries\)/.test(card));
     ok('memory page: the notebook is one door, not a second browser',

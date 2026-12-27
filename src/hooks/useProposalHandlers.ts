@@ -26,7 +26,8 @@ import { formatRuleAppliedForModel, formatRuleRevertedForModel, pruneExpiredRule
 import {
     confirmRuleProposal, dismissRuleProposal, revertRuleProposal, type RuleProposal,
 } from '../services/learning/tradeRules/ruleProposals';
-import { setStrategyStatus, type StrategyStatus } from '../services/learning/strategyStore';
+import { setStrategyStatus } from '../services/learning/strategies/strategyNotebook';
+import type { StrategyStatus } from '../services/learning/strategies/strategyPlan';
 import * as chatStore from '../services/trade/chatStore';
 import * as levelWatch from '../services/trade/levelWatchService';
 import type { useToastActions } from '../components/shared/Toast';

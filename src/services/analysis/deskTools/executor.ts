@@ -953,7 +953,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // second namespace. Draft status means nothing acts on it
                 // until a human activates it.
                 try {
-                    const { proposeStrategy } = await import('../../../services/learning/strategyStore');
+                    const { proposeStrategy } = await import('../../learning/strategies/strategyNotebook');
                     let conditions: unknown = call.arguments.conditions;
                     if (typeof conditions === 'string') {
                         try { conditions = JSON.parse(conditions); } catch { conditions = [conditions]; }
