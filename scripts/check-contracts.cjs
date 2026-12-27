@@ -8137,7 +8137,7 @@ const checkDiaryRetrieval = async () => {
         /getPrompt\('analysis\.risk_rules', RISK_MANAGEMENT_RULES\)/.test(turnSrc)
         && /\[mandate, riskMathBlock, goalsBlock/.test(turnSrc));
     // ── OFFLOAD wiring: resolution + the heartbeat clock ──
-    const loggingSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useTradeLogging.ts'), 'utf8');
+    const loggingSrc = fs.readFileSync(path.join(ROOT, 'src/services/tracking/settlementLearning.ts'), 'utf8');
     const heartbeatSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useLearningHeartbeat.ts'), 'utf8');
     ok('offload wiring: settlement syncs the schema, the heartbeat owns the session-close clock',
         /offloadOnTradeResolution\(trade, allTrades, username\)/.test(loggingSrc)

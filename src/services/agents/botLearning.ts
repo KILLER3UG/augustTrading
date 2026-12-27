@@ -35,7 +35,6 @@ import {
 } from '../learning/MemoryFilesService';
 import { appendDiaryEntry, syncRecurringMistakes } from '../learning/MemoryFilesService';
 import { phtDayKey } from '../../utils/timezone';
-import { getBots } from './agentRoster';
 import { mineCoinFromPrompt, mineDirectionFromPrompt, minePatternFromPrompt } from '../../utils/patternMining';
 import { hasLessonLabel, parseLessonToken, stripLessonLabel } from '../../utils/lessonToken';
 import type { BotMemoryScope } from './agentRoster';
@@ -110,24 +109,6 @@ export const recordBotTurnInjection = (
             sources: [{ path: `${botMemoryFolderName(opts.botId)}/memory.md`, kind: 'bot' }],
         });
     } catch { /* telemetry must never break a turn */ }
-};
-
-/** Which agent bot, if any, answered a message — the join the trade logger
- *  needs to credit a bot-authored trade (WS-3.2/3.3). A chart-AI verdict
- *  carries one modelUsed pair per provider; a bot DM or routine run carries
- *  exactly one pair, and that pair IS the bot's identity — the same rule
- *  threadForProvider uses to thread the reply into the bot's own conversation.
- *  Returns null when the pair is absent, ambiguous, or matches no roster bot,
- *  which is the chart-AI path: no single authoring bot exists there.
- */
-export const botOriginForMessage = (
-    modelsUsed?: Record<string, string>,
-): { botId: string; botName?: string } | null => {
-    const pairs = Object.entries(modelsUsed ?? {});
-    if (pairs.length !== 1) return null;
-    const [providerId, modelId] = pairs[0];
-    const bot = getBots().find(b => b.providerId === providerId && b.modelId === modelId);
-    return bot ? { botId: bot.id, botName: bot.name } : null;
 };
 
 /**

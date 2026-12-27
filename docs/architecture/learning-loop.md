@@ -19,7 +19,7 @@ through the library. Other notebook writers remain. See [the conventions](../eng
 
 ### 1. A trade settles
 
-`src/hooks/useTradeLogging.ts` › `syncClosedTradeToNotebook` handles notebook work for a closed
+`src/services/tracking/settlementLearning.ts` › `syncClosedTradeToNotebook` handles notebook work for a closed
 trade, without writing a skill:
 
 - `appendDiaryEntry` and `syncRecurringMistakes` (`src/services/learning/MemoryFilesService.ts`) —
@@ -188,7 +188,7 @@ The LOAD seam injects the schema bounded and ahead of the diary:
 (`src/services/learning/memoryOffload.ts`):
 
 - **Trade resolution** — `offloadOnTradeResolution` rides the settlement sync
-  (`src/hooks/useTradeLogging.ts` › `syncClosedTradeToNotebook`): the coin's
+  (`src/services/tracking/settlementLearning.ts` › `syncClosedTradeToNotebook`): the coin's
   schema refreshes its facts and re-derives its traps
   (`src/services/learning/MarketSchemaService.ts` › `learnedSchemaTraps`).
 - **Signal resolution + session close** — `runMemoryOffloadIfDue` on the
