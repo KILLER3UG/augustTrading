@@ -3,6 +3,16 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## Unreleased
+
+### Added
+
+- **Connected agents can manage August's settings:** with **Full** Agent access, Claude Code and other connected agents can read and change paper limits, analysis, journal, memory, prompt and model settings. Limits on real trades (risk, leverage, the session guard and exchange caps) appear on a card and change only when you confirm. Exchange keys, order approval and Agent access itself stay with you.
+
+### Fixes
+
+- August can now propose a change to a session-guard limit you never set yourself. It used to refuse, because it did not count the preset's number as the current value.
+
 ## v1.13.1 — 2026-12-26
 
 Range: `v1.13.0..main`. Trade Log entry/exit indicator snapshots with win/loss pattern attribution, safer Binance Futures stop-loss sequencing and leftover exit cleanup, and faster tests + cached Rust CI.

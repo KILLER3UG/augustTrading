@@ -236,11 +236,11 @@ interface TradeChatPanelProps {
     onUndoApproval?: (decision: { rowId: string; planId?: string; entryId: string; sessionId?: string }) => void;
     /** Confirm a PROPOSED risk-limit / guard-preset change → App writes it
      *  through the settings writer the trader owns. */
-    onConfirmRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void;
+    onConfirmRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void | Promise<void>;
     /** Dismiss a PROPOSED risk change — the setting is untouched. */
     onDismissRiskChange?: (proposal: RiskChangeProposal) => void;
     /** Revert a confirmed change inside its window. */
-    onRevertRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void;
+    onRevertRiskChange?: (proposal: RiskChangeProposal, sessionId?: string) => void | Promise<void>;
     /** Commit 4.7's AI-behavior decision card: confirm writes through the
      *  settings path the trader owns; dismiss and revert never write a new
      *  value. */

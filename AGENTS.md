@@ -189,7 +189,9 @@ desk: main listens on 127.0.0.1 behind a token written to `<userData>/agent-brid
 MCP server / CLI (native `crates/august-cli`: `august-mcp.exe` + `august-cli.exe`, copied to `<userData>/agent/`) read it. Register with
 `claude mcp add august -- "<userData>/agent/august-mcp.exe"` (Settings shows the exact line;
 `npm run august` / `npm run august:mcp` launch the native Rust binaries).
-The trader picks the scope (read or full); no scope places an exchange order. Under full, an agent
+The trader picks the scope (read or full); no scope places an exchange order. An agent reads August's
+settings with `settings_read` and, under full, changes them with `settings_update`; a limit on real
+trades is a card the trader confirms, and keys, order approval and Agent access stay the trader's. Under full, an agent
 also draws, arms watches, presents plans and looks at the live chart (`AGENT_CHART_TOOLS`, run by the
 desk panel's sink), and asks any chat or bot, and its `emit_signal` / `present_trade` is HELD until its session ran
 `trade_math` and a base rate (`agentEvidenceHold`). Every signal records its `harness` (`desk` or

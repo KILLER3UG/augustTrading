@@ -1,9 +1,10 @@
 // TAB: Paper Trading — the trader's view of the LOCAL simulated broker.
 //
 // Every number here comes from PaperBrokerService / paperCore. This tab is the
-// ONLY place a trader can enable the broker, move its risk caps or wipe its
-// ledger: the seat's desk tools deliberately have no path to these mutators
-// (ANTI-REWARD-HACKING). Writes go through updatePaperConfigForUser, which
+// place a trader enables the broker, moves its risk caps or wipes its ledger.
+// August's own seat deliberately has no path to these mutators
+// (ANTI-REWARD-HACKING); an agent the trader connected may move the caps through
+// `settings_update` (services/infrastructure/agentSettings), never wipe the ledger. Writes go through updatePaperConfigForUser, which
 // serializes them on the same chain as every fill, and a reset is confirmed
 // with the shared in-app dialog before it touches the store.
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
