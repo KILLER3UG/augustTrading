@@ -34,7 +34,7 @@ import { riskRewardSplit, formatRiskRewardLabels } from '../src/utils/proposalFo
 import { proposalRiskReward, ProposalLevelTiles, type ProposalHighlightLevel } from '../src/components/trade/panels/TradeProposalMath';
 import { findPlanLevelDrawingId, guideLabelFor } from '../src/services/trade/positionHandleCore';
 import { barSecondsLeft, formatBarCountdown } from '../src/components/trade/ChartBarCountdown';
-import { heldInterceptFrom } from '../src/components/trade/panels/ChatWorkTimeline';
+import { heldInterceptFrom } from '../src/components/trade/timeline/HeldInterceptBanner';
 import { routeSettingsTab, isSettingsSection, SETTINGS_SECTIONS, type SettingsTab } from '../src/components/settings/settingsSections';
 import { tradeTaughtLesson } from '../src/utils/journalProvenance';
 import { weeklyReviewProgress, MIN_CLOSED_TRADES_FOR_REVIEW } from '../src/services/learning/weeklyReview';
