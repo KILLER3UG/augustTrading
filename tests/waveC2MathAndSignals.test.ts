@@ -210,7 +210,7 @@ test('volume_profile anchor day is exactly the previous UTC day', async () => {
 });
 
 test('exchange-reading desk tools are marked marketRead', async () => {
-    const { isMarketReadTool } = await import('../src/services/analysis/deskToolShared');
+    const { isMarketReadTool } = await import('../src/utils/toolKinds');
     for (const name of ['swing_structure', 'get_regime', 'volume_profile']) {
         assert.equal(isMarketReadTool(name), true, name);
     }

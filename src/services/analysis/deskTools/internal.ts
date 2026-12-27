@@ -2,11 +2,10 @@ import { DeskToolCall, DeskToolContext } from './types';
 import { DESK_TOOL_DEFINITIONS } from './definitions';
 import { seatAllows } from './seatGrant';
 import { DEFAULT_SYMBOL } from '../../../config/exchangeEndpoints';
-import { MARKET_TOOLS } from '../deskToolShared';
 import { normalizeSymbol } from '../MarketDataService';
 import { formatFormingCandleLine, formatLiveMarkStamp, type FormingCandle } from '../../trade/tradeChatContext';
 import { liveMarkForSymbol } from '../../trade/symbolMark';
-import { type SeatToolGrant } from '../../../utils/toolKinds';
+import { MARKET_TOOL_NAMES, type SeatToolGrant } from '../../../utils/toolKinds';
 
 /** Reads arguments and live prices for the desk tool handlers. */
 
@@ -29,7 +28,7 @@ export const asSymbol = (value: unknown, fallback: string): string => {
 };
 
 export const resolvedSymbolField = (call: DeskToolCall, fallback: string): { symbol?: string } => {
-    if (!MARKET_TOOLS.has(call.name)) return {};
+    if (!MARKET_TOOL_NAMES.includes(call.name)) return {};
     return { symbol: asSymbol(call.arguments?.symbol, fallback) };
 };
 

@@ -32,7 +32,8 @@ import { getPrompt } from '../infrastructure/PromptOverrideService';
 import { composePrompt } from '../../utils/composePrompt';
 import { clipNote } from '../../utils/harnessMarks';
 import { getHarnessSettings } from '../../utils/harnessSettings';
-import { DESK_TOOLS_PROMPT, TEXT_TOOL_FALLBACK_PROMPT, resolveDefaultSymbol } from '../analysis/deskToolShared';
+import { DESK_TOOLS_PROMPT, TEXT_TOOL_FALLBACK_PROMPT } from '../analysis/deskTools/toolPrompts';
+import { resolveDefaultSymbol } from '../analysis/marketData/symbolFromText';
 
 import { isVisionModel } from '../../utils/modelUtils';
 import type { ToolAction } from '../../types/message';

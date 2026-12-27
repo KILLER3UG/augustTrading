@@ -315,7 +315,7 @@ export const handleAgentRequest = async (raw: unknown): Promise<BridgeResponse> 
             }
             case 'tools.list': {
                 const { DESK_TOOL_DEFINITIONS } = await import('../analysis/DeskToolsService');
-                const { CHART_ACTION_TOOL_DEFS } = await import('../analysis/deskToolShared');
+                const { CHART_ACTION_TOOL_DEFS } = await import('../analysis/deskTools/toolSchemas/chartToolSchemas');
                 const allowed = new Set([...await allowedFor(req.scope), ...agentChartToolNames(req.scope), ...agentSettingsToolNames(req.scope)]);
                 const seen = new Set<string>();
                 const tools = [...DESK_TOOL_DEFINITIONS, ...CHART_ACTION_TOOL_DEFS]

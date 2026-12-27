@@ -20,7 +20,8 @@ installWindowShim();
 const kernel = await import('../src/constants/prompts/tradingKernel');
 const ctx = await import('../src/services/trade/tradeChatContext');
 const desk = await import('../src/services/analysis/DeskToolsService');
-const shared = await import('../src/services/analysis/deskToolShared');
+const { CHART_ACTION_TOOL_DEFS } = await import('../src/services/analysis/deskTools/toolSchemas/chartToolSchemas');
+const toolPrompts = await import('../src/services/analysis/deskTools/toolPrompts');
 const tape = await import('../src/services/trade/scopedRules');
 const recall = await import('../src/services/learning/turnRecall/recallMemories');
 const untrusted = await import('../src/utils/untrusted');
@@ -30,7 +31,7 @@ const ladder = await import('../src/utils/confidenceLadder');
 const PROFILES = ['reasoning', 'standard', 'compact_local'] as const;
 const KNOWN = new Set([
     ...desk.DESK_TOOL_DEFINITIONS.map(d => d.function.name),
-    ...shared.CHART_ACTION_TOOL_DEFS.map(d => d.function.name),
+    ...CHART_ACTION_TOOL_DEFS.map(d => d.function.name),
     desk.LOAD_TOOLS_DEFINITION.function.name,
 ]);
 const RETIRED = new Set([...desk.SILENT_LEGACY_TOOL_ALIASES, 'write_memory_note', 'amend_memory', 'forge_tool']);
@@ -105,8 +106,8 @@ test('the memory blocks, paper prompt and tool mandate name only live tools', as
     });
     const texts: Array<[string, string]> = [
         ['curated memory', block],
-        ['paper prompt', shared.PAPER_TRADING_PROMPT],
-        ['tool mandate', shared.deskToolsMandateFor()],
+        ['paper prompt', toolPrompts.PAPER_TRADING_PROMPT],
+        ['tool mandate', toolPrompts.deskToolsMandateFor()],
     ];
     // Bare names too: these blocks write tools without backticks.
     const TOOLISH = /\b(?:memory|skill|session|get|trade|paper|draw|watch|present|decline|load)_[a-z_]+\b/g;

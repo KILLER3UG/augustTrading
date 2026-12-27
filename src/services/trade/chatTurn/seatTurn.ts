@@ -2,10 +2,10 @@
 
 import type { ProviderConfig } from '../../../types/provider';
 import type { ChatMessage } from '../../providers/GenericProviderService';
-import { DESK_TOOL_NAMES } from '../../../utils/toolKinds';
+import { DESK_TOOL_NAMES, isMarketReadTool } from '../../../utils/toolKinds';
 import { collectLiveMarketContextForSymbol, collectScopedRulesForSymbol } from '../scopedRulesRuntime';
 import { settleDockEntry } from '../../../utils/rowSettlement';
-import { CHART_ACTION_TOOL_DEFS, isMarketReadTool } from '../../analysis/deskToolShared';
+import { CHART_ACTION_TOOL_DEFS } from '../../analysis/deskTools/toolSchemas/chartToolSchemas';
 import { chartDrawGroundingNotice, groundingNotice } from '../chatSurface/grounding';
 import { plausibilityNotice } from '../replyPlausibility';
 import { startAlertClaimCheck } from '../alertClaimCheck';

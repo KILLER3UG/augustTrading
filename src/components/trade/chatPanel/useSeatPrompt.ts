@@ -10,7 +10,7 @@ import {
 } from '../../../constants/prompts/tradingKernel';
 import { resolveAgentContext, SINGLE_AGENT_MEMORY_BUDGET, type ResolvedAgentContext } from '../../../services/agents/agentContext';
 import type { AgentBot } from '../../../services/agents/agentRoster';
-import { PAPER_TRADING_PROMPT } from '../../../services/analysis/deskToolShared';
+import { PAPER_TRADING_PROMPT } from '../../../services/analysis/deskTools/toolPrompts';
 import { buildGoalsIndex } from '../../../services/goals/GoalService';
 import { storageService } from '../../../services/infrastructure/StorageService';
 import {

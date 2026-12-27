@@ -1,11 +1,6 @@
 /**
- * The `scan_playbooks` detector vocabulary — the ids one module emits and
- * three surfaces spell: the scan result, the `present_trade` attribution tag,
- * and the journal's per-detector stats.
- *
- * It lives in `types/` because the prompt-schema module (`deskToolShared`)
- * and the trade path both need it, and neither may pull the detector math
- * into its eager graph. NO IMPORTS: this file is pure vocabulary.
+ * The ids of the setups that `scan_playbooks` finds. The scan, the tag on a proposed trade and the journal's numbers use them.
+ * Loaded at startup, so this file imports nothing.
  */
 
 export const PLAYBOOK_IDS = [

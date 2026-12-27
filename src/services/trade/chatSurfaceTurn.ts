@@ -29,8 +29,7 @@ import { autopsyRowsFromSignals } from '../learning/executionAutopsy/autopsyRows
 import { focusedGoal } from '../goals/GoalService';
 import { runToolTurn, type CaptureSnapshot, type ToolTurnEvents, type ToolTurnOutcome, type ToolTurnRequest } from './toolTurn';
 import * as chatStore from './chatStore';
-import { isMarketReadTool } from '../analysis/deskToolShared';
-import { PLAN_MODE_MANDATE } from '../../utils/toolKinds';
+import { isMarketReadTool, PLAN_MODE_MANDATE } from '../../utils/toolKinds';
 import { collectLiveMarketContextForSymbol } from './scopedRulesRuntime';
 import { evaluateScopedRules, formatLiveTapeHeader } from './scopedRules';
 import { listSkillFiles, getSkill } from '../learning/skills/skillFiles';
