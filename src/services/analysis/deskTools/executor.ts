@@ -42,7 +42,7 @@ import { CHART_INTERVALS } from '../../../utils/chartIntervals';
 
 /** The one lazy door to the market-structure tool adapters. */
 const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
-import { handleRecallTool } from '../../learning/MemoryRetrievalService';
+import { handleRecallTool } from '../../learning/recall/recallTool';
 import { readToolArtifact } from '.././toolArtifactStore';
 import { formatSkillUri, isSafeSkillRelativePath, parseSkillUri, SKILL_FILES_SAMPLE_CAP } from '../../learning/skills/skillUri';
 import type { DiagnosisBrief } from '../../tracking/diagnosisBrief';

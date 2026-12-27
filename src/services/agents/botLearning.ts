@@ -7,7 +7,7 @@
  * back. This module closes both directions:
  *
  *  - buildBotSharedMemoryContext: a budgeted slice of the same
- *    MemoryRetrievalService retrieval the debate analysts get, mined from the
+ *    `recall/promptMemory` retrieval the debate analysts get, mined from the
  *    turn's prompt, attributed under the turn's id so a trade that follows a
  *    bot's call can credit the skills the bot was shown. Isolated-scope bots
  *    skip shared retrieval entirely.
@@ -22,7 +22,8 @@
  */
 
 import type { LoggedTrade } from '../../types';
-import { getMemoryFilesContext, type MemoryRetrievalQuery } from '../learning/MemoryRetrievalService';
+import type { MemoryRetrievalQuery } from '../learning/recall/memoryQuery';
+import { getMemoryFilesContext } from '../learning/recall/promptMemory';
 import { recordMemoryInjection } from '../learning/MemoryInjectionService';
 import { readBotMemoryMarkdown, botMemoryFolderName } from '../bots/BotMemoryService';
 import { createMemoryFile, createMemoryFolder, updateMemoryFile } from '../learning/notebook/notebookFiles';
@@ -79,7 +80,6 @@ export const buildBotSharedMemoryContext = (
         const ctx = getMemoryFilesContext(
             mineBotTurnQuery(prompt),
             undefined,
-            'analyst',
             { runId: opts.runId, recordInjections: true },
         );
         if (!ctx.trim()) return '';

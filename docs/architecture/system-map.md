@@ -545,11 +545,11 @@ go through the notebook UI / amendment inbox instead (`MemoryTopicsCard`,
 trader's source text.
 
 **Injection is a bounded slice, not the notebook.** `getMemoryFilesContext`
-(`src/services/learning/MemoryRetrievalService.ts › MemoryContextOptions`) assembles the blocks for a turn; the
-budget comes from `notebookSliceChars` (`src/services/learning/MemoryRetrievalService.ts › notebookSliceChars`) and the
+(`src/services/learning/recall/promptMemory.ts › MemoryContextOptions`) assembles the blocks for a turn; the
+budget comes from `notebookSliceChars` (`src/services/learning/recall/promptMemory.ts › notebookSliceChars`) and the
 `SKILL_INDEX_LINE_MAX`/`SKILL_BLOCK_MAX` limits. The notebook
 is the source; the prompt receives the subset the retrieval stage selects. The
-recall tool (`handleRecallTool`, `src/services/learning/MemoryRetrievalService.ts › handleRecallTool`) is the
+recall tool (`handleRecallTool`, `src/services/learning/recall/recallTool.ts › handleRecallTool`) is the
 on-demand path when the slice was not enough.
 
 **The notebook can refuse growth.** `src/utils/memoryBudget.ts › NOTEBOOK_HARD_LIMIT_BYTES` is the 2 MiB hard
@@ -576,7 +576,7 @@ Three derived memories sit beside the notebook:
   insight fields are gone; the distilled facts they carried live in the
   notebook and reach the prompt through its own index.
 - **Similar past trades** — `findSimilarTrades` (`src/services/learning/pastTrades/similarTrades.ts › findSimilarTrades`)
-  is read by `src/services/learning/MemoryRetrievalService.ts › similarTradesBlock`. `resultInR`
+  is read by `src/services/learning/recall/memoryBlocks.ts › similarTradesBlock`. `resultInR`
   (`src/services/learning/pastTrades/resultInR.ts › resultInR`) uses a corrected exit first, then the target nearest the
   entry. Nothing refuses a setup for want of evidence; the live pre-trade gate is
   `src/services/trade/proposalGate.ts › assessPlanShape` (`assessPlanShape`).
@@ -831,7 +831,7 @@ folder's shape and screens every body with `scanSkillText`
 (`src/utils/skillFrontmatter.ts › scanSkillText`).
 
 **Retrieval.** `rankedMatchedSkills`
-(`src/services/learning/MemoryRetrievalService.ts › rankedMatchedSkills`) scores a
+(`src/services/learning/recall/matchSkills.ts › rankedMatchedSkills`) scores a
 skill's description and body against the live setup; the opening/rebuttal stage
 gets `skillIndexLine`, the verdict gets the document itself. The chat index
 (`buildSkillsIndexForPrompt` in `src/services/trade/tradeChatContext.ts`) is a
@@ -1287,7 +1287,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 27 | ~~automation tick → runAutomation~~ | DELETED (2026-10-24, owner request): the surface, the scheduler, the ration, the breaker and the bot-scoped routine executor are gone — see E |
 | 29 | rooms → groupRounds | `useAgentGroups src/hooks/useAgentGroups.ts › useAgentGroups` → `streamQuickResponse src/services/providers/GenericAnalysisService.ts › streamQuickResponse` |
 | 30 | model or trader → skill document | `skill_index` / `skill_write` in `executeDeskTool src/services/analysis/DeskToolsService.ts › executeDeskTool` → `writeSkillFile src/services/learning/skills/writeSkill.ts › writeSkillFile`; a create scans the library first and a near-duplicate is refused — see G.3 |
-| 31 | skill document → next prompt | `rankedMatchedSkills src/services/learning/MemoryRetrievalService.ts › rankedMatchedSkills` / `getSkill src/services/learning/skills/skillFiles.ts › getSkill` for the skill named in a message — closes into 24's stage 3 |
+| 31 | skill document → next prompt | `rankedMatchedSkills src/services/learning/recall/matchSkills.ts › rankedMatchedSkills` / `getSkill src/services/learning/skills/skillFiles.ts › getSkill` for the skill named in a message — closes into 24's stage 3 |
 | 32 | logged trade → memory + autopilot | `useTradeLogging src/hooks/useTradeLogging.ts › useTradeLogging` writes the journal row and the memory note → MemoryService; proposedTrade leaves outcome PENDING so the autopilot watches it |
 | 33 | App messages + dock entries → one thread | `entriesForSession src/services/trade/chatThread.ts › entriesForSession` |
 | 34 | chatStore → localStorage | `saveSessions src/services/trade/chatSessions.ts › saveSessions` → debounced key |

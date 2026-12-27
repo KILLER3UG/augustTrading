@@ -6,8 +6,9 @@
 
 import { extractLessonFromPostMortem } from '../../services/learning/notebook/postMortemLesson';
 import { mineCoinFromPrompt, mineDirectionFromPrompt, minePatternFromPrompt } from '../../utils/patternMining';
-import { getMemoryFilesContext } from '../../services/learning/MemoryRetrievalService';
-import { listRetrievedMemorySources, type MemoryRetrievalQuery, type RetrievedMemorySource } from '../../services/learning/MemoryRetrievalService';
+import { getMemoryFilesContext } from '../../services/learning/recall/promptMemory';
+import type { MemoryRetrievalQuery } from '../../services/learning/recall/memoryQuery';
+import { listRetrievedMemorySources, type RetrievedMemorySource } from '../../services/learning/recall/promptMemory';
 import { getBotMemoryContext } from '../../services/bots/BotMemoryService';
 import { BOT_MEMORY_TOTAL_CHAR_BUDGET } from '../../services/bots/botMemoryBudget';
 import { clipNote } from '../../utils/harnessMarks';
@@ -194,8 +195,8 @@ export const assemblePipelineMemoryContext = async (
     })();
     const memoryFilesContext = memoryOff
         ? ''
-        : [getMemoryFilesContext(memoryQuery, loggedTrades, 'analyst', { runId, asOfMs, contextWindowTokens }), botMemoryContext].filter(Boolean).join('\n\n---\n\n');
-    const memoryRetrieved = listRetrievedMemorySources(memoryQuery, loggedTrades, 'analyst');
+        : [getMemoryFilesContext(memoryQuery, loggedTrades, { runId, asOfMs, contextWindowTokens }), botMemoryContext].filter(Boolean).join('\n\n---\n\n');
+    const memoryRetrieved = listRetrievedMemorySources(memoryQuery, loggedTrades);
 
     const similarSetupsContext = buildSimilarSetupsContext(
         { coinName: detectedLearningCoin, direction: pendingDirection, detectedPatternFamily: pendingPattern },

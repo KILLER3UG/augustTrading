@@ -11,7 +11,7 @@
  * structure, and calls a range tape a trend — entry-knowable mistakes the
  * journal then records as lessons. This file is the crisp, symbol-scoped
  * index that closes that gap: one compact file per coin, harness-maintained,
- * injected bounded by `MemoryRetrievalService › marketSchemaBlock`, with the
+ * injected bounded by `recall/memoryBlocks › marketSchemaBlock`, with the
  * verbose detail staying behind pointers (the coin's diary, get_trade_log).
  *
  * GROUNDING RULES.
@@ -43,7 +43,7 @@ export const MARKET_SCHEMA_FOLDER = 'market-schema';
 /** The whole file's ceiling — an INDEX, not a prose wall. The builder keeps
  *  the convention lines whole and drops the oldest trap lines first. */
 export const MARKET_SCHEMA_FILE_MAX_CHARS = 900;
-/** The LOAD injection ceiling (MemoryRetrievalService). Smaller than the
+/** The LOAD injection ceiling (`recall/memoryBlocks`). Smaller than the
  *  file: the slice shares one budget with the skill, rules and diary. */
 export const MARKET_SCHEMA_MAX_CHARS = 420;
 /** A trap needs this many real losses of its kind before it is written —
