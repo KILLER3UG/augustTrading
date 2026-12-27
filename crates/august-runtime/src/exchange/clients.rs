@@ -12,8 +12,8 @@ use super::binance_orders::{self, BinanceApi, BinanceFailure};
 use super::hmac::{format_iso_utc_ms, sign_base64, sign_hex};
 use super::vault::{now_ms, DecryptedCredentials};
 use super::{
-    ExchangeAccountSnapshot, ExchangeMode, ExchangeOpenOrder, ExchangePosition, ExchangeVenue,
-    RealOrderDraft, RealOrderReceipt, RealOrderSide, RealOrderType,
+    ExchangeAccountSnapshot, ExchangeClosedFill, ExchangeMode, ExchangeOpenOrder, ExchangePosition,
+    ExchangeVenue, RealOrderDraft, RealOrderReceipt, RealOrderSide, RealOrderType, StopLossStatus,
 };
 
 const ALLOWED_HOSTS: &[&str] = &[
@@ -376,9 +376,111 @@ async fn bitget_snapshot(
         equity_usd: if equity > 0.0 { equity } else { wallet + unrealized },
         positions,
         open_orders,
+        recent_closed_fills: Vec::new(),
         notes: Vec::new(),
         fetched_at: now_ms(),
     })
+}
+
+/// Pure Bitget v2 post-entry stop verification parser. Checks either active
+/// `profit_loss` plan orders matching `symbol` and `expected_sl` (within 0.5%)
+/// or a resting limit order matching `order_id` with `presetStopLossPrice`.
+pub fn bitget_has_live_stop(
+    plan_data: &Value,
+    pending_orders: Option<&Value>,
+    symbol: &str,
+    order_id: &str,
+    expected_sl: f64,
+) -> bool {
+    let target_sym = symbol.trim().to_uppercase();
+    let price_matches = |px: f64| -> bool {
+        px > 0.0 && expected_sl > 0.0 && ((px - expected_sl).abs() / expected_sl) <= 0.005
+    };
+    let list = plan_data
+        .get("entrustedList")
+        .and_then(Value::as_array)
+        .or_else(|| plan_data.as_array());
+    if let Some(items) = list {
+        for item in items {
+            let sym = item.get("symbol").and_then(Value::as_str).unwrap_or("").to_uppercase();
+            if sym.is_empty() || sym != target_sym {
+                continue;
+            }
+            let plan_type = item.get("planType").and_then(Value::as_str).unwrap_or("").to_lowercase();
+            let trigger_px = parse_f64(item.get("triggerPrice"));
+            if plan_type.contains("loss") && price_matches(trigger_px) {
+                return true;
+            }
+        }
+    }
+    if let Some(ord_val) = pending_orders {
+        let ords = ord_val
+            .get("entrustedList")
+            .and_then(Value::as_array)
+            .or_else(|| ord_val.as_array());
+        if let Some(items) = ords {
+            for item in items {
+                let id = item.get("orderId").and_then(Value::as_str).unwrap_or("");
+                let sym = item.get("symbol").and_then(Value::as_str).unwrap_or("").to_uppercase();
+                let id_match = if !order_id.is_empty() {
+                    id == order_id
+                } else {
+                    !sym.is_empty() && sym == target_sym
+                };
+                if id_match && price_matches(parse_f64(item.get("presetStopLossPrice"))) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Pure parser for Bitget v2 `/api/v2/mix/position/history-position`.
+pub fn parse_bitget_closed_fills(data: &Value) -> Vec<ExchangeClosedFill> {
+    let list = data
+        .get("list")
+        .and_then(Value::as_array)
+        .or_else(|| data.as_array())
+        .cloned()
+        .unwrap_or_default();
+    list.into_iter()
+        .filter_map(|item| {
+            let symbol = item.get("symbol").and_then(Value::as_str).unwrap_or("").to_uppercase();
+            let closed_at = parse_f64(item.get("uTime").or_else(|| item.get("cTime"))) as u64;
+            if symbol.is_empty() || closed_at == 0 {
+                return None;
+            }
+            let pos_id = item
+                .get("positionId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| format!("{symbol}-{closed_at}"));
+            let hold_side = item.get("holdSide").and_then(Value::as_str).unwrap_or("long");
+            let entry_px = parse_f64(item.get("openAvgPrice"));
+            let exit_px = parse_f64(item.get("closeAvgPrice"));
+            let opened_at = parse_f64(item.get("cTime")) as u64;
+            let open_fee = parse_f64(item.get("openFee"));
+            let close_fee = parse_f64(item.get("closeFee"));
+            // Bitget reports paid fees as negative and maker rebates as positive; negate so fees paid > 0 and rebates < 0.
+            let net_fees = -(open_fee + close_fee);
+            Some(ExchangeClosedFill {
+                fill_id: pos_id,
+                symbol,
+                side: if hold_side.eq_ignore_ascii_case("short") { "short".into() } else { "long".into() },
+                quantity: parse_f64(item.get("closeTotalPos")).abs(),
+                entry_price: if entry_px > 0.0 { Some(entry_px) } else { None },
+                exit_price: if exit_px > 0.0 { Some(exit_px) } else { None },
+                realized_pnl_usd: parse_f64(item.get("netProfit").or_else(|| item.get("pnl"))),
+                fees_usd: if net_fees == 0.0 { 0.0 } else { net_fees },
+                funding_usd: parse_f64(item.get("totalFunding")),
+                leverage: None,
+                opened_at: if opened_at > 0 { Some(opened_at) } else { None },
+                closed_at,
+            })
+        })
+        .collect()
 }
 
 async fn bitget_place_order(
@@ -387,6 +489,9 @@ async fn bitget_place_order(
     draft: &RealOrderDraft,
 ) -> Result<RealOrderReceipt, String> {
     let symbol = validate_symbol(&draft.symbol)?;
+    if !draft.reduce_only && !draft.stop_loss.is_some_and(|s| s.is_finite() && s > 0.0) {
+        return Err("a Bitget entry needs a stop-loss".into());
+    }
     let mut warnings = Vec::new();
     if !draft.reduce_only {
         if let Some(lev) = draft.leverage {
@@ -448,6 +553,59 @@ async fn bitget_place_order(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_owned();
+
+    // Post-entry live stop-loss verification (2 attempts with 250ms settle for async plan creation)
+    let stop_loss_status = if draft.reduce_only {
+        None
+    } else {
+        let expected_sl = draft.stop_loss.unwrap_or(0.0);
+        let plan_path = format!(
+            "/api/v2/mix/order/orders-plan-pending?productType=USDT-FUTURES&planType=profit_loss&symbol={}",
+            percent_encode_param(&symbol)
+        );
+        let ord_path = format!(
+            "/api/v2/mix/order/orders-pending?productType=USDT-FUTURES&symbol={}",
+            percent_encode_param(&symbol)
+        );
+        let mut status = StopLossStatus::Missing;
+        let mut last_err: Option<String> = None;
+        for attempt in 0..2 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            match bitget_request(client, creds, "GET", &plan_path, None).await {
+                Ok(plan_data) => {
+                    if bitget_has_live_stop(&plan_data, None, &symbol, &order_id, expected_sl) {
+                        status = StopLossStatus::Confirmed;
+                        break;
+                    }
+                    if matches!(draft.order_type, RealOrderType::Limit) {
+                        match bitget_request(client, creds, "GET", &ord_path, None).await {
+                            Ok(pending) if bitget_has_live_stop(&plan_data, Some(&pending), &symbol, &order_id, expected_sl) => {
+                                status = StopLossStatus::Confirmed;
+                                break;
+                            }
+                            Ok(_) => { status = StopLossStatus::Missing; }
+                            Err(e) => { last_err = Some(e); status = StopLossStatus::Unconfirmed; }
+                        }
+                    } else {
+                        status = StopLossStatus::Missing;
+                    }
+                }
+                Err(e) => {
+                    last_err = Some(e);
+                    status = StopLossStatus::Unconfirmed;
+                }
+            }
+        }
+        if status == StopLossStatus::Missing {
+            warnings.push("Stop-loss could not be found on Bitget after order submission — check your position immediately.".into());
+        } else if status == StopLossStatus::Unconfirmed {
+            warnings.push(format!("Could not verify Bitget stop-loss status: {}", last_err.unwrap_or_else(|| "request failed".into())));
+        }
+        Some(status)
+    };
+
     Ok(RealOrderReceipt {
         ok: true,
         connection_id: creds.id.clone(),
@@ -460,7 +618,7 @@ async fn bitget_place_order(
         status: "submitted".into(),
         quantity: draft.quantity,
         price: draft.price.or(draft.reference_price),
-        stop_loss_status: None,
+        stop_loss_status,
         warnings,
         executed_at: now_ms(),
         error: None,
@@ -682,9 +840,46 @@ async fn binance_snapshot(
         equity_usd: if equity > 0.0 { equity } else { wallet + unrealized },
         positions,
         open_orders,
+        recent_closed_fills: Vec::new(),
         notes: Vec::new(),
         fetched_at: now_ms(),
     })
+}
+
+/// Pure parser for Binance `/fapi/v1/income?incomeType=REALIZED_PNL`.
+pub fn parse_binance_closed_fills(data: &Value) -> Vec<ExchangeClosedFill> {
+    data.as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|item| {
+            let symbol = item.get("symbol").and_then(Value::as_str).unwrap_or("").to_uppercase();
+            let pnl = parse_f64(item.get("income"));
+            let closed_at = parse_f64(item.get("time")) as u64;
+            if symbol.is_empty() || closed_at == 0 || pnl == 0.0 {
+                return None;
+            }
+            let tran_id = item
+                .get("tranId")
+                .map(|v| v.to_string().trim_matches('"').to_owned())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("{symbol}-{closed_at}"));
+            Some(ExchangeClosedFill {
+                fill_id: tran_id,
+                symbol,
+                side: "unknown".into(),
+                quantity: 0.0,
+                entry_price: None,
+                exit_price: None,
+                realized_pnl_usd: pnl,
+                fees_usd: 0.0,
+                funding_usd: 0.0,
+                leverage: None,
+                opened_at: None,
+                closed_at,
+            })
+        })
+        .collect()
 }
 
 // ── OKX v5 ───────────────────────────────────────────────────────────────────
@@ -875,9 +1070,111 @@ async fn okx_snapshot(
         equity_usd: equity,
         positions,
         open_orders,
+        recent_closed_fills: Vec::new(),
         notes: Vec::new(),
         fetched_at: now_ms(),
     })
+}
+
+/// Pure OKX v5 post-entry stop verification parser. Checks either live algo
+/// conditional/OCO orders matching `inst_id` and `expected_sl` (within 0.5%)
+/// or a resting limit order matching `order_id` with `attachAlgoOrds`.
+pub fn okx_has_live_stop(
+    algo_data: &Value,
+    pending_orders: Option<&Value>,
+    inst_id: &str,
+    order_id: &str,
+    expected_sl: f64,
+) -> bool {
+    let target_inst = inst_id.trim().to_uppercase();
+    let price_matches = |px: f64| -> bool {
+        px > 0.0 && expected_sl > 0.0 && ((px - expected_sl).abs() / expected_sl) <= 0.005
+    };
+    if let Some(items) = algo_data.as_array() {
+        for item in items {
+            let inst = item.get("instId").and_then(Value::as_str).unwrap_or("").to_uppercase();
+            if inst.is_empty() || inst != target_inst {
+                continue;
+            }
+            if price_matches(parse_f64(item.get("slTriggerPx"))) {
+                return true;
+            }
+        }
+    }
+    if let Some(items) = pending_orders.and_then(Value::as_array) {
+        for item in items {
+            let id = item.get("ordId").and_then(Value::as_str).unwrap_or("");
+            let inst = item.get("instId").and_then(Value::as_str).unwrap_or("").to_uppercase();
+            let id_match = if !order_id.is_empty() {
+                id == order_id
+            } else {
+                !inst.is_empty() && inst == target_inst
+            };
+            if id_match {
+                if price_matches(parse_f64(item.get("slTriggerPx"))) {
+                    return true;
+                }
+                if let Some(attached) = item.get("attachAlgoOrds").and_then(Value::as_array) {
+                    if attached.iter().any(|a| price_matches(parse_f64(a.get("slTriggerPx")))) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Pure parser for OKX v5 `/api/v5/account/positions-history?instType=SWAP`.
+/// Converts contract count `closeTotalPos` into base units via `ct_vals` map
+/// (`instId -> ctVal`, defaulting to `1.0` only when caller has no spec).
+pub fn parse_okx_closed_fills_with_ct_vals(
+    data: &Value,
+    ct_vals: &std::collections::HashMap<String, f64>,
+) -> Vec<ExchangeClosedFill> {
+    data.as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|item| {
+            let inst_id = item.get("instId").and_then(Value::as_str).unwrap_or("");
+            let symbol = from_okx_inst_id(inst_id);
+            let closed_at = parse_f64(item.get("uTime").or_else(|| item.get("cTime"))) as u64;
+            if symbol.is_empty() || closed_at == 0 {
+                return None;
+            }
+            let pos_id = item
+                .get("posId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(|id| format!("{id}-{closed_at}"))
+                .unwrap_or_else(|| format!("{symbol}-{closed_at}"));
+            let dir = item.get("direction").and_then(Value::as_str).unwrap_or("long");
+            let entry_px = parse_f64(item.get("openAvgPx"));
+            let exit_px = parse_f64(item.get("closeAvgPx"));
+            let opened_at = parse_f64(item.get("cTime")) as u64;
+            let lev = parse_f64(item.get("lever"));
+            let ct_val = ct_vals.get(inst_id).copied().filter(|v| *v > 0.0).unwrap_or(1.0);
+            let contracts = parse_f64(item.get("closeTotalPos")).abs();
+            let base_qty = (contracts * ct_val * 1e8).round() / 1e8;
+            // OKX reports paid fees as negative and rebates as positive; negate so paid > 0, rebate < 0.
+            let net_fees = -parse_f64(item.get("fee"));
+            Some(ExchangeClosedFill {
+                fill_id: pos_id,
+                symbol,
+                side: if dir.eq_ignore_ascii_case("short") { "short".into() } else { "long".into() },
+                quantity: base_qty,
+                entry_price: if entry_px > 0.0 { Some(entry_px) } else { None },
+                exit_price: if exit_px > 0.0 { Some(exit_px) } else { None },
+                realized_pnl_usd: parse_f64(item.get("realizedPnl").or_else(|| item.get("pnl"))),
+                fees_usd: if net_fees == 0.0 { 0.0 } else { net_fees },
+                funding_usd: parse_f64(item.get("fundingFee")),
+                leverage: if lev >= 1.0 { Some(lev as u32) } else { None },
+                opened_at: if opened_at > 0 { Some(opened_at) } else { None },
+                closed_at,
+            })
+        })
+        .collect()
 }
 
 async fn okx_place_order(
@@ -886,6 +1183,9 @@ async fn okx_place_order(
     draft: &RealOrderDraft,
 ) -> Result<RealOrderReceipt, String> {
     let symbol = validate_symbol(&draft.symbol)?;
+    if !draft.reduce_only && !draft.stop_loss.is_some_and(|s| s.is_finite() && s > 0.0) {
+        return Err("an OKX entry needs a stop-loss".into());
+    }
     let inst_id = to_okx_inst_id(&symbol);
     // OKX v5 swap `sz` is in CONTRACTS (`1 contract = ctVal base coins`).
     // Always fetch `ctVal` and floor to `lotSz` so we never exceed approved size.
@@ -966,6 +1266,66 @@ async fn okx_place_order(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_owned();
+
+    // Post-entry live stop-loss verification (single-enum ordType queries, 2 attempts with 250ms settle)
+    let stop_loss_status = if draft.reduce_only {
+        None
+    } else {
+        let expected_sl = draft.stop_loss.unwrap_or(0.0);
+        let ord_types: [&str; 2] = if draft.take_profit.is_some() {
+            ["oco", "conditional"]
+        } else {
+            ["conditional", "oco"]
+        };
+        let ord_path = format!(
+            "/api/v5/trade/orders-pending?instType=SWAP&instId={}",
+            percent_encode_param(&inst_id)
+        );
+        let mut status = StopLossStatus::Missing;
+        let mut last_err: Option<String> = None;
+        'verify: for attempt in 0..2 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            let mut any_ok = false;
+            for ot in ord_types {
+                let algo_path = format!(
+                    "/api/v5/trade/orders-algo-pending?ordType={ot}&instType=SWAP&instId={}",
+                    percent_encode_param(&inst_id)
+                );
+                match okx_request(client, creds, "GET", &algo_path, None).await {
+                    Ok(algo_data) => {
+                        any_ok = true;
+                        if okx_has_live_stop(&algo_data, None, &inst_id, &order_id, expected_sl) {
+                            status = StopLossStatus::Confirmed;
+                            break 'verify;
+                        }
+                    }
+                    Err(e) => { last_err = Some(e); }
+                }
+            }
+            if matches!(draft.order_type, RealOrderType::Limit) {
+                match okx_request(client, creds, "GET", &ord_path, None).await {
+                    Ok(pending) => {
+                        any_ok = true;
+                        if okx_has_live_stop(&json!([]), Some(&pending), &inst_id, &order_id, expected_sl) {
+                            status = StopLossStatus::Confirmed;
+                            break 'verify;
+                        }
+                    }
+                    Err(e) => { last_err = Some(e); }
+                }
+            }
+            status = if any_ok { StopLossStatus::Missing } else { StopLossStatus::Unconfirmed };
+        }
+        if status == StopLossStatus::Missing {
+            warnings.push("Stop-loss could not be found on OKX after order submission — check your position immediately.".into());
+        } else if status == StopLossStatus::Unconfirmed {
+            warnings.push(format!("Could not verify OKX stop-loss status: {}", last_err.unwrap_or_else(|| "request failed".into())));
+        }
+        Some(status)
+    };
+
     Ok(RealOrderReceipt {
         ok: true,
         connection_id: creds.id.clone(),
@@ -978,7 +1338,7 @@ async fn okx_place_order(
         status: "submitted".into(),
         quantity: actual_base_qty,
         price: draft.price.or(draft.reference_price),
-        stop_loss_status: None,
+        stop_loss_status,
         warnings,
         executed_at: now_ms(),
         error: None,
@@ -1030,14 +1390,64 @@ pub async fn fetch_account_snapshot(
     }
 }
 
-/// The account, after removing exits August left behind on Binance. A disabled
-/// connection is only read.
+/// The account, after removing exits August left behind on Binance and reading
+/// recent closed fills for Trade Log auto-sync. A disabled connection is only read.
 pub async fn sync_account(creds: &DecryptedCredentials) -> Result<ExchangeAccountSnapshot, String> {
     let mut snapshot = fetch_account_snapshot(creds).await?;
+    let client = http_client()?;
     if creds.venue == ExchangeVenue::Binance && creds.enabled {
-        let client = http_client()?;
         let api = BinanceHttp { client: &client, creds };
         snapshot.notes = binance_leftovers::clear_on_sync(&api).await;
+    }
+    let fills_res = match creds.venue {
+        ExchangeVenue::Bitget => bitget_request(
+            &client,
+            creds,
+            "GET",
+            "/api/v2/mix/position/history-position?productType=USDT-FUTURES&limit=20",
+            None,
+        )
+        .await
+        .map(|v| parse_bitget_closed_fills(&v)),
+        ExchangeVenue::Okx => match okx_request(
+            &client,
+            creds,
+            "GET",
+            "/api/v5/account/positions-history?instType=SWAP&limit=20",
+            None,
+        )
+        .await
+        {
+            Ok(raw) => {
+                let mut ct_vals = std::collections::HashMap::new();
+                if let Some(items) = raw.as_array() {
+                    for item in items {
+                        if let Some(inst) = item.get("instId").and_then(Value::as_str) {
+                            if !inst.is_empty() && !ct_vals.contains_key(inst) {
+                                if let Ok((ct, _, _)) = okx_fetch_instrument_spec(&client, creds, inst).await {
+                                    ct_vals.insert(inst.to_owned(), ct);
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(parse_okx_closed_fills_with_ct_vals(&raw, &ct_vals))
+            }
+            Err(e) => Err(e),
+        },
+        ExchangeVenue::Binance => binance_request(
+            &client,
+            creds,
+            "GET",
+            "/fapi/v1/income",
+            &[("incomeType", "REALIZED_PNL".into()), ("limit", "50".into())],
+        )
+        .await
+        .map(|v| parse_binance_closed_fills(&v)),
+    };
+    match fills_res {
+        Ok(fills) => snapshot.recent_closed_fills = fills,
+        Err(e) => snapshot.notes.push(format!("Closed fill history could not be synced: {e}")),
     }
     Ok(snapshot)
 }
@@ -1144,5 +1554,99 @@ mod tests {
         assert!(validate_order_id("123456_abc-1").is_ok());
         assert!(validate_order_id("123&reduceOnly=false").is_err());
         assert!(validate_order_id("123#frag").is_err());
+    }
+
+    #[test]
+    fn bitget_and_okx_stop_verifiers_detect_confirmed_and_missing_stops() {
+        let bg_plan = json!({
+            "entrustedList": [
+                { "symbol": "BTCUSDT", "planType": "pos_loss", "triggerPrice": "92000" }
+            ]
+        });
+        assert!(bitget_has_live_stop(&bg_plan, None, "BTCUSDT", "ord-1", 92000.0));
+        // Wrong trigger price or generic normal_plan must NOT falsely confirm
+        assert!(!bitget_has_live_stop(&bg_plan, None, "BTCUSDT", "ord-1", 85000.0));
+        assert!(!bitget_has_live_stop(&json!({ "entrustedList": [{ "symbol": "BTCUSDT", "planType": "normal_plan", "triggerPrice": "92000" }] }), None, "BTCUSDT", "ord-1", 92000.0));
+        assert!(!bitget_has_live_stop(&json!({ "entrustedList": [] }), None, "BTCUSDT", "ord-1", 92000.0));
+        let bg_pending = json!({
+            "entrustedList": [
+                { "orderId": "ord-1", "symbol": "BTCUSDT", "presetStopLossPrice": "92000" }
+            ]
+        });
+        assert!(bitget_has_live_stop(&json!({}), Some(&bg_pending), "BTCUSDT", "ord-1", 92000.0));
+        // Different orderId on same symbol must NOT confirm ord-2
+        assert!(!bitget_has_live_stop(&json!({}), Some(&bg_pending), "BTCUSDT", "ord-2", 92000.0));
+
+        let okx_algo = json!([
+            { "instId": "BTC-USDT-SWAP", "slTriggerPx": "92000", "tpTriggerPx": "98000" }
+        ]);
+        assert!(okx_has_live_stop(&okx_algo, None, "BTC-USDT-SWAP", "ok-1", 92000.0));
+        assert!(!okx_has_live_stop(&okx_algo, None, "BTC-USDT-SWAP", "ok-1", 80000.0));
+        assert!(!okx_has_live_stop(&json!([]), None, "BTC-USDT-SWAP", "ok-1", 92000.0));
+        let okx_pending = json!([
+            { "ordId": "ok-1", "instId": "BTC-USDT-SWAP", "attachAlgoOrds": [{ "slTriggerPx": "92000" }] }
+        ]);
+        assert!(okx_has_live_stop(&json!([]), Some(&okx_pending), "BTC-USDT-SWAP", "ok-1", 92000.0));
+        assert!(!okx_has_live_stop(&json!([]), Some(&okx_pending), "BTC-USDT-SWAP", "ok-2", 92000.0));
+    }
+
+    #[test]
+    fn closed_fill_parsers_decode_bitget_okx_and_binance_payloads() {
+        let bg = parse_bitget_closed_fills(&json!({
+            "list": [{
+                "positionId": "bg-p1",
+                "symbol": "ETHUSDT",
+                "holdSide": "long",
+                "closeTotalPos": "0.5",
+                "openAvgPrice": "3000",
+                "closeAvgPrice": "3120",
+                "netProfit": "58.5",
+                "openFee": "-0.75",
+                "closeFee": "-0.75",
+                "totalFunding": "0.1",
+                "cTime": "1700000000000",
+                "uTime": "1700003600000"
+            }]
+        }));
+        assert_eq!(bg.len(), 1);
+        assert_eq!(bg[0].fill_id, "bg-p1");
+        assert_eq!(bg[0].realized_pnl_usd, 58.5);
+        assert_eq!(bg[0].fees_usd, 1.5);
+
+        let mut ct_vals = std::collections::HashMap::new();
+        ct_vals.insert("BTC-USDT-SWAP".to_owned(), 0.01);
+        let okx = parse_okx_closed_fills_with_ct_vals(
+            &json!([{
+                "posId": "ok-p1",
+                "instId": "BTC-USDT-SWAP",
+                "direction": "short",
+                "closeTotalPos": "2",
+                "openAvgPx": "95000",
+                "closeAvgPx": "93500",
+                "realizedPnl": "29.4",
+                "fee": "-0.6",
+                "fundingFee": "0.05",
+                "lever": "5",
+                "cTime": "1700000000000",
+                "uTime": "1700007200000"
+            }]),
+            &ct_vals,
+        );
+        assert_eq!(okx.len(), 1);
+        assert_eq!(okx[0].symbol, "BTCUSDT");
+        assert_eq!(okx[0].side, "short");
+        assert_eq!(okx[0].quantity, 0.02); // 2 contracts * 0.01 ctVal = 0.02 BTC
+        assert_eq!(okx[0].fees_usd, 0.6);
+        assert_eq!(okx[0].leverage, Some(5));
+
+        let bn = parse_binance_closed_fills(&json!([{
+            "tranId": 987654321,
+            "symbol": "SOLUSDT",
+            "income": "-12.45",
+            "time": 1700009000000u64
+        }]));
+        assert_eq!(bn.len(), 1);
+        assert_eq!(bn[0].fill_id, "987654321");
+        assert_eq!(bn[0].realized_pnl_usd, -12.45);
     }
 }

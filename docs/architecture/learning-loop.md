@@ -95,7 +95,7 @@ reads, not semantic review of the library.
 
 ### 4. Retrieval and injection
 
-`src/services/trade/chatSurfaceTurn.ts` › `surfacePromptWith` assembles a window-budgeted skill
+`src/services/trade/chatSurface/surfacePrompt.ts` › `surfacePromptWith` assembles a window-budgeted skill
 index for desk turns; `skill_view` is the explicit body read. Listing a skill is not evidence that
 the model read its body or followed it.
 
@@ -216,7 +216,7 @@ missing schemas as notebook maintenance) and `recipe-blindspot` (a LOAD recipe
 hitting materially below the window base rate, from the E-5 attribution).
 Every revision is one appended rule to `analysis.risk_rules`, and the desk
 seat resolves that block through the override store
-(`src/services/trade/chatSurfaceTurn.ts` › `surfacePromptWith`), so an approved
+(`src/services/trade/chatSurface/surfacePrompt.ts` › `surfacePromptWith`), so an approved
 revision steers the live turn.
 
 Every approved revision enters a **ranked parent pool** with its measured

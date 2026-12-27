@@ -49,12 +49,9 @@ import {
     loadableDeskToolNamesFor,
     runDeskToolLoop,
 } from '../src/services/analysis/DeskToolsService';
-import {
-    CHAT_SURFACE_TOOLS,
-    clearChatSurfacePromptCache,
-    runChatSurfaceTurn,
-    surfacePromptWith,
-} from '../src/services/trade/chatSurfaceTurn';
+import { runChatSurfaceTurn } from '../src/services/trade/chatSurfaceTurn';
+import { clearChatSurfacePromptCache, surfacePromptWith } from '../src/services/trade/chatSurface/surfacePrompt';
+import { CHAT_SURFACE_TOOLS } from '../src/services/trade/chatSurface/surfaceTools';
 import * as chatStore from '../src/services/trade/chatStore';
 import { runPresentTrade } from '../src/services/trade/presentTradeTool';
 import TradeProposalCard from '../src/components/trade/panels/TradeProposalCard';

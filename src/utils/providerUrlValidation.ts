@@ -10,9 +10,26 @@ type ProviderUrlValidation =
 // module is the UX layer on top of it: normalization + the per-rule error
 // messages the Settings forms display.
 
+export const ALLOWED_LOCAL_CLI_URLS = new Set<string>([
+    'cli://claude',
+    'cli://codex',
+    'cli://gemini',
+]);
+
 export function validateProviderUrl(value: string): ProviderUrlValidation {
     const trimmed = value.trim();
     if (!trimmed) return { valid: false, message: 'Base URL is required.' };
+
+    const cliCandidate = trimmed.replace(/\/+$/, '').toLowerCase();
+    if (cliCandidate.startsWith('cli://')) {
+        if (ALLOWED_LOCAL_CLI_URLS.has(cliCandidate)) {
+            return { valid: true, normalizedUrl: cliCandidate };
+        }
+        return {
+            valid: false,
+            message: 'Only allowlisted local CLI backends (cli://claude, cli://codex, cli://gemini) are permitted.',
+        };
+    }
 
     let parsed: URL;
     try {

@@ -21,7 +21,7 @@ import {
     normalizePriceSnapshotInterval,
     PRICE_SNAPSHOT_INTERVALS,
 } from '../src/services/analysis/DeskToolsService';
-import type { ChartSnapshot } from '../src/components/trade/TradingChart';
+import type { ChartSnapshot } from '../src/components/trade/chart/chartTypes';
 
 const makeImageTurn = (label: string, idx: number): ChatMessage => ({
     role: 'user',

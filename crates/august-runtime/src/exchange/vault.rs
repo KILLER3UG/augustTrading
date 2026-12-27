@@ -504,9 +504,9 @@ impl ExchangeVault {
             ));
         }
         if !draft.reduce_only {
-            // Binance takes the stop as its own order, so an entry without one is unprotected.
-            if creds.venue == ExchangeVenue::Binance && draft.stop_loss.is_none() {
-                return Err("a Binance entry needs a stop-loss".into());
+            // Every non-reduce-only entry across Binance, Bitget, and OKX must carry a stop-loss.
+            if draft.stop_loss.is_none() {
+                return Err(format!("a {} entry needs a stop-loss", creds.venue.label()));
             }
             if let Some(sl) = draft.stop_loss {
                 if !sl.is_finite() || sl <= 0.0 {

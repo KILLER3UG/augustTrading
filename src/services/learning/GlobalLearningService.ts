@@ -1,5 +1,3 @@
-
-import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { ConfidenceCalibration, GranularCalibrationEntry } from '../../types';
 import {
     initializeCalibration,
@@ -143,10 +141,13 @@ class GlobalLearningService {
      */
     public async saveLearningState(): Promise<void> {
         const data = JSON.stringify(this._calibration, null, 2);
+        // Read before the lazy import: a profile switch during it must not redirect this save.
+        const path = this.stateFile;
         let saved = false;
         try {
+            const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
             await Filesystem.writeFile({
-                path: this.stateFile,
+                path,
                 data: data,
                 directory: Directory.Data,
                 encoding: Encoding.UTF8
@@ -176,9 +177,11 @@ class GlobalLearningService {
         // documented fallback leg) — only an unreadable Preferences store
         // means the persisted calibration might exist but is unreachable.
         let storageFailed = false;
+        const path = this.stateFile;
         try {
+            const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
             const file = await Filesystem.readFile({
-                path: this.stateFile,
+                path,
                 directory: Directory.Data,
                 encoding: Encoding.UTF8
             });

@@ -140,5 +140,8 @@ export const gradeDueDeclines = async (user: string = getActiveUsername(), nowMs
         console.warn('[DeclineGrading] grades computed but NOT saved — the decline store refused the write');
         return { attempted: due.length, graded: 0, gaveUp: 0 };
     }
+    if (grades.size > 0) {
+        void import('./trainingArchive').then(m => m.syncTrainingArchive({ user })).catch(() => {});
+    }
     return { attempted: due.length, graded: grades.size - gaveUp, gaveUp };
 };

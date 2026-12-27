@@ -3504,7 +3504,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         && read('src/utils/candleShape.ts').includes('MarketDataService'));
     ok('the chat surface offers the skill_view its own prompts instruct',
         (() => {
-            const surface = read('src/services/trade/chatSurfaceTurn.ts');
+            const surface = read('src/services/trade/chatSurface/surfaceTools.ts');
             const tools = (surface.match(/export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\];/) || [])[1] || '';
             return /'skill_view'/.test(tools);
         })());
@@ -6365,8 +6365,8 @@ const runCaptureChecks = async () => {
     // The chart's phase-3 studies read the DESK's cores, not reimplementations:
     // one POC/VAH/VAL, one delta definition, one structure read.
     ok('studies: the chart consumes the desk cores (volumeProfileCore, orderFlowCore) instead of copying them',
-        /from '\.\.\/\.\.\/services\/market\/volumeProfileCore'/.test(chartSrc)
-        && /from '\.\.\/\.\.\/services\/market\/orderFlowCore'/.test(chartSrc));
+        /from '\.\.\/\.\.\/\.\.\/services\/market\/volumeProfileCore'/.test(readSource('src/components/trade/chart/plotPainters.ts'))
+        && /from '\.\.\/\.\.\/\.\.\/services\/market\/orderFlowCore'/.test(readSource('src/components/trade/chart/studies.ts')));
     const drawingSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chartDrawings.ts'), 'utf8');
     ok('drawings: a failed merge read never writes the partial mirror (16b5f909 left the clobber path)',
         /if \(!res\.ok\) return false;/.test(drawingSrc));
@@ -6754,7 +6754,7 @@ const checkPromptIndexGrants = async () => {
     ok('prompt index: the assembled prose advertises at least one real tool',
         advertised.length > 0, JSON.stringify(advertised));
 
-    const surfaceSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
+    const surfaceSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurface/surfaceTools.ts'), 'utf8');
     const m = /export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\n\];/.exec(surfaceSrc);
     if (!m) throw new Error('CHAT_SURFACE_TOOLS is not a literal array — this check needs re-anchoring');
     // This array carries SEVERAL names per line, so a one-entry-per-line read
@@ -7710,7 +7710,9 @@ const checkAgentHandExecutor = async () => {
         'guidance must ride the system role the seat reads, under the one cap');
 
     ok('O-145: the bot thread stays chat-only by ruling (no context argument to add)',
-        /BOTS STAY CHAT-ONLY/.test(pipelineSrc),
+        // The bot call itself, up to the desk branch, with comments removed.
+        ((m) => Boolean(m) && !/extraContext/.test(m[1].replace(/\/\/.*$/gm, '')))(
+            /if \(useBotThread && activeBot\) \{([\s\S]*?streamQuickResponse\([\s\S]*?)\} else \{/.exec(pipelineSrc)),
         'stage 20: bots answer their persona; the bundle is a desk-path carrier');
 })();
 
@@ -8131,7 +8133,7 @@ const checkDiaryRetrieval = async () => {
         ho.PARENT_POOL_MAX <= 10 && ho.RECIPE_MIN_FILLS >= 4 && ho.RECIPE_REGRESSION_PP > 0);
 
     // ── The revision reaches the LIVE seat (the E-57 §3 gap for this block) ──
-    const turnSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
+    const turnSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurface/surfacePrompt.ts'), 'utf8');
     ok('o-150 reach: the desk seat resolves analysis.risk_rules through the override store',
         /getPrompt\('analysis\.risk_rules', RISK_MANAGEMENT_RULES\)/.test(turnSrc)
         && /\[mandate, riskMathBlock, goalsBlock/.test(turnSrc));
@@ -8454,7 +8456,7 @@ const checkAgentMemorySkills = async () => {
     const desk = loadModule('src/services/analysis/DeskToolsService.ts');
     const tk = loadModule('src/utils/toolKinds.ts');
     const deskSrc = readDeskSources();
-    const surfaceSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
+    const surfaceSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurface/surfaceTools.ts'), 'utf8');
     const mSurface = /export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\n\];/.exec(surfaceSrc);
     const surfaceNames = mSurface
         ? [...mSurface[1].split('\n').map(l => l.split('//')[0]).join('\n').matchAll(/'([^']+)'/g)].map(x => x[1])
@@ -8480,7 +8482,7 @@ const checkAgentMemorySkills = async () => {
     const wiringSrc = fs.readFileSync(path.join(ROOT, 'src/services/learning/learningPassWiring.ts'), 'utf8');
     ok('background writing: the no-trader pass carries the same privacy gate',
         /filterMemoryWrite/.test(wiringSrc) && /sensitiveMemoryEnabled/.test(wiringSrc));
-    const runnerSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatTurnRunner.ts'), 'utf8');
+    const runnerSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatTurn/afterTurn.ts'), 'utf8');
     const reviewHook = runnerSrc.slice(runnerSrc.indexOf('const maybeReviewSessions'));
     ok('post-turn review: the hook reads the just-settled turn from the canonical store',
         /chatStore\.getSnapshot\(\)\.sessions/.test(reviewHook.slice(0, 600)));
@@ -8488,6 +8490,11 @@ const checkAgentMemorySkills = async () => {
     ok('profile load: the Curator runs for the profile being loaded, not the outgoing one',
         /runSkillCurator\(\{ username \}\)/.test(loaderSrc));
 };
+
+/** The Chat surface's turn and its parts, as one text. */
+const readChatSurface = () => ['chatSurfaceTurn.ts', 'chatSurface/grounding.ts', 'chatSurface/surfaceTools.ts',
+    'chatSurface/surfacePrompt.ts', 'chatSurface/surfacePanelTools.ts']
+    .map((p) => fs.readFileSync(path.join(ROOT, 'src/services/trade', p), 'utf8')).join('\n');
 
 /**
  * Pass 2 backend fixes — source-slice pins. These are WIRING invariants that
@@ -8499,7 +8506,7 @@ const checkPass2Fixes = () => {
     const desk = loadModule('src/services/analysis/DeskToolsService.ts');
     const tk = loadModule('src/utils/toolKinds.ts');
     const deskSrc = readDeskSources();
-    const surfaceSrc = read('src/services/trade/chatSurfaceTurn.ts');
+    const surfaceSrc = readChatSurface();
     const surfaceMatch = /export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\n\];/.exec(surfaceSrc);
     const surfaceNames = surfaceMatch
         ? [...surfaceMatch[1].split('\n').map(l => l.split('//')[0]).join('\n').matchAll(/'([^']+)'/g)].map(x => x[1])
@@ -8571,7 +8578,7 @@ const checkPass2Fixes = () => {
         && tk.DESK_TOOL_NAMES.includes('memory_search_sessions')
         && /case 'recall_chat': case 'memory_search_sessions':/.test(deskSrc));
 
-    const runner = read('src/services/trade/chatTurnRunner.ts');
+    const runner = read('src/services/trade/chatTurn/seatTurn.ts');
     ok('pass2: BOTH seats thread their session id into the executor — the pill cannot key on default',
         /sessionId: turn\.sid|sessionId: sid/.test(runner)
         && /sessionId: req\.sessionId \?\? undefined/.test(surface)
@@ -8604,7 +8611,7 @@ const checkPaperBroker = () => {
     const journal = read('src/services/paper/paperJournal.ts');
     const desk = readDeskSources();
     const kinds = read('src/utils/toolKinds.ts');
-    const surface = read('src/services/trade/chatSurfaceTurn.ts');
+    const surface = readChatSurface();
     const panel = read('src/components/trade/TradeChatPanel.tsx');
     const tradeLog = read('src/components/journal/TradeLog.tsx');
     const shared = read('src/services/analysis/deskToolShared.ts');
@@ -8643,7 +8650,7 @@ const checkPaperBroker = () => {
     ok('paper: both names are granted to the dock seat',
         /'paper_account',\s*'paper_order'/.test(kinds));
     ok('paper: both names are granted to the Chat seat',
-        /'paper_account',\s*'paper_order'/.test(surface.slice(0, surface.indexOf('/** What travelled'))));
+        /'paper_account',\s*'paper_order'/.test(read('src/services/trade/chatSurface/surfaceTools.ts')));
     ok('paper: both tools have a dispatch case and a result budget',
         /case 'paper_account':/.test(desk) && /case 'paper_order':/.test(desk)
         && /paper_account:\s*2200/.test(desk) && /paper_order:\s*1600/.test(desk));
@@ -8694,7 +8701,7 @@ const finishReport = () => {
  *  behavioural proof lives in tests/*.test.ts under node --test). */
 const checkPass4Fixes = () => {
     const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-    const turn = read('src/services/trade/chatSurfaceTurn.ts');
+    const turn = readChatSurface();
     ok('pass4: the per-turn goal hint is appended AFTER the static prefix',
         /let goalTriggerHint = ''/.test(turn)
         && /PAPER_TRADING_PROMPT, goalTriggerHint/.test(turn)
@@ -8846,8 +8853,9 @@ const checkPass5Fixes = () => {
         tsStatus.isHarnessNoticeLine('UNGROUNDED CLAIM: test') === true);
 
     const runnerSrc = readSource('src/services/trade/chatTurnRunner.ts');
+    const seatTurnSrc = readSource('src/services/trade/chatTurn/seatTurn.ts');
     ok('pass5: chatTurnRunner enforces shouldRequireTools and groundingNotice',
-        /shouldRequireTools/.test(runnerSrc) && /FULL_ANALYSIS_MANDATE/.test(runnerSrc) && /groundingNotice/.test(runnerSrc));
+        /shouldRequireTools/.test(runnerSrc) && /FULL_ANALYSIS_MANDATE/.test(runnerSrc) && /groundingNotice\(\{/.test(seatTurnSrc));
 
     const tlSrc = readSource('src/components/trade/panels/ChatWorkTimeline.tsx');
     ok('pass5: 0-tool ReasoningRow uses turnStreaming and activity depends on reasoning.length',

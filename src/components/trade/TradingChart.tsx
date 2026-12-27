@@ -56,10 +56,8 @@ import {
     Undo2,
     Unlock,
 } from '../shared/Icons';
-import type { Kline } from '../../services/analysis/MarketDataService';
-import { sessionLevelRows, type LevelRow } from '../../services/market/levelsCore';
-import { readStructure, type StructureRead } from '../../services/market/swingStructureCore';
-import { lastOf } from '../../services/trade/chartIndicators';
+import type { LevelRow } from '../../services/market/levelsCore';
+import type { StructureRead } from '../../services/market/swingStructureCore';
 import { phtAxisTick } from '../../utils/timezone';
 import { toCandles, toVolumes, verdictLevels, VOLUME_UP, VOLUME_DOWN, type ChartLevel } from '../../services/trade/chartData';
 import {
@@ -71,7 +69,6 @@ import {
 import {
     allocateDrawingShortId,
     computeAtr14,
-    computeChartRevision,
     ensureStableShortIds,
     type EvalCandle,
     type PriceScaleMode,
@@ -98,20 +95,13 @@ import {
 } from '../../services/trade/positionHandleCore';
 import { getHarnessSettings, subscribeHarnessSettings } from '../../utils/harnessSettings';
 import type { PaperAccount } from '../../services/paper/paperCore';
-import { renderAnnotatedChartSnapshot, type SnapshotBadge } from '../../services/trade/chartSnapshotAnnotator';
 import { drawingsControl } from '../../services/trade/drawingsControl';
 import { countHiddenLowerTf } from '../../services/trade/chartGeometry';
 import type { LiveKline } from '../../services/trade/futuresStreams';
 import type { MessageLevelLines } from '../../services/trade/keyLevels';
 import { getActiveUsername } from '../../utils/activeUser';
-import {
-    CHART_INTERVALS,
-    DEFAULT_CHART_INTERVALS,
-    intervalSeconds,
-    toKlineInterval,
-    type ChartInterval,
-} from '../../utils/chartIntervals';
-import { chartColor, chartFont } from '../../utils/themeColors';
+import { intervalSeconds, toKlineInterval, type ChartInterval } from '../../utils/chartIntervals';
+import { chartColor } from '../../utils/themeColors';
 import { fmtUsd as fmtUsdForChart } from '../../utils/formatters';
 import { chartPaperLimit, placeChartPaperLimit } from './chartPaperLimit';
 import { axisPriceFormat, fmtChartPrice as fmtPriceForChart } from '../../utils/axisPriceFormat';
@@ -120,7 +110,7 @@ import { TradeAnalysis } from '../../types';
 import { ChartToolRail, CHART_RAIL_WIDTH } from './ChartToolRail';
 import { ChartFavoritesBar } from './ChartFavoritesBar';
 import { ChartContextMenu } from './ChartContextMenu';
-import ChartFrame from '../shared/ChartFrame';
+import { PlotFrame, type ChartFeedStatus } from './chart/PlotFrame';
 import { ChartObjectTreePopover } from './ChartObjectTreePopover';
 import * as watchService from '../../services/trade/watchService';
 import * as chatStore from '../../services/trade/chatStore';
@@ -139,7 +129,6 @@ import {
 } from '../../services/trade/chartDeckCore';
 import { ChartDrawingsPrimitive, paperDrawingsFromAccount } from './drawingsPrimitive';
 import { PaperTradesPrimitive } from './paperTradesPrimitive';
-import { visibleRangeTags } from './visibleRangeTags';
 import { DrawingInspectorPopover } from './DrawingInspectorPopover';
 import {
     hitTestDrawings,
@@ -149,11 +138,19 @@ import {
     type MagnetSnapResult,
     type ScreenXY,
 } from './drawingHitTest';
-import {
-    computeHoveredCandleStyle,
-    findCandleIndexByTime,
-} from './candleHoverAnimation';
+import { installCursorArbitration } from './chartCursorArbitration';
 import { drawShape } from './chartShapePainter';
+import { CANDLE_DOWN, CANDLE_UP } from './chart/candleColors';
+import { captureChart, readChartSnapshot } from './chart/chartSnapshot';
+import type { CandleDisplayStyle, ChartHandle, ChartRow, ChartScaleMode, ChartSnapshot } from './chart/chartTypes';
+import {
+    paintBand, paintHoveredCandles, paintMagnetReticle, paintMeasureBox, paintRangeTags, paintSessionLevels,
+    paintSessionProfile, paintSwings, paintVisibleRangeProfile, paintVwapAnchor, type BandPoints, type PlotView,
+} from './chart/plotPainters';
+import {
+    addMainStudies, addSubPaneStudies, readSessionLevels, readSwings, studyPoints, type BandCalc, type StudyDef,
+} from './chart/studies';
+import { studyLegendRows } from './chart/StudyLegend';
 import { openOnRecentBars, takesLiveBar } from './chartRecentView';
 import { useCandleHoverFocus } from './useCandleHoverFocus';
 import { useLastPriceTag } from './useLastPriceTag';
@@ -163,22 +160,9 @@ import {
     HoverLegend,
     HoverCrossTag,
     PriceAxisPlusButton,
-    type HoverBar,
     type HoverReadout,
 } from './ChartHoverReadouts';
-import {
-    atrSeries,
-    bollingerSeries,
-    emaSeries,
-    macdSeries,
-    rsiSeries,
-    tsiSeries,
-    vwapSeries,
-    type BollingerSeries,
-    type Series,
-} from '../../services/trade/chartIndicators';
-import { candleDelta } from '../../services/market/orderFlowCore';
-import { buildVolumeProfile } from '../../services/market/volumeProfileCore';
+import type { Series } from '../../services/trade/chartIndicators';
 import { getPaperAccount, subscribePaperAccount } from '../../services/paper/PaperBrokerService';
 import {
     CHART_INDICATOR_LABELS,
@@ -189,51 +173,7 @@ import {
     type ChartIndicatorSettings,
 } from '../../services/trade/chartIndicatorSettings';
 import { CHART_INDICATOR_REGISTRY, offerableIndicatorIds } from '../../services/trade/chartIndicatorRegistry';
-
 import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
-/**
- * Resolve one of index.css's `@theme` CSS custom properties to a concrete
- * color for the JS-side surfaces that cannot take Tailwind classes:
- * lightweight-charts options and raw canvas fills (deep-dive 2026-09-15 UI
- * finding — "6 hardcoded chart-lib hexes that should read the token once").
- *
- * The implementation now lives in `utils/themeColors` so the dashboards can
- * read the theme without importing this ~200 kB chunk; re-exported here so
- * existing callers (including `TradeView`) are unaffected.
- */
-export { chartColor };
-
-/** Chart-internal palette: the semantic ramp, resolved from the theme at
- *  call time (never at module-eval time — in dev the style tag is injected
- *  by JS, so an import-time read could fall back forever). */
-import { installCursorArbitration } from './chartCursorArbitration';
-const CANDLE_UP = (): string => chartColor('--color-emerald-500', '#22c55e');
-const CANDLE_DOWN = (): string => chartColor('--color-rose-500', '#ef4444');
-/** The MACD histogram's sign colours — the volume series' own rgba
- *  convention (chartData.VOLUME_UP/DOWN), which a hex token cannot carry an
- *  alpha into. Same two hues, one step more opaque than the volume bars. */
-const MACD_HIST_UP = 'rgba(7,181,106,0.55)';
-const MACD_HIST_DOWN = 'rgba(247,93,95,0.55)';
-
-// ── The user's chosen timeframe bar (persisted per user, like dock width) ──
-const TF_BAR_KEY = 'trade_tf_bar_v1';
-const tfBarKey = (): string => `${TF_BAR_KEY}_${getActiveUsername()}`;
-
-export const readTfBarSelection = (): ChartInterval[] => {
-    try {
-        const raw = localStorage.getItem(tfBarKey());
-        if (!raw) return [...DEFAULT_CHART_INTERVALS];
-        const parsed: unknown = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return [...DEFAULT_CHART_INTERVALS];
-        const valid = parsed.filter((i): i is ChartInterval =>
-            typeof i === 'string' && (CHART_INTERVALS as readonly string[]).includes(i));
-        return valid.length > 0 ? valid : [...DEFAULT_CHART_INTERVALS];
-    } catch { return [...DEFAULT_CHART_INTERVALS]; }
-};
-
-export const writeTfBarSelection = (intervals: ChartInterval[]): void => {
-    try { localStorage.setItem(tfBarKey(), JSON.stringify(intervals)); } catch { /* private mode */ }
-};
 
 const REFRESH_MS = 15_000;
 /** While the feed claims live but no kline tick lands within this window,
@@ -243,76 +183,6 @@ const LIVE_STALL_MS = 12_000;
  *  asked for at least 500 candles of visible history; 1000 is the Binance
  *  klines maximum, so the deepest chart stays one round-trip. */
 const HISTORY_BARS = 1000;
-
-/** The drawing tools the rail can arm. 'cursor' is the chart's native
- *  pan/zoom; the rest live in chartDrawings (shared with the rail). */
-export type { DrawTool } from '../../services/trade/chartDrawings';
-export { DRAW_COLORS } from '../../services/trade/chartDrawings';
-export type ChartScaleMode = 'normal' | 'logarithmic' | 'percentage';
-type CandleDisplayStyle = 'candles' | 'hollow' | 'line';
-
-/** Demo build only: a labelled sample for a visitor who cannot reach Binance. */
-const DemoSampleChart = import.meta.env.VITE_DEMO_WORKSPACE === '1' ? React.lazy(() => import('./DemoSampleChart')) : null;
-
-/** What the parent can ask the chart for, imperatively. */
-export interface ChartHandle {
-    /** PNG data URL of the chart + the user's drawings (screenshot tool). */
-    capturePng: () => string | null;
-    /** Plain-data snapshot of everything currently on the chart. */
-    getSnapshot: () => ChartSnapshot | null;
-    /** Wipe the USER'S own drawings (the model's 'all' clear lands here —
-     *  the model's own shapes live in the parent's state). */
-    clearUserDrawings: () => void;
-}
-
-export interface ChartSnapshot {
-    symbol: string;
-    interval: ChartInterval;
-    /** Last ≤30 candles (oldest→newest), unix seconds. */
-    candles: { time: number; open: number; high: number; low: number; close: number }[];
-    markPrice: number | null;
-    levels: { label: string; price: number }[];
-    drawings: ChartDrawing[];
-    /** Shapes the model itself drew via desk tools (not persisted). */
-    modelDrawings: ChartDrawing[];
-    /**
-     * What the user can actually SEE, in data space — the price and time
-     * window currently on screen, plus how many bars are loaded.
-     *
-     * This exists because `repaint()` clips every shape to the plot rect
-     * (ctx.rect(0, 0, plotW, plotH)). A price outside the visible scale
-     * projects outside that rect and is silently discarded, and a trend whose
-     * anchor sits past the visible window never appears at all. The model was
-     * told "The user sees it now" with no way to learn otherwise.
-     *
-     * It is also what makes the model's own instructions checkable: without a
-     * visible window, "a swing high from 300 bars ago" is simply not
-     * expressible, because there was no bar index or timestamp in the snapshot
-     * to name it by.
-     *
-     * null until the chart has fitted a range.
-     */
-    visibleRange?: {
-        priceLow: number;
-        priceHigh: number;
-        timeLow: number;
-        timeHigh: number;
-        /** Bars loaded in the series, vs bars currently visible. */
-        barsLoaded: number;
-        barsVisible: number;
-    } | null;
-    /** Active right-axis price scale mode (`normal` or `logarithmic`). */
-    priceScaleMode?: PriceScaleMode;
-    /** Latest finite readings of active indicator overlays/panes on screen. */
-    activeStudies?: Record<string, number>;
-    /** Deterministic revision hash of visible chart state + drawings. */
-    revision?: string;
-    /** Current ATR(14) on the active chart timeframe. */
-    atr14?: number | null;
-    /** Up to 200 loaded candles (unix seconds) for scale-aware geometry evaluation. */
-    evalCandles?: EvalCandle[];
-    capturedAt: number;
-}
 
 interface TradingChartProps {
     symbol: string;
@@ -394,37 +264,6 @@ interface TradingChartProps {
     paperUser?: string;
 }
 
-/** The chart's own candle row, WITH its weight fields. `series.data()` is not
- *  contractually required to return fields the chart library does not know,
- *  so the volume/taker-buy weights the VWAP and CVD studies read live in THIS
- *  mirror — set at the history load, extended by every live tick, read by the
- *  indicator BUILD/REFRESH. One mirror, never recomputed from the series. */
-export type ChartRow = {
-    time: number;
-    open: number;
-    high: number;
-    low: number;
-    close: number;
-    volume?: number;
-    takerBuyVolume?: number;
-};
-
-/** The chart's rows carry `time` in SECONDS (lightweight-charts'
- *  UTCTimestamp), while `Kline.time` is MILLISECONDS (Binance). The desk cores
- *  compare candle times against ms bounds, so this converts — without it
- *  `sessionLevelRows` matches nothing and the chart draws no levels while the
- *  `session_levels` tool happily reports them. `volume` is added explicitly to
- *  keep ONE shape for both. */
-const klinesOf = (rows: readonly ChartRow[]): Kline[] =>
-    rows.map(c => ({ ...c, time: c.time * 1000, volume: c.volume ?? 0 }));
-
-/** The sub-pane studies, in the order OKX stacks them. Fixed, so pane indices
- *  are deterministic and the legend rows can be laid out in the same order. */
-const SUB_PANE_ORDER = ['rsi', 'macd', 'tsi', 'cvd'] as const satisfies readonly ChartIndicatorId[];
-
-/** One bar as the legend describes it: OHLC plus the study values at that bar. */
-type LegendBar = HoverBar;
-
 const TradingChart: React.FC<TradingChartProps> = ({
     symbol, interval, onIntervalChange: _onIntervalChange, sessionId, verdict, showSma = false, live = false, liveKline,
     lastPrice, markPrice, chartHandle, onDrawingsChange, modelDrawings, onRemoveModelShape,
@@ -487,10 +326,10 @@ const TradingChart: React.FC<TradingChartProps> = ({
      *  between the upper and lower lines drawn on the same canvas as the
      *  trader's own shapes — which keeps it clipped to the plot and makes it
      *  survive zoom and pan for free. */
-    const bandRef = useRef<{ times: number[]; upper: Series; lower: Series } | null>(null);
+    const bandRef = useRef<BandPoints | null>(null);
     /** How to recompute the band from a candle array — REFRESH re-runs it so
      *  the shaded fill tracks the live tape with the lines. */
-    const bandCalcRef = useRef<((cs: readonly ChartRow[]) => BollingerSeries) | null>(null);
+    const bandCalcRef = useRef<BandCalc | null>(null);
     /** The candle rows WITH their weight fields (volume, taker-buy) — see the
      *  ChartRow type. The history load fills it, every live tick extends it,
      *  and the indicator BUILD/REFRESH read it instead of `series.data()`. */
@@ -513,13 +352,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
      *  the CURRENT candles and pushes the new values into the SAME series —
      *  so the studies track the live tape without the teardown/flicker of a
      *  rebuild per tick. */
-    const indicatorDefsRef = useRef<{
-        series: ISeriesApi<SeriesType>;
-        kind: 'line' | 'hist';
-        /** Legend key, when the study has a legend row. */
-        name?: string;
-        calc: (cs: readonly ChartRow[]) => Series;
-    }[]>([]);
+    const indicatorDefsRef = useRef<StudyDef[]>([]);
     /** Re-run every study compute and push the results into the live series.
      *  `full` (a bar closed, or a settings change) rewrites whole series;
      *  otherwise only each series' LAST point moves, which is exact for every
@@ -539,7 +372,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
     /** Key-level lines the DOCK pushed (message card + chart toggle) — id →
      *  price line, diffed on every push. Transient view state, never saved. */
     const chatLevelLinesRef = useRef<Map<string, IPriceLine>>(new Map());
-    const [status, setStatus] = useState<'loading' | 'live' | 'unavailable'>('loading');
+    const [status, setStatus] = useState<ChartFeedStatus>('loading');
     /** Bumped when a coin or timeframe's candles land. BUILD keys on it: cached
      *  candles land in the same batch as the switch, so `status` never changes. */
     const [loadSeq, setLoadSeq] = useState(0);
@@ -603,107 +436,6 @@ const TradingChart: React.FC<TradingChartProps> = ({
     useEffect(() => subscribeChartIndicatorSettings(next => {
         setIndicatorSettings(next);
     }), []);
-
-    /** One legend row per visible study, OKX's order and names. Reads the same
-     *  computed series the lines are drawn from, so a legend value can never
-     *  disagree with the line it describes. */
-    const legendSettingsRows = (bar: LegendBar): React.ReactNode => {
-        const v = indicatorSettings.visible;
-        const fmt = (x: number | null): string => (x === null ? '—' : fmtPriceForChart(x));
-        const num = (x: number | null, dp = 2): string => (x === null ? '—' : x.toFixed(dp));
-        const rows: React.ReactNode[] = [];
-        if (v.ema20 || v.ema200) {
-            rows.push((
-                <div key="ema" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    {v.ema20 && <span>EMA(20) <span className="text-zinc-300">{fmt(bar.values.ema20 ?? null)}</span></span>}
-                    {v.ema200 && <span>EMA(200) <span className="text-zinc-300">{fmt(bar.values.ema200 ?? null)}</span></span>}
-                </div>
-            ));
-        }
-        if (v.boll) {
-            rows.push((
-                <div key="boll" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>BOLL <span className="text-zinc-300">{fmt(bar.values.bollMid ?? null)}</span></span>
-                    <span>UB <span className="text-zinc-300">{fmt(bar.values.bollUpper ?? null)}</span></span>
-                    <span>LB <span className="text-zinc-300">{fmt(bar.values.bollLower ?? null)}</span></span>
-                </div>
-            ));
-        }
-        if (v.vwap || v.avwap) {
-            rows.push((
-                <div key="vwap" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    {v.vwap && <span>VWAP <span className="text-zinc-300">{fmt(bar.values.vwap ?? null)}</span></span>}
-                    {v.avwap && <span>aVWAP <span className="text-zinc-300">{avwapAnchor === null ? '(Alt+click a bar)' : fmt(bar.values.avwap ?? null)}</span></span>}
-                </div>
-            ));
-        }
-        if (v.rsi) {
-            rows.push((
-                <div key="rsi" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>RSI(6) <span className="text-zinc-300">{num(bar.values.rsi6 ?? null)}</span></span>
-                    <span>RSI(14) <span className="text-zinc-300">{num(bar.values.rsi14 ?? null)}</span></span>
-                    <span>RSI(24) <span className="text-lime-300">{num(bar.values.rsi24 ?? null)}</span></span>
-                </div>
-            ));
-        }
-        if (v.macd) {
-            // OKX's row is DIF / DEA / MACD where DIF is the MACD line, DEA its
-            // signal and MACD the histogram DOUBLED (the Chinese convention:
-            // MACD = 2·(DIF−DEA)). `chartIndicators` keeps the histogram at 1×
-            // for library parity, so the doubling happens here, in the display.
-            const dif = bar.values.macd ?? null;
-            const dea = bar.values.macdSignal ?? null;
-            const hist = dif !== null && dea !== null ? dif - dea : null;
-            rows.push((
-                <div key="macd" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>MACD <span className="text-zinc-300">{num(hist === null ? null : 2 * hist, 1)}</span></span>
-                    <span>DIF <span className="text-zinc-300">{num(dif, 1)}</span></span>
-                    <span>DEA <span className={toneClass('negative', 'softText')}>{num(dea, 1)}</span></span>
-                </div>
-            ));
-        }
-        if (v.tsi) {
-            rows.push((
-                <div key="tsi" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>TSI(25, 13, 13) <span className="text-zinc-300">{num(bar.values.tsi ?? null)}</span></span>
-                    <span>Signal <span className={toneClass('negative', 'softText')}>{num(bar.values.tsiSignal ?? null)}</span></span>
-                </div>
-            ));
-        }
-        if (v.cvd) {
-            rows.push((
-                <div key="cvd" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>CVD <span className="text-zinc-300">{bar.values.cvd === null || bar.values.cvd === undefined ? '—' : Math.round(bar.values.cvd).toLocaleString()}</span></span>
-                    <span className="text-zinc-500">taker volume</span>
-                </div>
-            ));
-        }
-        // Session levels and the structure read are not per-bar studies, so
-        // they are reported as the nearest levels and the last structural
-        // break — the same rows the desk tools print.
-        if (v.sessionLevels && sessionLevelsRef.current.length > 0) {
-            const nearest = [...sessionLevelsRef.current].sort((a, b) => a.distance - b.distance).slice(0, 3);
-            rows.push((
-                <div key="sessionLevels" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    {nearest.map(l => (
-                        <span key={l.label}>{l.label} <span className="text-zinc-300">{fmt(l.price)}</span></span>
-                    ))}
-                </div>
-            ));
-        }
-        if (v.swings && swingsRef.current) {
-            const s = swingsRef.current;
-            rows.push((
-                <div key="swings" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>Structure <span className="text-zinc-300">{s.trend}</span></span>
-                    {s.lastBreak && (
-                        <span>{s.lastBreak.kind} <span className={s.lastBreak.direction === 'bullish' ? toneClass('positive', 'softText') : toneClass('negative', 'softText')}>{s.lastBreak.direction}</span></span>
-                    )}
-                </div>
-            ));
-        }
-        return rows;
-    };
 
     // ─── Drawings state & zero-lag primitive ────────────────────────────────
     const overlayRef = useRef<HTMLCanvasElement | null>(null);
@@ -1637,63 +1369,6 @@ const TradingChart: React.FC<TradingChartProps> = ({
     const dataSymbolRef = useRef(symbol);
     const fittedViewRef = useRef(''); // the coin and timeframe whose history the chart holds: a feed drop keeps the trader's zoom
 
-    /**
-     * The window the user is actually looking at, read from the live chart.
-     *
-     * Derived defensively: every accessor can throw or return null if the
-     * series is mid-teardown (symbol switch, unmount), and a snapshot that
-     * throws would take the whole chat turn down with it. Anything unreadable
-     * comes back null, which the receipt reads as "cannot vouch for it" rather
-     * than as "definitely visible".
-     */
-    const readVisibleRange = (): ChartSnapshot['visibleRange'] => {
-        try {
-            const chart = chartRef.current;
-            const series = candlesRef.current;
-            const host = hostRef.current;
-            if (!chart || !series || !host) return null;
-            const lr = chart.timeScale().getVisibleLogicalRange();
-            if (!lr) return null;
-            // The clip rect is (0, 0, plotW, plotH) with plotH = h - 28, so
-            // y=0 is the top of the visible price band and y=plotH the bottom.
-            // coordinateToPrice is the direction that maps pixels -> price;
-            // priceToCoordinate would answer the opposite question.
-            const plotH = Math.max(0, host.clientHeight - 28);
-            if (plotH <= 0) return null;
-            const top = series.coordinateToPrice(0);
-            const bottom = series.coordinateToPrice(plotH);
-            if (top === null || bottom === null || !Number.isFinite(top) || !Number.isFinite(bottom)) return null;
-            // Logical indices are BAR indices, not minutes: map them onto the
-            // loaded series' real timestamps (seconds) so a zone drawn from this
-            // range lands where the trader is looking, not in 1970. Past either
-            // edge, extrapolate by the bar spacing.
-            const data = series.data() ?? [];
-            const stepSec = data.length >= 2
-                ? Math.max(1, Math.round(Number(data[data.length - 1].time) - Number(data[data.length - 2].time)))
-                : intervalSeconds(interval as ChartInterval) ?? 60;
-            const timeAt = (logical: number): number | null => {
-                if (data.length === 0 || !Number.isFinite(logical)) return null;
-                const lastIdx = data.length - 1;
-                if (logical <= 0) return Math.round(Number(data[0].time) + logical * stepSec);
-                if (logical >= lastIdx) return Math.round(Number(data[lastIdx].time) + (logical - lastIdx) * stepSec);
-                const lo = Math.floor(logical);
-                return Math.round(Number(data[lo].time) + (logical - lo) * stepSec);
-            };
-            const timeLow = timeAt(Number(lr.from));
-            const timeHigh = timeAt(Number(lr.to));
-            if (timeLow === null || timeHigh === null) return null;
-            return {
-                priceLow: Math.min(top, bottom),
-                priceHigh: Math.max(top, bottom),
-                timeLow: Math.min(timeLow, timeHigh),
-                timeHigh: Math.max(timeLow, timeHigh),
-                barsLoaded: data.length,
-                barsVisible: Math.max(0, Math.round(Number(lr.to) - Number(lr.from))),
-            };
-        } catch {
-            return null;
-        }
-    };
     useEffect(() => {
         // The feed clears its kline AFTER this child's effects, so the one in
         // hand still belongs to the coin or timeframe being left.
@@ -1909,97 +1584,18 @@ const TradingChart: React.FC<TradingChartProps> = ({
         bandRef.current = null;
         bandCalcRef.current = null;
         if (candles.length === 0) { refreshIndicatorsRef.current = () => {}; scheduleRepaint(); return; }
-        const closesOf = (cs: readonly ChartRow[]): number[] => cs.map(c => c.close);
-        /** Register a main-pane line study: create the series now, remember
-         *  how to recompute its values from any later candle array, and file
-         *  the raw series under its legend key. */
-        const addLine = (calc: (cs: readonly ChartRow[]) => Series, color: string, name?: string): void => {
-            const series = chart.addSeries(LineSeries, {
-                color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
-            });
-            indicatorSeriesRef.current.push(series);
-            indicatorDefsRef.current.push({ series, kind: 'line', name, calc });
-        };
-        if (visible.ema20) addLine(cs => emaSeries(closesOf(cs), 20), chartColor('--color-zinc-500', '#71717a'), 'ema20');
-        if (visible.ema200) addLine(cs => emaSeries(closesOf(cs), 200), chartColor('--color-zinc-400', '#a1a1aa'), 'ema200');
-        if (visible.boll) {
-            const bollColor = chartColor('--color-zinc-500', '#71717a');
-            addLine(cs => bollingerSeries(closesOf(cs), 20, 2).mid, bollColor, 'bollMid');
-            addLine(cs => bollingerSeries(closesOf(cs), 20, 2).upper, bollColor, 'bollUpper');
-            addLine(cs => bollingerSeries(closesOf(cs), 20, 2).lower, bollColor, 'bollLower');
-            bandCalcRef.current = (cs) => bollingerSeries(closesOf(cs), 20, 2);
-        }
-        // VWAP: session (UTC-day reset) by default; the ANCHORED variant runs
-        // from the bar the trader Alt+clicked (avwapAnchorRef), which is a
-        // question about THIS read, not a preference — so it lives in view
-        // state and a new anchor just re-runs REFRESH, no rebuild.
-        if (visible.vwap) addLine(cs => vwapSeries(cs, null), chartColor('--color-zinc-400', '#a1a1aa'), 'vwap');
-        if (visible.avwap) addLine(cs => vwapSeries(cs, avwapAnchorRef.current), chartColor('--color-zinc-400', '#a1a1aa'), 'avwap');
+        const main = addMainStudies(chart, visible, () => avwapAnchorRef.current);
+        indicatorSeriesRef.current = main.series;
+        bandCalcRef.current = main.band;
         // Sub-panes, in a FIXED order so the indices are deterministic.
         for (const s of subPaneSeriesRef.current) { try { chart.removeSeries(s); } catch { /* already gone */ } }
         subPaneSeriesRef.current = [];
         while (chart.panes().length > 1) {
             try { chart.removePane(chart.panes().length - 1); } catch { break; }
         }
-        const addSub = (series: ISeriesApi<SeriesType>): void => { subPaneSeriesRef.current.push(series); };
-        const putLine = (pane: number, calc: (cs: readonly ChartRow[]) => Series, color: string, scaleId?: string, name?: string): void => {
-            const s = chart.addSeries(LineSeries, {
-                color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
-                crosshairMarkerVisible: false, ...(scaleId ? { priceScaleId: scaleId } : {}),
-            }, pane);
-            addSub(s);
-            indicatorDefsRef.current.push({ series: s, kind: 'line', name, calc });
-        };
-        const putHist = (pane: number, calc: (cs: readonly ChartRow[]) => Series, name?: string): void => {
-            const s = chart.addSeries(HistogramSeries, {
-                priceLineVisible: false, lastValueVisible: false,
-            }, pane);
-            addSub(s);
-            indicatorDefsRef.current.push({ series: s, kind: 'hist', name, calc });
-        };
-        let paneIndex = 1;
-        for (const id of SUB_PANE_ORDER) {
-            if (!visible[id]) continue;
-            const pane = paneIndex;
-            if (id === 'rsi') {
-                putLine(pane, cs => rsiSeries(closesOf(cs), 6), chartColor('--color-zinc-400', '#a1a1aa'), 'rsi', 'rsi6');
-                putLine(pane, cs => rsiSeries(closesOf(cs), 14), chartColor('--color-zinc-400', '#a1a1aa'), 'rsi', 'rsi14');
-                putLine(pane, cs => rsiSeries(closesOf(cs), 24), chartColor('--color-lime-400', '#a3e635'), 'rsi', 'rsi24');
-                chart.priceScale('rsi', pane).applyOptions({ visible: false });
-            } else if (id === 'macd') {
-                putHist(pane, cs => macdSeries(closesOf(cs)).histogram, 'macdHist');
-                putLine(pane, cs => macdSeries(closesOf(cs)).macd, chartColor('--color-zinc-500', '#71717a'), undefined, 'macd');
-                putLine(pane, cs => macdSeries(closesOf(cs)).signal, chartColor('--color-zinc-400', '#a1a1aa'), undefined, 'macdSignal');
-            } else if (id === 'tsi') {
-                putLine(pane, cs => tsiSeries(closesOf(cs)).tsi, chartColor('--color-zinc-500', '#71717a'), 'tsi', 'tsi');
-                putLine(pane, cs => tsiSeries(closesOf(cs)).signal, chartColor('--color-zinc-400', '#a1a1aa'), 'tsi', 'tsiSignal');
-                chart.priceScale('tsi', pane).applyOptions({ visible: false });
-            } else if (id === 'cvd') {
-                // REAL taker delta — the delta DEFINITION is orderFlowCore's
-                // candleDelta (one source with the desk; family 36 pins it),
-                // but the cumulative is built bar-robustly here: a forming
-                // live bar has no taker-buy field yet, and deltaSeries' whole-
-                // window all-or-null rule (right for the desk's read) would
-                // collapse the chart's CVD to nothing on every live tick. A
-                // bar without taker-buy yields null and the cumulative carries.
-                putHist(pane, cs => cs.map(c => {
-                    const d = candleDelta({ ...c, volume: c.volume ?? 0 });
-                    return d;
-                }), 'cvdDelta');
-                putLine(pane, cs => {
-                    let cum = 0;
-                    return cs.map(c => {
-                        const d = candleDelta({ ...c, volume: c.volume ?? 0 });
-                        if (d === null) return null;
-                        cum += d;
-                        return cum;
-                    });
-                }, chartColor('--color-zinc-300', '#d4d4d8'), undefined, 'cvd');
-            }
-            const paneApi = chart.panes()[pane];
-            if (paneApi) paneApi.setHeight(110);
-            paneIndex += 1;
-        }
+        const sub = addSubPaneStudies(chart, visible);
+        subPaneSeriesRef.current = sub.series;
+        indicatorDefsRef.current = [...main.defs, ...sub.defs];
         // REFRESH: recompute every registered study from the current candles
         // and push into the SAME series — no teardown, no flicker. `full`
         // rewrites whole series (a bar closed, so past points moved too);
@@ -2018,37 +1614,18 @@ const TradingChart: React.FC<TradingChartProps> = ({
             // same levels the `session_levels` tool reports.
             sessionLevelsRef.current = [];
             swingsRef.current = null;
-            const closesNow = closesOf(cs);
-            const reference = closesNow[closesNow.length - 1];
+            const reference = cs[cs.length - 1].close;
             const visibleNow = visibleRef.current;
             if (visibleNow.sessionLevels && Number.isFinite(reference)) {
-                const atr = lastOf(atrSeries(cs.map(c => c.high), cs.map(c => c.low), closesNow, 14));
-                // Half an ATR is the desk's touch tolerance: tight enough that
-                // two sessions' lines do not collapse into one, loose enough
-                // that a near-miss still counts as the same level.
-                const tolerance = (atr ?? Math.abs(reference) * 0.002) * 0.5;
-                sessionLevelsRef.current = sessionLevelRows(klinesOf(cs), Date.now(), reference, atr, tolerance);
+                sessionLevelsRef.current = readSessionLevels(cs, reference);
             }
             if (visibleNow.swings) {
-                swingsRef.current = readStructure(klinesOf(cs), 2);
+                swingsRef.current = readSwings(cs);
             }
             for (const def of indicatorDefsRef.current) {
                 const values = def.calc(cs);
                 if (def.name) legendSeries[def.name] = values;
-                const points = times
-                    .map((t, i) => {
-                        const v = values[i];
-                        if (v === null) return null;
-                        // OKX's MACD row is 2·(DIF−DEA), and the legend and
-                        // `get_chart_studies` already print that. The module
-                        // keeps the histogram at 1× for library parity, so the
-                        // doubling belongs HERE — otherwise the bar and the
-                        // number beside it describe two different studies.
-                        return def.kind === 'hist'
-                            ? { time: t, value: 2 * v, color: v >= 0 ? MACD_HIST_UP : MACD_HIST_DOWN }
-                            : { time: t, value: v };
-                    })
-                    .filter((p): p is { time: UTCTimestamp; value: number; color?: string } => p !== null);
+                const points = studyPoints(def.kind, times, values);
                 try {
                     if (full || points.length === 0) def.series.setData(points);
                     else def.series.update(points[points.length - 1]);
@@ -2358,313 +1935,16 @@ const TradingChart: React.FC<TradingChartProps> = ({
         ctx.rect(0, 0, plotW, plotH);
         ctx.clip();
 
-        // Bollinger band fill: upper forward, lower backward, closed. Painted
-        // BEFORE the drawings so a shape the trader drew on the band still
-        // reads on top of the shade. Only the VISIBLE bars are converted —
-        // each bar costs two coordinate transforms, and with 1000 bars loaded
-        // the off-screen ~90% were pure per-frame waste (the plot clip already
-        // discarded their pixels; this discards their work too).
-        const band = bandRef.current;
-        if (band) {
-            const bandTs = chartRef.current?.timeScale();
-            const bandRange = bandTs && typeof bandTs.getVisibleLogicalRange === 'function'
-                ? bandTs.getVisibleLogicalRange()
-                : null;
-            const firstIdx = bandRange ? Math.max(0, Math.floor(Number(bandRange.from)) - 2) : 0;
-            const lastIdx = bandRange ? Math.min(band.upper.length - 1, Math.ceil(Number(bandRange.to)) + 2) : band.upper.length - 1;
-            const top: { x: number; y: number }[] = [];
-            const bottom: { x: number; y: number }[] = [];
-            for (let i = firstIdx; i <= lastIdx; i += 1) {
-                if (band.upper[i] === null || band.lower[i] === null) continue;
-                const hi = toScreen({ t: band.times[i], p: band.upper[i] as number });
-                const lo = toScreen({ t: band.times[i], p: band.lower[i] as number });
-                if (hi) top.push(hi);
-                if (lo) bottom.push(lo);
-            }
-            if (top.length > 1 && bottom.length > 1) {
-                ctx.beginPath();
-                ctx.moveTo(top[0].x, top[0].y);
-                for (let i = 1; i < top.length; i += 1) ctx.lineTo(top[i].x, top[i].y);
-                for (let i = bottom.length - 1; i >= 0; i -= 1) ctx.lineTo(bottom[i].x, bottom[i].y);
-                ctx.closePath();
-                ctx.fillStyle = 'rgba(6, 182, 212, 0.09)';
-                ctx.fill();
-            }
-        }
-
-        // The anchored VWAP's anchor: a thin vertical marker on the bar the
-        // trader Alt+clicked, so the anchor is a visible fact, not a guess
-        // about where the average starts. Repaint keeps it under pan/zoom.
-        if (visibleRef.current.avwap && avwapAnchorRef.current !== null) {
-            const ax = toScreen({ t: avwapAnchorRef.current, p: 0 });
-            if (ax) {
-                ctx.save();
-                ctx.strokeStyle = chartColor('--color-zinc-400', '#a1a1aa');
-                ctx.setLineDash([3, 3]);
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(ax.x, 0);
-                ctx.lineTo(ax.x, plotH);
-                ctx.stroke();
-                ctx.restore();
-            }
-        }
-
-        // THE VOLUME PROFILE: the desk's ONE buildVolumeProfile (family 36 pins
-        // its math), drawn as a horizontal histogram hugging the right edge with
-        // POC/VAH/VAL lines. A right-edge histogram is geometry, not a series,
-        // so this is canvas work beside the fill, not a chartIndicators entry.
-        // Two anchorings, because the spec asked for both: the VISIBLE range
-        // (OKX's VPVR, recomputed per pan) and the current UTC SESSION.
-        const paintProfile = (rows: ChartRow[], tone: 'range' | 'session'): void => {
-            if (rows.length === 0) return;
-            const prof = buildVolumeProfile(
-                rows.map(c => ({ ...c, volume: c.volume ?? 0 })),
-                { bins: 48 },
-            );
-            if (!prof) return;
-            const vpPriceY = (p: number): number | null => {
-                const y = candlesRef.current?.priceToCoordinate?.(p as never);
-                return y === null || y === undefined || !Number.isFinite(Number(y)) ? null : Number(y);
-            };
-            const maxBin = Math.max(...prof.bins.map(b => b.volume));
-            const maxW = plotW * 0.22;
-            const barColor = tone === 'range' ? 'rgba(148, 163, 184, 0.30)' : 'rgba(180, 130, 220, 0.26)';
-            ctx.save();
-            for (const b of prof.bins) {
-                if (b.volume <= 0) continue;
-                const yTop = vpPriceY(b.priceHigh);
-                const yBot = vpPriceY(b.priceLow);
-                if (yTop === null || yBot === null) continue;
-                const w = (b.volume / maxBin) * maxW;
-                ctx.fillStyle = barColor;
-                ctx.fillRect(plotW - w, yTop, w, Math.max(1, yBot - yTop - 1));
-            }
-            // POC (solid amber) and the value-area bounds (dashed).
-            const hline = (price: number, color: string, dashed: boolean, label: string): void => {
-                const y = vpPriceY(price);
-                if (y === null) return;
-                ctx.strokeStyle = color;
-                ctx.setLineDash(dashed ? [4, 4] : []);
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(plotW, y);
-                ctx.stroke();
-                ctx.setLineDash([]);
-                ctx.font = chartFont(10);
-                ctx.fillStyle = color;
-                ctx.fillText(label, plotW - ctx.measureText(label).width - 4, y - 3);
-            };
-            const pocColor = chartColor('--color-zinc-400', '#a1a1aa');
-            const vaColor = chartColor('--color-zinc-500', '#71717a');
-            hline(prof.valueAreaHigh, vaColor, true, 'VAH');
-            hline(prof.valueAreaLow, vaColor, true, 'VAL');
-            hline(prof.poc, pocColor, false, 'POC');
-            ctx.restore();
+        const plot: PlotView = {
+            ctx, plotW, plotH, chart: chartRef.current, series: candlesRef.current, rows: chartRowsRef.current, toScreen,
         };
-        if (visibleRef.current.volumeProfile) {
-            const vpTs = chartRef.current?.timeScale();
-            const vpRows = chartRowsRef.current;
-            const vpRange = vpTs && typeof vpTs.getVisibleLogicalRange === 'function' ? vpTs.getVisibleLogicalRange() : null;
-            if (vpRange && vpRows.length > 0) {
-                const first = Math.max(0, Math.floor(Number(vpRange.from)));
-                const last = Math.min(vpRows.length - 1, Math.ceil(Number(vpRange.to)));
-                paintProfile(vpRows.slice(first, last + 1), 'range');
-            }
-        }
-        if (visibleRef.current.volumeProfileSession) {
-            // The current UTC day, up to the last loaded bar.
-            const all = chartRowsRef.current;
-            if (all.length > 0) {
-                const dayStart = Math.floor(all[all.length - 1].time / 86400) * 86400;
-                const session = all.filter(c => c.time >= dayStart);
-                paintProfile(session, 'session');
-            }
-        }
-
-        // SESSION LEVELS: dashed horizontal lines with their tag on the right
-        // edge, from the DESK's levelsCore — the same rows the
-        // `session_levels` tool reports, so the chart and the model cannot
-        // disagree about where Asia's high is.
-        const levels = sessionLevelsRef.current;
-        if (levels.length > 0) {
-            ctx.save();
-            ctx.font = chartFont(10);
-            for (const row of levels) {
-                const y = candlesRef.current?.priceToCoordinate?.(row.price as never);
-                if (y === null || y === undefined || !Number.isFinite(Number(y))) continue;
-                const above = row.side === 'above';
-                ctx.strokeStyle = above ? 'rgba(244, 63, 94, 0.40)' : 'rgba(16, 185, 129, 0.40)';
-                ctx.lineWidth = 1;
-                ctx.setLineDash([5, 4]);
-                ctx.beginPath();
-                ctx.moveTo(0, Number(y));
-                ctx.lineTo(plotW, Number(y));
-                ctx.stroke();
-                ctx.setLineDash([]);
-                ctx.fillStyle = above ? 'rgba(244, 63, 94, 0.80)' : 'rgba(16, 185, 129, 0.80)';
-                ctx.fillText(row.label, plotW - ctx.measureText(row.label).width - 4, Number(y) - 3);
-            }
-            ctx.restore();
-        }
-
-        // SWINGS: a triangle on each swing high/low, and the last structural
-        // break labelled. From swingStructureCore — the desk's own read.
-        const structure = swingsRef.current;
-        if (structure) {
-            ctx.save();
-            ctx.font = chartFont(10);
-            const swTs = chartRef.current?.timeScale();
-            for (const sw of structure.swings) {
-                const x = swTs?.logicalToCoordinate(sw.index as never);
-                const y = candlesRef.current?.priceToCoordinate?.(sw.price as never);
-                if (x === null || x === undefined || y === null || y === undefined) continue;
-                ctx.fillStyle = sw.kind === 'high' ? '#fafafa' : '#a1a1aa';
-                const yy = sw.kind === 'high' ? Number(y) - 6 : Number(y) + 6;
-                ctx.beginPath();
-                if (sw.kind === 'high') {
-                    ctx.moveTo(Number(x), yy - 4);
-                    ctx.lineTo(Number(x) - 3.5, yy + 2);
-                    ctx.lineTo(Number(x) + 3.5, yy + 2);
-                } else {
-                    ctx.moveTo(Number(x), yy + 4);
-                    ctx.lineTo(Number(x) - 3.5, yy - 2);
-                    ctx.lineTo(Number(x) + 3.5, yy - 2);
-                }
-                ctx.closePath();
-                ctx.fill();
-            }
-            if (structure.lastBreak) {
-                const b = structure.lastBreak;
-                const y = candlesRef.current?.priceToCoordinate?.(b.level as never);
-                if (y !== null && y !== undefined && Number.isFinite(Number(y))) {
-                    ctx.fillStyle = b.kind === 'BOS' ? '#fafafa' : '#a1a1aa';
-                    ctx.fillText(`${b.kind} ${b.direction}`, 6, Number(y) - 4);
-                }
-            }
-            ctx.restore();
-        }
-
-        // HOVERED CANDLE FOCUS: smoothly scales and brightens the hovered
-        // candle (and gracefully fades out neighbors during sweeps) right on
-        // the main pane so the trader gets immediate tactile focus feedback
-        // without mutating the 1000-bar series or obscuring drawings/tags.
-        if (hoverAnimsRef.current.size > 0) {
-            const hoverChart = chartRef.current;
-            const hoverSeries = candlesRef.current;
-            const hoverTs = hoverChart?.timeScale();
-            if (hoverChart && hoverSeries && hoverTs
-                && typeof hoverTs.logicalToCoordinate === 'function'
-                && typeof hoverSeries.priceToCoordinate === 'function') {
-                const bars = chartRowsRef.current.length > 0
-                    ? chartRowsRef.current
-                    : ((hoverSeries.data?.() ?? []) as readonly ChartRow[]);
-                if (bars.length > 0) {
-                    const mainPaneH = (() => {
-                        try {
-                            const h0 = hoverChart.panes?.()?.[0]?.getHeight?.();
-                            return typeof h0 === 'number' && Number.isFinite(h0) && h0 > 0
-                                ? Math.min(plotH, h0)
-                                : plotH;
-                        } catch {
-                            return plotH;
-                        }
-                    })();
-                    let barSpacing = 6;
-                    if (bars.length >= 2) {
-                        const refIdx = Math.floor((bars.length - 1) / 2);
-                        const rx1 = hoverTs.logicalToCoordinate(refIdx as never);
-                        const rx2 = hoverTs.logicalToCoordinate((refIdx + 1) as never);
-                        if (rx1 !== null && rx1 !== undefined && rx2 !== null && rx2 !== undefined) {
-                            const measured = Math.abs(Number(rx2) - Number(rx1));
-                            if (Number.isFinite(measured) && measured > 0) barSpacing = measured;
-                        }
-                    } else {
-                        const configured = hoverTs.options?.()?.barSpacing;
-                        if (typeof configured === 'number' && Number.isFinite(configured) && configured > 0) {
-                            barSpacing = configured;
-                        }
-                    }
-                    const upColor = CANDLE_UP();
-                    const downColor = CANDLE_DOWN();
-                    const activeEntries = [...hoverAnimsRef.current.entries()]
-                        .filter(([, p]) => p > 0.001)
-                        .sort((a, b) => a[1] - b[1]);
-                    if (activeEntries.length > 0) {
-                        ctx.save();
-                        ctx.beginPath();
-                        ctx.rect(0, 0, plotW, mainPaneH);
-                        ctx.clip();
-                        for (const [barTime, progress] of activeEntries) {
-                            const idx = findCandleIndexByTime(bars, barTime);
-                            if (idx < 0) continue;
-                            const bar = bars[idx];
-                            const cx = hoverTs.logicalToCoordinate(idx as never);
-                            const openY = hoverSeries.priceToCoordinate(bar.open as never);
-                            const closeY = hoverSeries.priceToCoordinate(bar.close as never);
-                            const highY = hoverSeries.priceToCoordinate(bar.high as never);
-                            const lowY = hoverSeries.priceToCoordinate(bar.low as never);
-                            if (cx === null || cx === undefined
-                                || openY === null || openY === undefined
-                                || closeY === null || closeY === undefined
-                                || highY === null || highY === undefined
-                                || lowY === null || lowY === undefined) continue;
-                            const xNum = Number(cx);
-                            if (!Number.isFinite(xNum) || xNum < -20 || xNum > plotW + 20) continue;
-                            const baseColor = bar.close >= bar.open ? upColor : downColor;
-                            const geo = computeHoveredCandleStyle({
-                                centerX: xNum,
-                                openY: Number(openY),
-                                closeY: Number(closeY),
-                                highY: Number(highY),
-                                lowY: Number(lowY),
-                                barSpacing,
-                                baseColor,
-                                progress,
-                            });
-                            ctx.save();
-                            ctx.globalAlpha = geo.alpha;
-                            ctx.shadowColor = geo.glowColor;
-                            ctx.shadowBlur = geo.glowBlur;
-
-                            // Brightened, slightly crisper wick.
-                            ctx.strokeStyle = geo.fillColor;
-                            ctx.lineWidth = geo.wickWidth;
-                            ctx.lineCap = 'round';
-                            ctx.beginPath();
-                            ctx.moveTo(geo.wickX, geo.wickTopY);
-                            ctx.lineTo(geo.wickX, geo.wickBottomY);
-                            ctx.stroke();
-
-                            // Scaled, brightened candle body.
-                            ctx.fillStyle = geo.fillColor;
-                            if (typeof ctx.roundRect === 'function' && geo.bodyRadius > 0.1) {
-                                ctx.beginPath();
-                                ctx.roundRect(geo.bodyX, geo.bodyY, geo.bodyWidth, geo.bodyHeight, geo.bodyRadius);
-                                ctx.fill();
-                            } else {
-                                ctx.fillRect(geo.bodyX, geo.bodyY, geo.bodyWidth, geo.bodyHeight);
-                            }
-
-                            // Crisp subtle rim highlight so the focused bar reads cleanly.
-                            ctx.shadowBlur = 0;
-                            ctx.strokeStyle = geo.rimColor;
-                            ctx.lineWidth = 0.85;
-                            if (typeof ctx.roundRect === 'function' && geo.bodyRadius > 0.1) {
-                                ctx.beginPath();
-                                ctx.roundRect(geo.bodyX + 0.4, geo.bodyY + 0.4, Math.max(0.5, geo.bodyWidth - 0.8), Math.max(0.5, geo.bodyHeight - 0.8), geo.bodyRadius);
-                                ctx.stroke();
-                            } else {
-                                ctx.strokeRect(geo.bodyX + 0.4, geo.bodyY + 0.4, Math.max(0.5, geo.bodyWidth - 0.8), Math.max(0.5, geo.bodyHeight - 0.8));
-                            }
-                            ctx.restore();
-                        }
-                        ctx.restore();
-                    }
-                }
-            }
-        }
+        if (bandRef.current) paintBand(plot, bandRef.current);
+        if (visibleRef.current.avwap && avwapAnchorRef.current !== null) paintVwapAnchor(plot, avwapAnchorRef.current);
+        if (visibleRef.current.volumeProfile) paintVisibleRangeProfile(plot);
+        if (visibleRef.current.volumeProfileSession) paintSessionProfile(plot);
+        paintSessionLevels(plot, sessionLevelsRef.current);
+        if (swingsRef.current) paintSwings(plot, swingsRef.current);
+        paintHoveredCandles(plot, hoverAnimsRef.current);
 
         // The committed drawings are painted by the native primitive on its own
         // schedule. Do NOT re-publish its state here: `repaint()` runs on every
@@ -2676,44 +1956,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
         // lists, selection/hover, scale mode, and the candle window (history
         // load / symbol switch / live bar).
 
-        // Visible-range high/low markers, OKX's "← 76,216.8" tags. They track the
-        // visible bars only, so a marker is a statement about what is on screen
-        // rather than about the whole loaded history. Painted last, under the
-        // trader's shapes (those are painted after this block).
-        const markRange = candlesRef.current;
-        const markTs = chartRef.current?.timeScale();
-        if (markRange && markTs && typeof markTs.getVisibleLogicalRange === 'function') {
-            const bars = (markRange.data?.() ?? []) as readonly { high: number; low: number }[];
-            const at = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
-            ctx.font = chartFont(10);
-            for (const { kind, label, barX, flip, rect } of visibleRangeTags({
-                range: markTs.getVisibleLogicalRange() as { from: number; to: number } | null,
-                barAt: i => bars[i],
-                xOf: i => at(markTs.logicalToCoordinate(i as never)),
-                yOf: p => at(markRange.priceToCoordinate(p as never)),
-                format: fmtPriceForChart,
-                textWidth: text => ctx.measureText(text).width,
-            })) {
-                ctx.fillStyle = chartColor('--color-surface-raised', '#2a2a2a');
-                ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-                ctx.fillStyle = kind === 'high'
-                    ? chartColor('--color-zinc-400', '#a1a1aa')
-                    : chartColor('--color-zinc-300', '#d4d4d8');
-                ctx.fillText(label, rect.x + 8, rect.y + 10);
-                // A drawn triangle, not a glyph: a canvas font has
-                // no guarantee of an arrow, and a missing glyph prints as a
-                // box or a fallback that reads as a plus sign.
-                const ax = barX + (flip ? 1 : -1);
-                const back = flip ? 4 : -4;
-                const ay = rect.y + 7;
-                ctx.beginPath();
-                ctx.moveTo(ax + back, ay - 3);
-                ctx.lineTo(ax, ay);
-                ctx.lineTo(ax + back, ay + 3);
-                ctx.closePath();
-                ctx.fill();
-            }
-        }
+        paintRangeTags(plot);
 
         // Committed user + AI drawings now render inside the zero-lag native
         // `ChartDrawingsPrimitive` (`ISeriesPrimitive`). The overlay canvas
@@ -2750,50 +1993,10 @@ const TradingChart: React.FC<TradingChartProps> = ({
         }
 
         // Ephemeral Shift+Drag / Ruler measurement overlay (never persisted).
-        const mDrag = measureDragRef.current;
-        if (mDrag) {
-            const { start, end } = mDrag;
-            const left = Math.min(start.x, end.x);
-            const top = Math.min(start.y, end.y);
-            const rw = Math.abs(end.x - start.x);
-            const rh = Math.abs(end.y - start.y);
-            ctx.save();
-            ctx.fillStyle = 'rgba(250, 250, 250, 0.06)';
-            ctx.fillRect(left, top, rw, rh);
-            ctx.strokeStyle = 'rgba(212, 212, 216, 0.65)';
-            ctx.lineWidth = 1;
-            ctx.setLineDash([4, 3]);
-            ctx.strokeRect(left, top, rw, rh);
-            ctx.setLineDash([]);
-            // Center vertical & horizontal ruler guides
-            const midX = left + rw / 2;
-            const midY = top + rh / 2;
-            ctx.strokeStyle = 'rgba(228, 228, 231, 0.55)';
-            ctx.beginPath();
-            ctx.moveTo(midX, start.y);
-            ctx.lineTo(midX, end.y);
-            ctx.moveTo(start.x, midY);
-            ctx.lineTo(end.x, midY);
-            ctx.stroke();
-            ctx.restore();
-        }
+        if (measureDragRef.current) paintMeasureBox(ctx, measureDragRef.current);
 
         // 12px OHLC magnet snap reticle (visible when snapping during create/drag).
-        const snap = magnetSnapRef.current;
-        if (snap && snap.snapped) {
-            ctx.save();
-            ctx.strokeStyle = '#fafafa';
-            ctx.lineWidth = 1.25;
-            ctx.beginPath();
-            ctx.arc(snap.x, snap.y, 4.5, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = 'rgba(24, 24, 27, 0.85)';
-            ctx.fillRect(snap.x + 7, snap.y - 11, 24, 13);
-            ctx.fillStyle = '#e4e4e7';
-            ctx.font = chartFont(10);
-            ctx.fillText((snap.field ?? 'o')[0].toUpperCase(), snap.x + 15, snap.y - 1);
-            ctx.restore();
-        }
+        if (magnetSnapRef.current?.snapped) paintMagnetReticle(ctx, magnetSnapRef.current);
         ctx.restore();
     }, [toScreen, draft, tool, color, lineWidth, syncPrimitive]);
     repaintRef.current = repaint;
@@ -3121,123 +2324,29 @@ const TradingChart: React.FC<TradingChartProps> = ({
         if (!chartHandle) return;
         chartHandle.current = {
             capturePng: (): string | null => {
-                try {
-                    const chart = chartRef.current;
-                    const host = hostRef.current;
-                    if (!chart || !host) return null;
-                    // `takeScreenshot(false, false)` captures `zOrder: 'normal'` committed
-                    // drawings inside the primitive and excludes `zOrder: 'top'` selection
-                    // handles + crosshair. Committed shapes are no longer on `overlayRef`,
-                    // so there is zero double-rendering.
-                    const base = chart.takeScreenshot(false, false);
-                    const plotW = Math.max(0, host.clientWidth - axisWRef.current);
-                    const plotH = Math.max(0, host.clientHeight - 28);
-                    const userShapes = ensureStableShortIds(
-                        drawingsRef.current.map(d => (d.origin ? d : { ...d, origin: 'user' as const })),
-                        symbol,
-                    );
-                    const aiShapes = ensureStableShortIds(
-                        modelDrawingsRef.current.map(d => (d.origin ? d : { ...d, origin: 'agent' as const })),
-                        symbol,
-                    );
-                    const badges: SnapshotBadge[] = [];
-                    if (!drawingsHiddenRef.current && plotW > 30 && plotH > 24) {
-                        for (const d of [...userShapes, ...aiShapes]) {
-                            const anchor = d.points[0];
-                            if (!anchor || !d.shortId) continue;
-                            const pt = toScreen(anchor);
-                            if (!pt) continue;
-                            // Skip anchors outside visible plot bounds, and clamp strictly
-                            // inside the plot pane so badges never drift onto price/time axes
-                            // across 1x/1.25x/1.5x/2x DPR scales.
-                            if (pt.x < -8 || pt.x > plotW + 8 || pt.y < -8 || pt.y > plotH + 8) continue;
-                            badges.push({
-                                shortId: d.shortId,
-                                origin: d.origin === 'agent' ? 'agent' : 'user',
-                                x: Math.max(10, Math.min(plotW - 36, pt.x)),
-                                y: Math.max(10, Math.min(plotH - 18, pt.y)),
-                                color: d.color,
-                            });
-                        }
-                    }
-                    return renderAnnotatedChartSnapshot({
-                        baseCanvas: base,
-                        overlayCanvas: overlayRef.current,
-                        overlayCssWidth: host.clientWidth,
-                        overlayCssHeight: host.clientHeight,
-                        backgroundColor: chartColor('--color-zinc-950', '#191919'),
-                        badges,
-                    });
-                } catch {
-                    return null;
-                }
+                const chart = chartRef.current;
+                const host = hostRef.current;
+                if (!chart || !host) return null;
+                return captureChart({
+                    chart, host, overlay: overlayRef.current, axisWidth: axisWRef.current, symbol, toScreen,
+                    userDrawings: drawingsRef.current, modelDrawings: modelDrawingsRef.current,
+                    drawingsHidden: drawingsHiddenRef.current,
+                });
             },
             getSnapshot: (): ChartSnapshot | null => {
-                const cs = candlesRef.current;
-                if (!cs) return null;
-                const data = (cs.data() ?? []) as readonly { time: number; open: number; high: number; low: number; close: number }[];
-                const tail = data.slice(-30).map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
-                const fullRows = chartRowsRef.current.length > 0 ? chartRowsRef.current : data;
-                const evalCandles: EvalCandle[] = fullRows.slice(-200).map(c => ({
-                    time: c.time, open: c.open, high: c.high, low: c.low, close: c.close,
-                }));
-                const scaleModeOpt = (chartRef.current?.priceScale('right')?.options?.() as { mode?: number } | undefined)?.mode;
-                const activeScaleMode: PriceScaleMode = scaleModeOpt === 1 || priceScaleModeRef.current === 'logarithmic'
-                    ? 'logarithmic'
-                    : 'normal';
-                const activeStudies: Record<string, number> = {};
-                const legendSeries = legendRef.current?.series ?? {};
-                for (const [key, series] of Object.entries(legendSeries)) {
-                    for (let i = series.length - 1; i >= 0; i -= 1) {
-                        const v = series[i];
-                        if (typeof v === 'number' && Number.isFinite(v)) {
-                            activeStudies[key] = v;
-                            break;
-                        }
-                    }
-                }
-                const atr14 = typeof activeStudies.atr === 'number' && Number.isFinite(activeStudies.atr)
-                    ? activeStudies.atr
-                    : computeAtr14(evalCandles);
-                const userDrawings = ensureStableShortIds(
-                    drawingsRef.current.map(d => (d.origin ? d : { ...d, origin: 'user' as const })),
-                    symbol,
-                );
-                const aiDrawings = ensureStableShortIds(
-                    modelDrawingsRef.current.map(d => (d.origin ? d : { ...d, origin: 'agent' as const })),
-                    symbol,
-                );
-                const visibleRange = readVisibleRange();
-                const revision = computeChartRevision({
-                    symbol,
-                    interval,
-                    priceScaleMode: activeScaleMode,
-                    lastClosedBarTime: tail.length >= 2 ? tail[tail.length - 2].time : (tail[0]?.time ?? null),
-                    visibleRange,
-                    activeStudies,
-                    drawings: [...userDrawings, ...aiDrawings],
-                });
-                return {
-                    symbol,
-                    interval,
-                    candles: tail,
+                const series = candlesRef.current;
+                if (!series) return null;
+                return readChartSnapshot({
+                    chart: chartRef.current, series, host: hostRef.current, rows: chartRowsRef.current,
+                    symbol, interval, priceScaleMode: priceScaleModeRef.current,
+                    studies: legendRef.current?.series ?? {},
+                    userDrawings: drawingsRef.current, modelDrawings: modelDrawingsRef.current,
                     markPrice: markPrice ?? lastPrice ?? null,
                     levels: [
-                        ...levels.map(l => ({ label: l.label, price: l.price })),
-                        ...(chatLevels && chatLevels.symbol === symbol
-                            ? chatLevels.lines.filter(l => l.state !== 'hidden').map(l => ({ label: l.label, price: l.price }))
-                            : []),
+                        ...levels,
+                        ...(chatLevels && chatLevels.symbol === symbol ? chatLevels.lines.filter(l => l.state !== 'hidden') : []),
                     ],
-                    drawings: userDrawings,
-                    modelDrawings: aiDrawings,
-                    visibleRange,
-                    priceScaleMode: activeScaleMode,
-                    activeStudies,
-                    revision,
-                    atr14,
-                    evalCandles,
-                    capturedAt: Date.now(),
-                };
+                });
             },
             clearUserDrawings: (): void => commitDrawingChange([]),
         };
@@ -3309,7 +2418,10 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 store={hoverReadout}
                 expanded={legendExpanded}
                 onToggleExpanded={() => setLegendExpanded(v => !v)}
-                renderRows={legendSettingsRows}
+                renderRows={bar => studyLegendRows(bar, {
+                    visible: indicatorSettings.visible, avwapAnchor,
+                    sessionLevels: sessionLevelsRef.current, swings: swingsRef.current,
+                })}
                 volumeFor={volumeFor}
             />
             {/* The tool pill reclaims the old 36px header row. It reveals on
@@ -3532,15 +2644,11 @@ const TradingChart: React.FC<TradingChartProps> = ({
             )}
             </div>
 
-            <ChartFrame
-                variant="plain"
-                state={status === 'loading' ? 'loading' : status === 'unavailable' ? 'error' : 'ready'}
-                message="Candles unavailable — Binance fetch failed; retrying in 4s."
+            <PlotFrame
+                status={status}
+                symbol={symbol}
+                hasCandles={chartRowsRef.current.length > 0}
                 onRetry={() => retryLoadRef.current?.()}
-                errorContent={DemoSampleChart && symbol === 'BTCUSDT' && chartRowsRef.current.length === 0
-                    ? <DemoSampleChart onRetry={() => retryLoadRef.current?.()} /> : undefined}
-                bodyClassName="flex min-h-0 flex-1 overflow-hidden bg-surface-page"
-                testId="trading-chart-plot"
             >
                 {/* Dedicated 38px flex drawing rail strictly OUTSIDE the canvas wrapper */}
                 <ChartToolRail
@@ -3949,7 +3057,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     />
                 )}
                 </div>
-            </ChartFrame>
+            </PlotFrame>
         </div>
     );
 };

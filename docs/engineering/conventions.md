@@ -65,6 +65,19 @@ App code lives under `src/`. `shared/` stays at the repository root because the 
 - Files: camelCase for services/utils, PascalCase for components.
 - A label names the function. Ids and testids are not copy — they stay stable when a label changes.
 
+## Comments
+
+A comment tells the next reader something the code cannot. Most lines need none.
+
+- **Say what is true now**, in plain words and one to three lines. A file header may be longer.
+- **Write one for:** a reason that is not obvious, a trap ("flush before settling, or the row stays on
+  thinking"), a unit or a range, and what an exported name promises its callers.
+- **Leave out history.** No "used to", "previously", "is gone", audit numbers, batch or phase names, or
+  dates. Git and `CHANGELOG.md` hold those. A bug that could come back is a rule: state the rule.
+- **Do not repeat the code.** If a comment names the next line's action, delete it or rename the variable.
+- **Delete a comment with the code it described.**
+- **A comment that needs a heading inside a function** usually marks a function to extract.
+
 ## Performance
 
 - Lazy-load heavy components with `React.lazy()` + `SurfaceSkeleton`, never `fallback={null}`.

@@ -24,6 +24,7 @@ import { offlineQueue } from '../services/infrastructure/OfflineQueueService';
 import { splitThinkingFromOutput } from '../utils/thinkingSplit';
 import { chatModelIdOf, computeChatModelFallback } from '../utils/providerUtils';
 import { buildDecisionReflectionContext } from '../services/learning/DecisionReflectionService';
+import { isDreamCommand, runDiagnosticCommand, runDreamCommand, type SlashCommandDeps } from './analysisPipeline/slashCommands';
 import { useStreamThrottlers } from './analysisPipeline/streamThrottlers';
 import { createDeltaCoalescer } from '../utils/streamCoalescerCore';
 import { isNotebookQuickSaveRequest, runNotebookQuickSave } from './analysisPipeline/notebookQuickSave';
@@ -33,92 +34,56 @@ import {
     endConversationRunOwned,
     abortConversationRun,
     isConversationMemoryOff,
-    getActiveSession,
-    getPlanMode,
 } from '../services/trade/chatStore';
-import { getPaperAccount } from '../services/paper/PaperBrokerService';
-import { getArmedPlans } from '../services/trade/levelWatchService';
 import type { ToolTurnOutcome } from '../services/trade/toolTurn';
 import { devLog } from '../utils/devLog';
-
-
-// Ensemble openings launch each seat this many ms apart. Free-tier gateways
-// dedupe/cache CONCURRENT near-identical requests (the three openings share
-// ~99% of their payload once the hybrid envelope is in); staggering breaks
-// the simultaneous-identical window those caches key on.
-/** How stale a prior run's packet may be and still be reused instead of
- *  re-fetched. `dataTimestamp` is when the assembly ran, so this is a FLOOR on
- *  the real age — every cell inside it additionally carries up to its own REST
- *  cache window. Reusing a minutes-old packet was the worst link in the chain:
- *  a follow-up run got the previous tape labelled "real-time". */
-const HYBRID_REUSE_MAX_AGE_MS = 60_000;
-
-/** How long one 429 backs the desk off, for every conversation. Named because the
- *  cooldown is a promise the trader can see (a send that does nothing), and the
- *  timer that keeps it is the thing that used to never run — see
- *  `rateLimitEpochRef`. Scope is deliberately global today, not per provider;
- *  narrowing it is an owner call (the 2026-10-27 status ledger decision 8). */
-const RATE_LIMIT_COOLDOWN_MS = 60_000;
-
-// Learning services
 import { threadForProvider } from '../utils/agentThreads';
 import { extractDebateTemplate } from '../utils/debateTemplates';
 import { parseComposerIntent, formatComposerSteer } from '../utils/composerMentions';
 import { parseDmMarkers } from '../services/agents/botMailbox';
 import { notify } from '../services/infrastructure/notify';
 
+/** A packet older than this is fetched again, not reused. The real age is higher:
+ *  `dataTimestamp` is the assembly time, and each cell adds its own REST cache window. */
+const HYBRID_REUSE_MAX_AGE_MS = 60_000;
+
+/** How long one 429 pauses sending, in every conversation (not per provider). */
+const RATE_LIMIT_COOLDOWN_MS = 60_000;
+
 // ─── Run Outcome ──────────────────────────────────────────────────────────────
 
 /**
- * What `handleSendMessage` resolves with once the run ENDS. The offline
- * queue's replay callback is the consumer that makes this load-bearing:
- * `processQueue` awaits the callback before dequeuing, and an analysis that
- * fails INTERNALLY lands in the catch and lands an error bubble instead of
- * throwing — without an outcome flag the replayed item was consumed by a
- * failed run (audit 2026-09-15 §2.3 residual). App maps `ok:false` to a
- * throw so the queue's existing retryCount/MAX_RETRIES backoff applies.
+ * What `handleSendMessage` resolves with when a run ends. The offline queue
+ * replays an item again only on `ok: false`.
  *
- * `ok:false` means "this attempt did not produce a completed analysis and
- * the work is worth retrying": the generic provider/pipeline error (error
- * bubble), the 429 rate-limit branch, the quota branch, and the pre-run
- * team/config blocks (no providers ready, missing moderator, incomplete
- * roster — retried with backoff, dropped after MAX_RETRIES, since the queue
- * item would otherwise vanish silently, which is the very bug).
- * `ok:true` covers a completed run, a user CANCEL (deliberate stop — a
- * retry would fight the user), a superseded/replaced run, a send parked
- * into the steering queue, a notebook quick-save short-circuit, and the
- * offline branch that re-queued the analysis as a FRESH item.
+ * `ok: false`: no completed answer, worth retrying. Provider error, rate limit,
+ * quota, or no provider ready.
+ * `ok: true`: nothing left to retry. Completed, stopped by the trader, replaced
+ * by a newer run, parked in the steering queue, handled as a command, or queued
+ * again as a new offline item.
  */
 export interface ChatRunOutcome {
-    ok: boolean; /** No answer yet: stopped, or put off until online. */ unanswered?: boolean;
+    ok: boolean;
+    /** No answer yet: stopped, or put off until online. */
+    unanswered?: boolean;
 }
 
-// ─── Per-conversation run ownership (E-45) ───────────────────────────────────
+// ─── Per-conversation run ownership ──────────────────────────────────────────
 
-/** The key a run with no conversation id at all is filed under. */
+/** Registry key for a run with no conversation id. */
 const NO_CONVERSATION_KEY = '__no_conversation__';
 
-/** The registry key for a conversation. `null` and `undefined` are the same
- *  "no conversation" bucket, so a run cannot be filed under two keys. */
+/** `null` and `undefined` share one key, so a run is never filed twice. */
 const runKeyFor = (conversationId: string | null | undefined): string =>
     conversationId || NO_CONVERSATION_KEY;
 
-/**
- * One conversation's live run.
- *
- * `controller` — the abort handle, so a Stop reaches THIS run and not
- * another. `owner` — the trader who started it; a run never writes across a
- * profile change. `loadingMessage` / `steeringQueue` / `inFlight` — the facts
- * the UI shows, kept per conversation so a switch shows the other thread's
- * state instead of clearing it.
- */
+/** One conversation's live run. The UI facts live here so that switching threads
+ *  shows the other thread's state instead of clearing it. */
 interface ConversationRun {
     controller: AbortController;
-    /** The conversation this run belongs to — null for a scheduled run, which
-     *  writes into a private message list and owns no thread. */
+    /** Null for a run that owns no thread. */
     conversationId: string | null;
-    /** The trader this run belongs to. A run started by another trader is
-     *  never allowed to land in the current trader's data. */
+    /** The trader who started it. A run never writes into another trader's data. */
     owner: string;
     loadingMessage: string | null;
     inFlight: boolean;
@@ -134,12 +99,12 @@ interface UseAnalysisPipelineParams {
     activeConversation: Conversation | undefined;
     activeConversationId: string | null;
 
-    // All model/provider values:
+    // Models and providers:
     providerConfigs: ProviderConfig[];
     selectedOcrModel: string;
     moderatorConfig: ProviderConfig;
     moderatorModel: string;
-    /** Settings → Memory model — notebook notes, pattern-memory rewrite, reviews. */
+    /** Settings → Memory model. Writes notebook notes and reviews. */
     memoryConfig?: ProviderConfig | null;
 
     // From memory/trade:
@@ -169,21 +134,15 @@ interface UseAnalysisPipelineParams {
 
     // Settings:
     isGlobalMemoryEnabled: boolean;
-    /** Master switch for user-uploaded strategy books (Settings → Strategies). */
+    /** Master switch for uploaded strategy books (Settings → Strategies). */
     isStrategiesEnabled: boolean;
     customInstructions: CustomInstructionsMap;
     isHybridIntelligenceEnabled: boolean;
     activeFrameworks: string[];
-    // Casual-chat model; falls back to the first ready provider's model when
-    // empty/stale.
+    /** Empty or stale: the first ready provider's model answers. */
     selectedChatModel: string;
-    /** ── Bot Mode ──
-     *  When a bot's 1:1 thread is open, casual sends run AS that bot:
-     *  persona system prompt, thread-scoped history, and the reply is
-     *  handed to onBotReply so the mailbox can dispatch [[dm:@…]] markers.
-     *  A GETTER (not a value) because App declares the roster below this
-     *  hook — read at send time, stable identity. Null outside bot threads
-     *  (Team/casual model chat keep old behavior). */
+    /** The bot whose 1:1 thread is open, or null. Sends in that thread run as the
+     *  bot. A getter, because App declares the roster after this hook. */
     getActiveBot?: () => {
         id: string;
         name: string;
@@ -191,8 +150,8 @@ interface UseAnalysisPipelineParams {
         modelId: string;
         systemPrompt: string;
     } | null;
-    /** Fired after a bot-thread casual reply settles (messageId + raw text
-     *  INCLUDING any DM markers — the mailbox strips + delivers them). */
+    /** Called when a bot's reply settles. `rawText` still has its `[[dm:@…]]`
+     *  markers, which the mailbox needs for routing. */
     onBotReply?: (messageId: string, rawText: string) => void;
 
     // Toast:
@@ -201,7 +160,7 @@ interface UseAnalysisPipelineParams {
         error: (t: string, m?: string) => void;
         success?: (t: string, m?: string) => void;
     };
-    /** Non-blocking styled confirmation dialog (replaces native window.confirm). */
+    /** Styled replacement for `window.confirm`. */
     confirmDialog?: (opts: {
         title: string;
         message?: string;
@@ -212,13 +171,6 @@ interface UseAnalysisPipelineParams {
         onUndo?: () => void | Promise<void>;
     }) => Promise<boolean>;
 }
-
-// Best-effort pattern-family detection from the user prompt, so the
-// unified learning context can match insights/mistakes to the current setup
-// before the AI analysis completes (there is no analysis yet at send time).
-// Falls back to undefined when no keyword matches.
-
-
 
 // ─── Hook ──────────────────────────────────────────────────────────────────────
 
@@ -244,97 +196,40 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         confirmDialog,
     } = params;
 
-    // Every analysis request goes to the configured provider. Keeping this
-    // wrapper preserves one typed call shape for the ensemble, solo, and
-    // replacement paths without replaying a locally cached AI response.
-    // ─── State ─────────────────────────────────────────────────────────────
     const [input, setInput] = useState('');
-        const [images, setImages] = useState<ImageMetadata[]>([]);
+    const [images, setImages] = useState<ImageMetadata[]>([]);
     const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
-    /** Journal mirror for zero-dep callbacks (desk-tool recall on solo runs). */
+    /** The journal, for callbacks that must not depend on it. */
     const loggedTradesRef = useRef<LoggedTrade[]>(loggedTrades);
     useEffect(() => { loggedTradesRef.current = loggedTrades; }, [loggedTrades]);
-    /**
-     * The 429 backoff is owned by the FLAG, not by the run that tripped it.
-     *
-     * It used to be guarded on `runsRef.get(key)?.controller === theRunThatFailed`,
-     * written to stop "a stale timer from a previous run clearing the flag on a
-     * newer run". That guard can never pass: the `finally` deletes the run
-     * registration before a 60-second timer fires, and a run that did take the key
-     * has a different controller — so the reset never ran, and because the early
-     * guard at the top of the send returns on `isRateLimited` BEFORE the
-     * `setIsRateLimited(false)` further down, one 429 blocked every conversation in
-     * the app until reload (the 2026-10-27 audit L-1). A monotonic epoch gives the
-     * protection the comment actually wanted: a newer 429 bumps it, so an older
-     * timer cannot clear a cooldown it did not arm.
-     */
+    /** Counts 429s. Only the timer armed by the latest one may end the cooldown.
+     *  Do not tie it to the run: the run is released long before the timer fires. */
     const rateLimitEpochRef = useRef(0);
-    /**
-     * Parked sends, per CONVERSATION.
-     *
-     * The queue belongs to the THREAD, not to the run: a correction parked
-     * while a run is live must still be there after that run ends (the drain
-     * reads it), so it cannot live in the run's record. One map, keyed the
-     * same way the runs are — a parked word drains into the thread it was
-     * typed in, never into whichever thread happens to be on screen.
-     */
+    /** Messages typed during a run, per conversation. Kept outside the run record
+     *  because they are sent after that run ends. */
     const steeringRef = useRef<Map<string, string[]>>(new Map());
     const [steeringNotes, setSteeringNotes] = useState<string[]>([]);
-    /** Per-seat steering: seat name → one queued note, drained per turn. */
+    /** Per-seat steering: seat name → one queued note. */
     const seatSteeringRef = useRef<Record<string, string>>({});
-    /** Per-seat stop: seats benched by the user for the rest of this run. */
+    /** Seats stopped by the trader for the rest of this run. */
     const stoppedSeatsRef = useRef<Set<string>>(new Set());
     const [currentVisionData, setCurrentVisionData] = useState<string[]>([]);
     const [isDeepAnalysis, setIsDeepAnalysis] = useState<boolean>(false);
 
     // ─── Refs ──────────────────────────────────────────────────────────────
-    /**
-     * One live run, per CONVERSATION.
-     *
-     * This used to be ONE `analysisAbortController` ref for the whole app, and
-     * an effect on `activeConversationId` that aborted it on any conversation
-     * change. That made the Agents surface's run the opposite of the dock's: the
-     * dock's session state is hoisted into `services/trade/chatStore.ts` and its
-     * controller is per-session, so an answer survives a surface switch, while
-     * the Agents surface's run died the moment you looked at another thread.
-     *
-     * The machinery to survive a switch was already here — every async write
-     * goes through `updateRequestMessages`, which binds the write to the
-     * conversation the request started in — so the run was DESIGNED to land its
-     * answer in the thread it was typed in, and the effect killed it before
-     * that could ever happen. The registry makes the ownership explicit: a run
-     * belongs to a conversation, and a conversation switch moves the VIEW.
-     */
+    /** The live run of each conversation. Switching conversations changes the view
+     *  only; the run keeps going and answers in the thread it started in. */
     const runsRef = useRef<Map<string, ConversationRun>>(new Map());
-    /** The conversation on screen, as a ref — the async paths need to know
-     *  which conversation is active long after the closure that started them
-     *  went stale. Written during render on purpose (the `composerModeRef`
-     *  precedent in AGENTS.md): it is committed state, not a prop that a
-     *  concurrent render could tear. */
+    /** The conversation on screen, for async code whose closure is stale.
+     *  Written during render on purpose (docs/engineering/conventions.md). */
     const activeConversationIdRef = useRef<string | null>(activeConversationId);
     activeConversationIdRef.current = activeConversationId;
-    /** Latest handleSendMessage closure, for the queued-send drain effect at
-     *  the bottom of this hook — the drain fires after commit, so it must
-     *  call through the freshest closure, not the one that started the run.
-     *  Assigned after handleSendMessage below. */
+    /** The latest `handleSendMessage`, for the effect that sends queued messages. */
     const drainSendRef = useRef<((text?: string, images?: ImageMetadata[], hidden?: string, options?: object) => Promise<ChatRunOutcome>) | null>(null);
-    // ─── RAF-throttled casual-chat stream update ──────────────────────────
-    // The four debate writers this call used to hand back died with the
-    // ensemble engine; see hooks/analysisPipeline/streamThrottlers.ts.
-    const {
-                                throttledCasualStream,
-            } = useStreamThrottlers({ updateMessages });
+    const { throttledCasualStream } = useStreamThrottlers({ updateMessages });
 
-    /**
-     * Write a run fact into the run's OWN conversation, and mirror it into the
-     * shared React state ONLY when that conversation is the one on screen.
-     *
-     * This is the whole of "per-conversation" in one shape: the map is the
-     * truth, the React state is the ACTIVE VIEW of it. A background
-     * conversation's loading line and steering queue change without touching
-     * what the trader is looking at; when they switch to it, the effect below
-     * paints its state.
-     */
+    /** Record a run's loading line in its own conversation. React state mirrors it
+     *  only while that conversation is on screen. */
     const setLoadingFor = useCallback((conversationId: string | null, msg: string | null): void => {
         const key = runKeyFor(conversationId);
         const run = runsRef.current.get(key);
@@ -348,40 +243,19 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         if (key === runKeyFor(activeConversationIdRef.current)) setSteeringNotes(queue);
     }, []);
 
-    /** The parked sends of one conversation, or an empty list. */
+    /** The parked messages of one conversation. */
     const steeringFor = useCallback((conversationId: string | null): string[] =>
         steeringRef.current.get(runKeyFor(conversationId)) ?? [], []);
 
-    /**
-     * The app-level "is a run happening" flag, which the surfaces read for
-     * their Stop button and the scheduler reads for its busy guard.
-     *
-     * It means "THE CONVERSATION ON SCREEN is running". It must NOT mean
-     * "some background conversation is running": a run in a thread you are not
-     * looking at would otherwise turn this thread's send button into a Stop
-     * button for a chat you cannot even see.
-     */
+    /** `isAnalysisInProgress` means the conversation on screen is running. A
+     *  background run must not turn this thread's Send button into Stop. */
     const syncProgressFlag = useCallback((): void => {
         const activeKey = runKeyFor(activeConversationIdRef.current);
         const activeRun = runsRef.current.get(activeKey);
         setIsAnalysisInProgress(Boolean(activeRun?.inFlight));
     }, []);
 
-    /**
-     * A conversation switch moves the VIEW. It does not kill the run.
-     *
-     * The old effect aborted the run here, and cleared the loading message,
-     * the step tracker, the in-progress flag and the steering queue. That was
-     * the defect E-45 names: the run was built to land its answer in the
-     * conversation it was typed in (`updateRequestMessages` binds every async
-     * write to `requestConversationId`), and this effect killed it before that
-     * machinery could be used.
-     *
-     * What the switch does now is show THAT conversation's state: a thread
-     * that is still thinking says so, a thread that has parked a correction
-     * shows the parked correction, and a thread with nothing running says
-     * nothing at all.
-     */
+    /** On a conversation switch, show that conversation's state. Never abort here. */
     useEffect(() => {
         const key = runKeyFor(activeConversationId);
         const run = runsRef.current.get(key);
@@ -390,22 +264,12 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         setIsAnalysisInProgress(Boolean(run?.inFlight));
     }, [activeConversationId]);
 
-    /**
-     * Abort ONE run, by its registry key, and release everything it owns.
-     *
-     * The single place a run dies, so the release cannot be half-done: the
-     * controller is aborted, the record is dropped, the store's copy is
-     * released (owner-checked — a newer run in the same conversation must not
-     * lose its slot), and the app-level flag is re-synced.
-     */
+    /** Abort one run and release everything it owns. The only place a run is cancelled. */
     const cancelRunAt = (key: string): void => {
         const run = runsRef.current.get(key);
         if (!run) {
-            // The key IS the conversation id, so a run the OTHER home started in
-            // this thread is still stoppable from here: the Chart AI dock
-            // registers its controller under the conversation as well as its
-            // session, and a Stop that found no pipeline run used to do nothing
-            // while the answer kept arriving in front of the trader.
+            // The Chart AI dock may have started the run. It registers under the same
+            // conversation id, so Stop still reaches it.
             if (key && key !== NO_CONVERSATION_KEY) abortConversationRun(key);
             return;
         }
@@ -419,7 +283,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         syncProgressFlag();
     };
 
-    // ─── Helper: active custom instructions ────────────────────────────────
+    // ─── Custom instructions ───────────────────────────────────────────────
     const getActiveCustomInstructions = () => {
         const instructionsList = customInstructions.general;
 
@@ -429,121 +293,58 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             .join('\n\n');
     };
 
-    // ─── Helper: persist thinking records (best-effort, non-blocking) ──────
-    // A failed reasoning write must never fail the analysis run itself.
-    
-    // ─── Main Analysis Handler ─────────────────────────────────────────────
+    // ─── Send ──────────────────────────────────────────────────────────────
     const handleSendMessage = useCallback(async (customPrompt?: string, customImages?: ImageMetadata[], hiddenContext?: string, options?: {
         isUpdate?: boolean;
         updateInterval?: string;
-        /** Version-stamped amendments (Batch 7): the plan this update revises. */
+        /** The plan this update revises. */
         priorAnalysis?: TradeAnalysis;
         priorMessageId?: string;
         presetHybridData?: HybridDataPacket | null;
-        /** Continue an interrupted debate from persisted turns. */
+        /** Continue an interrupted debate from its saved turns. */
         resumeMessageId?: string;
-        /** Same-thread ticket follow-up: reuse OCR, skip leftover composer charts. */
+        /** Follow-up on an earlier message: reuse its OCR and ignore composer charts. */
         followUpFromMessageId?: string;
-        /** The instrument the SURFACE is currently showing, used only when the
-         *  prompt names no coin. Naming a coin in the text still wins — the
-         *  picker says where you are looking, it does not override what you
-         *  just asked about. */
+        /** The coin the surface shows. Used only when the prompt names none. */
         symbol?: string;
         interval?: string;
-        /** The composer's thinking tier for a casual (non-debate) turn, read
-         *  off the active chat session by the surface that sent. `'auto'` and
-         *  an omitted value both mean the task default, so every caller that
-         *  never shows a dial keeps exactly the request it was making before.
-         *  The debate ignores it: each seat's effort comes from the role
-         *  schedule (`EFFORT_BY_TASK`), not from a composer. */
+        /** The composer's thinking tier. `'auto'` or omitted means the task default. */
         reasoningEffort?: ReasoningEffort;
-        /** Stage 20f: the trader pressed FULL ANALYSIS. With the ensemble toggle
-         *  off this is what turns the desk arm's casual turn into a turn that is
-         *  TOLD to look things up and CHECKED for having done so — the surviving
-         *  half of the old keyword trigger, with the keyword gone (20c). */
+        /** The trader pressed Full analysis, so the turn must use its tools. */
         fullAnalysis?: boolean;
     }): Promise<ChatRunOutcome> => {
         const again = (): Promise<ChatRunOutcome> => (drainSendRef.current ?? handleSendMessage)(customPrompt, customImages, hiddenContext, options);
         const waiting = holdUntilOpen('chat', customPrompt ?? '', again);
         if (waiting) return waiting;
-        // ── Composer + hybrid snapshots ──────────────────────────────────
-        // These three used to be dependencies of this callback, which is the
-        // wrong shape twice over: `input` and `images` change on every
-        // keystroke and attachment, and `currentHybridData` changes on every
-        // hybrid stream frame, so the function identity churned continuously
-        // and took every downstream memo and effect down with it.
-        //
-        // Snapshotted HERE, at the top of the send, rather than read through a
-        // ref (the `composerModeRef` precedent). A ref would be correct for the
-        // composer — it is read before any await — and WRONG for
-        // `currentHybridData`, which is read at the hybrid-reuse decision and
-        // again in the pipeline call, both of which sit AFTER the
-        // `runNotebookQuickSave` await. A ref there would swap the packet
-        // captured when the trader pressed send for whatever the stream had
-        // produced by then, quietly changing which market data reaches the
-        // models. A local captures at exactly the moment the old closure did,
-        // so this is behaviour-identical and the dep array gets smaller.
+        // Captured before the first await, so the run uses the market data the
+        // trader saw at send time. A ref would read whatever streamed in later.
         const composerInput = input;
         const composerImages = images;
         const hybridAtSend = currentHybridData;
 
         const isSummarizing = composerImages.some(img => img.isLoading);
 
-        // The guard is per CONVERSATION: a run in another thread must not
-        // block a send here, and a run here must not be visible as a Stop
-        // button in a thread the trader is not looking at.
+        // Only a run in this conversation blocks the send.
         const activeRunKey = runKeyFor(activeConversationId);
         const activeRunInFlight = runsRef.current.get(activeRunKey)?.inFlight === true;
         if (isAnalysisInProgress || activeRunInFlight) {
-            // Drafting stays enabled during a run, but a send attempt while a
-            // debate is live must not silently eat the message (the composer
-            // only disables during loadingMessage, which is null mid-debate).
-            // The words park in steeringQueueRef and render as faded queued
-            // bubbles above the composer — no toast, the bubbles ARE the
-            // receipt. At the next debate step they steer in-run; anything
-            // still parked when the run ends drains as one follow-up turn
-            // (see the drain effect).
+            // Park the draft instead of dropping it. It shows as a queued bubble and
+            // is sent when the run ends (see the drain effect below).
             const draft = typeof customPrompt === 'string' ? customPrompt : composerInput;
             if (draft.trim()) {
                 const intent = parseComposerIntent(draft.trim());
-                // Parked into THIS conversation's queue. A correction typed
-                // in one thread must drain into that thread, so the queue is
-                // keyed the same way the runs are.
                 setSteeringFor(activeConversationId, [
                     ...steeringFor(activeConversationId),
                     formatComposerSteer(intent) || draft.trim(),
                 ]);
                 setInput('');
             }
-            // Parked into the steering queue (it WILL run against the live
-            // debate or as the end-of-run drain) — consumed, not failed.
+            // Parked, so there is nothing to retry.
             return { ok: true };
         }
 
-        // --- ROUTING LOGIC: which model answers this send ---
-        // Ensemble participants are model-level entries, not just provider
-        // entries. This allows several models from one provider while keeping
-        // each result and reasoning trace separate.
-        // The provider pool: one entry per ready provider's selected model.
-        // Nothing fans out to multiple seats any more; this list answers the
-        // provider-level questions (is anything ready, which config pays for
-        // the notebook save, whose ids feed the learning block, which model a
-        // quota error names).
+        // One entry per ready provider, with its selected model.
         const enabledProviders = readyProviderModels(providerConfigs);
-
-        // Group-member personas (the Team/group merge): resolve the personas
-        // of bots that are members of ANY group, keyed provider+model, so
-        // each member's role/custom instructions ride its prompts. Members
-        // are matched by provider+model identity (the same identity the
-        // composer's Talk-to selector writes); a bot that moved on gets the
-        // general-analyst default rather than a stale persona. Read at fire
-        // time — persona edits apply to the next send.
-                // Legacy mandate rotation (ad-hoc ensembles, no active team). Hoisted
-        // so the mid-debate replacement path can mirror the initial seats.
-        
-        // The staged analyst cards this flag used to gate are gone with the
-        // ensemble engine: nothing renders `ensembleProgress`, and the placeholder
-        // row it minted had no settle path.
 
         let effectiveInput = '';
         if (typeof customPrompt === 'string') {
@@ -551,39 +352,26 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         } else if (typeof composerInput === 'string') {
             effectiveInput = composerInput;
         }
-        // Debate template marker ([[Scalp check]] etc.) — extract before the
-        // composer-intent parse so the marker never reaches the models.
-                // /slug skill invocations, captured before the steer-rewrite folds
-        // the message into prose — resolved into actual skill content below
-        // (a name alone teaches the seats nothing).
-                {
-            const extracted = extractDebateTemplate(effectiveInput);
-            if (extracted.template) {
-                effectiveInput = extracted.cleanText;
-            }
-        }
+        // Strip a template marker such as [[Scalp check]] before the model sees it.
+        const extracted = extractDebateTemplate(effectiveInput);
+        if (extracted.template) effectiveInput = extracted.cleanText;
         if (effectiveInput.trim()) {
             const intent = parseComposerIntent(effectiveInput);
             const steered = formatComposerSteer(intent);
             if (steered) effectiveInput = steered;
         }
 
-        // Determine images source (state or override)
+        // A follow-up reuses its source message's charts.
         const followSource = options?.followUpFromMessageId
             ? (messagesRef.current.find(m => m.id === options.followUpFromMessageId)
                 || messages.find(m => m.id === options.followUpFromMessageId))
             : undefined;
         const imagesToUse = followSource ? [] : (customImages || composerImages);
 
-        // Nothing ran: a live loading/summarize state, a rate-limit flag, or
-        // an empty payload. A replay hitting this must stay queued (the
-        // transient block will clear; an empty item dies at MAX_RETRIES) —
-        // ok:false so App's callback throws and the backoff path applies.
+        // Nothing ran. `ok: false` keeps an offline replay in the queue.
         if (loadingMessage || isSummarizing || (!effectiveInput.trim() && imagesToUse.length === 0) || isRateLimited) return { ok: false };
 
-        // Setup problems no longer toast — they render as a normal chat
-        // exchange (the user's message + an explanation bubble) so the reason
-        // a run cannot start stays visible in the conversation history.
+        // Explain a setup problem in the chat, where it stays visible.
         const appendBlockedRunNotice = (reason: string): void => {
             updateMessages(prev => [...prev, {
                 id: `user-${Date.now()}`,
@@ -601,9 +389,8 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         };
 
         let trimmedCmd = effectiveInput.trim();
-        // `/plan <request>` runs this ONE turn read-only (no orders, watches or
-        // memory/skill writes). A bare `/plan` is a command still being typed:
-        // nothing is sent and the draft stays.
+        // `/plan <request>` runs one read-only turn: no orders, watches or memory
+        // writes. A bare `/plan` is still being typed, so the draft stays.
         let planThisTurn = false;
         if (/^\/plan\b/i.test(trimmedCmd)) {
             const { parsePlanSlashArgs } = await import('../utils/composerRefs');
@@ -614,208 +401,30 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             trimmedCmd = parsed.request;
         }
 
-        if (/^\/context\b/i.test(trimmedCmd)) {
-            const [
-                { collectContextDiagnostic },
-                { pickActiveModelConfig, orderReadyByActiveModel },
-                { chatSurfaceSystemPrompt },
-            ] = await Promise.all([
-                import('../services/trade/diagnosticsRuntime'),
-                import('../services/infrastructure/ActiveModelConfig'),
-                import('../services/trade/chatSurfaceTurn'),
-            ]);
-            const readyConfigs = enabledProviders.map(p => p.config);
-            const activeProvider = (await pickActiveModelConfig())
-                ?? (await orderReadyByActiveModel(readyConfigs))[0]
-                ?? readyConfigs[0]
-                ?? null;
-            const activeSess = getActiveSession();
-            const sysPrompt = chatSurfaceSystemPrompt({
-                sessionKey: activeConversationId ?? undefined,
-                memoryEnabled: isGlobalMemoryEnabled && !isConversationMemoryOff(activeConversationId),
-                strategiesEnabled: isStrategiesEnabled,
-            }).text;
-            const snapshot = collectContextDiagnostic({
-                systemPromptText: sysPrompt,
-                entries: activeSess?.entries ?? [],
-                provider: activeProvider,
-            });
-            setInput('');
-            updateMessages(prev => [...prev, {
-                id: `user-${Date.now()}`,
-                role: MessageRole.USER,
-                text: '/context',
-                createdAt: new Date().toISOString(),
-            }, {
-                id: `ctx-${Date.now() + 1}`,
-                role: MessageRole.AI,
-                text: '',
-                toolEvents: [`Context · ${snapshot.totalTokens.toLocaleString()} / ${snapshot.windowTokens.toLocaleString()} tokens (${snapshot.pctUsed}%) · 0 LLM tokens`],
-                contextDiagnostic: snapshot,
-                createdAt: new Date().toISOString(),
-            }], activeConversationId);
-            return { ok: true };
-        }
-        const compactMatch = /^\/compact(?:\s+([\s\S]*))?$/i.exec(trimmedCmd);
-        if (compactMatch) {
-            const [
-                { compactConversationEntries },
-                { saveCompactUndo },
-                { readToolPayload },
-            ] = await Promise.all([
-                import('../services/trade/compactCore'),
-                import('../services/trade/compactUndoStore'),
-                import('../services/trade/toolPayloadStore'),
-            ]);
-            const priorMessages = [...messagesRef.current];
-            const compactInput = priorMessages.map(m => ({
-                id: m.id,
-                role: (m.role === MessageRole.USER ? 'user' : 'ai') as 'user' | 'ai',
-                text: m.text ?? '',
-                tools: m.toolEvents,
-                toolIds: m.toolIds,
-                at: Date.parse(m.createdAt || '') || undefined,
-            }));
-            const paperAcct = await getPaperAccount().catch(() => null);
-            const armedWatches = getArmedPlans().map(p => ({
-                symbol: p.symbol,
-                direction: p.direction,
-                price: p.entry,
-                planId: p.planId,
-            }));
-            const result = compactConversationEntries({
-                entries: compactInput,
-                keepRecentTurns: 2,
-                focus: (compactMatch[1] ?? '').trim() || undefined,
-                openPaperPositions: paperAcct?.positions ?? [],
-                armedWatches,
-                toolPayloadLookup: tid => readToolPayload(tid)?.text ?? null,
-            });
-            setInput('');
-            if (!result.compacted) {
-                updateMessages(prev => [...prev, {
-                    id: `user-${Date.now()}`,
-                    role: MessageRole.USER,
-                    text: trimmedCmd,
-                    createdAt: new Date().toISOString(),
-                }, {
-                    id: `compact-${Date.now() + 1}`,
-                    role: MessageRole.AI,
-                    text: '',
-                    toolEvents: [`Compact · ${result.reason ?? 'Nothing older to compact'} · 0 LLM tokens`],
-                    compactReceipt: result.receipt,
-                    createdAt: new Date().toISOString(),
-                }], activeConversationId);
-                return { ok: true };
-            }
-            const keptIds = new Set(result.retainedEntries.map(e => e.id));
-            const retainedMessages = priorMessages.filter(m => keptIds.has(m.id));
-            const undoId = `cmp-${Date.now()}`;
-            saveCompactUndo(undoId, { kind: 'chat', targetId: activeConversationId ?? '', messages: priorMessages });
-            const checkpointMsg: Message = {
-                id: `compact-${Date.now()}`,
-                role: MessageRole.AI,
-                text: result.checkpointText,
-                compactReceipt: { ...result.receipt, undoId },
-                createdAt: new Date().toISOString(),
-            };
-            updateMessages(() => [checkpointMsg, ...retainedMessages], activeConversationId);
-            return { ok: true };
-        }
-        if (/^\/doctor\b/i.test(trimmedCmd)) {
-            const [
-                { collectDoctorDiagnostic },
-                { pickActiveModelConfig, orderReadyByActiveModel },
-                { DEFAULT_SYMBOL },
-            ] = await Promise.all([
-                import('../services/trade/diagnosticsRuntime'),
-                import('../services/infrastructure/ActiveModelConfig'),
-                import('../config/exchangeEndpoints'),
-            ]);
-            const readyConfigs = enabledProviders.map(p => p.config);
-            const activeProvider = (await pickActiveModelConfig())
-                ?? (await orderReadyByActiveModel(readyConfigs))[0]
-                ?? readyConfigs[0]
-                ?? null;
-            const activeSess = getActiveSession();
-            const sid = activeSess?.id ?? '';
-            const snapshot = await collectDoctorDiagnostic({
-                provider: activeProvider,
-                effort: activeSess?.effort ?? 'auto',
-                symbol: activeSess?.symbol ?? DEFAULT_SYMBOL,
-                interval: activeSess?.interval ?? '15m',
-                sessionId: sid,
-                planMode: getPlanMode(sid) || getPlanMode(),
-            });
-            const passCount = snapshot.checks.filter(c => c.status === 'PASS').length;
-            setInput('');
-            updateMessages(prev => [...prev, {
-                id: `user-${Date.now()}`,
-                role: MessageRole.USER,
-                text: '/doctor',
-                createdAt: new Date().toISOString(),
-            }, {
-                id: `doc-${Date.now() + 1}`,
-                role: MessageRole.AI,
-                text: '',
-                toolEvents: [`Doctor · ${snapshot.overall} (${passCount}/${snapshot.checks.length} PASS) · 0 LLM tokens`],
-                doctorDiagnostic: snapshot,
-                createdAt: new Date().toISOString(),
-            }], activeConversationId);
-            return { ok: true };
-        }
+        const commandDeps: SlashCommandDeps = {
+            readyConfigs: enabledProviders.map(p => p.config),
+            messagesRef,
+            updateMessages,
+            activeConversationId,
+            clearComposer: () => setInput(''),
+            isGlobalMemoryEnabled,
+            isStrategiesEnabled,
+        };
+        if (await runDiagnosticCommand(trimmedCmd, commandDeps)) return { ok: true };
 
-        // P0 fix: Surface a clear error when no AI providers are enabled.
-        // Previously this returned silently, leaving the user with no feedback.
         if (enabledProviders.length === 0) {
             appendBlockedRunNotice(
                 'No AI models are ready yet. Add an API key and enable at least one provider in Settings → AI Models, then send this again.'
             );
-            // Config block, not a completed run — ok:false keeps a replayed
-            // item on the queue's backoff path (dropped at MAX_RETRIES).
             return { ok: false };
         }
 
-        if (/^\/dream\b/i.test(effectiveInput.trim())) {
-            const { runMemoryDream, formatDreamResultSummary, buildDreamUndoPayload } = await import('../services/learning/memoryDream');
-            const { saveToolPayload } = await import('../services/trade/toolPayloadStore');
-            const user = getActiveUsername() || 'default';
-            const result = await runMemoryDream({ manual: true, username: user });
-            const summary = formatDreamResultSummary(result);
-            const undoDream = buildDreamUndoPayload(result);
-            const dreamCallId = undoDream ? `dream-${Date.now()}` : '';
-            if (undoDream) {
-                saveToolPayload({
-                    toolCallId: dreamCallId,
-                    name: 'memory_dream',
-                    label: 'Dream',
-                    ok: result.ran,
-                    artifact: null,
-                    text: JSON.stringify({ ok: result.ran, summary, undoDream }),
-                });
-            }
-            setInput('');
-            updateMessages(prev => [...prev, {
-                id: `user-${Date.now()}`,
-                role: MessageRole.USER,
-                text: '/dream',
-                createdAt: new Date().toISOString(),
-            }, {
-                id: `dream-${Date.now() + 1}`,
-                role: MessageRole.AI,
-                text: summary,
-                toolEvents: [`Compacted · ${summary}`],
-                ...(dreamCallId ? { toolIds: [dreamCallId] } : {}),
-                createdAt: new Date().toISOString(),
-            }], activeConversationId);
+        if (isDreamCommand(effectiveInput.trim())) {
+            await runDreamCommand(commandDeps);
             return { ok: true };
         }
 
-        // ─── TRADER NOTEBOOK QUICK-SAVE ────────────────────────────────
-        // "Save this to the notebook" short-circuits the ensemble: no chart
-        // analysis, just the notebook write + a confirmation message. The
-        // model reads the current notebook index and decides skip / append /
-        // create (see writeNotebookNoteFromRequest).
+        // "Save this to the notebook" writes a note and skips the analysis.
         if (isNotebookQuickSaveRequest(effectiveInput)) {
             await runNotebookQuickSave(effectiveInput, {
                 provider: memoryConfig || enabledProviders[0]?.config,
@@ -824,30 +433,15 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 updateMessages,
                 activeConversationId,
             });
-            // The notebook quick-save completed (or reported its own failure
-            // in-chat) — this was never an analysis run; consume it.
+            // Done, or its failure is already in the chat. Not an analysis to retry.
             return { ok: true };
         }
-        // The seat-completeness refusals are gone with the debate. Only ONE
-        // model answers a send (`provider`, below), so "your analyst team is
-        // incomplete", "analysts must use different models" and "two debate
-        // seats share a model" all blocked a run over a roster the run never
-        // uses — identical prompts through identical models cannot happen here,
-        // because there is only one prompt and one model. The TEAM_MAX_SEATS
-        // ceiling went for the same reason: it existed to stop N× fan-out, and
-        // nothing fans out since the engine was deleted.
 
-        // Live-backtest summary (block-scoped result is captured here so the
-        // final message update below can persist it on runStats).
         setIsRateLimited(false);
-        // The run belongs to the conversation it was typed in. Aborting the
-        // PREVIOUS run of THIS conversation is correct (a second send in the
-        // same thread supersedes the first); aborting ANOTHER conversation's
-        // run is exactly the defect E-45 removes.
+        // A second send replaces this conversation's run and no other.
         const requestConversationId = activeConversationId;
-        /** Memory for THIS run: the Settings switch AND the chat's own choice
-         *  (`ChatSession.memoryOff`). Read once, before any await, so a run
-         *  cannot start remembered and finish forgetful. */
+        /** Memory needs both the Settings switch and the chat's own choice. Read once,
+         *  so the answer cannot change mid-run. */
         const runMemoryEnabled = isGlobalMemoryEnabled !== false && !isConversationMemoryOff(requestConversationId);
         const requestRunKey = runKeyFor(activeConversationId);
         const previousRun = runsRef.current.get(requestRunKey);
@@ -865,16 +459,10 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         setSteeringFor(requestConversationId, []);
         seatSteeringRef.current = {};
         stoppedSeatsRef.current = new Set();
-        // Bind every async message write to the conversation that started the
-        // request. This remains correct even if the user switches conversations
-        // before a provider response or stream chunk arrives.
+        // Writes go to the conversation that started the run, even after a switch.
         const updateRequestMessages = (updater: (prevMessages: Message[]) => Message[]): void => {
-            // A run never writes across a profile change. The profile switch
-            // (hooks/useUserProfileLoader.ts) cancels BEFORE the username
-            // flips, so its cancel cannot see that the trader changed; THIS is
-            // the guard that actually holds — by the time a run writes, the new
-            // profile is the active one, and the previous trader's answer must
-            // not land in it.
+            // The profile switch cancels runs before the username changes, so it can
+            // miss one. This check is what keeps an answer out of another profile.
             if (runOwner !== getActiveUsername()) {
                 currentAbortController.abort();
                 return;
@@ -885,11 +473,8 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             runsRef.current.get(requestRunKey)?.controller === currentAbortController
             && !currentAbortController.signal.aborted;
 
-        // Throw when the request goes stale (user cancel or conversation
-        // switch). Plain early-returns/breaks bypassed the catch block's
-        // message cleanup, leaving a streaming bubble stuck in its "thinking"
-        // state — and with the abort controller already nulled by
-        // the finally, the Stop button couldn't even abort it again.
+        // Throw instead of returning early: the catch block settles the streaming
+        // bubble, which would otherwise stay on "thinking".
         const assertCurrentRequest = (): void => {
             if (!isCurrentRequest()) {
                 const abortError = new Error('Analysis aborted');
@@ -904,7 +489,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         }
 
         const dataURLs = imagesToUse.map(meta => meta.dataURL);
-        // UI displays the user input, but API may receive enhanced context
+        // The chat shows the trader's own words; the model also gets the hidden context.
         const originalPrompt = effectiveInput;
         const promptToSend = hiddenContext ? `${hiddenContext}\n\nUser Input: "${effectiveInput}"` : effectiveInput;
 
@@ -915,10 +500,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             : undefined;
         const canResume = Boolean(resumeTarget && !resumeTarget.analysis && (resumeTarget.debateTurns?.length || 0) > 0);
 
-        // A send that names no coin is not blocked — it gets a nudge to include
-        // one. A surface that ALREADY has an instrument selected is not a bare
-        // greeting, so it must not be nagged about one it is effectively
-        // supplying.
+        // Suggest a coin, unless the surface already supplies one.
         if (imagesToUse.length === 0 && !canResume
             && !extractSymbolFromPrompt(effectiveInput) && !options?.symbol) {
             toast.warning('Tip: include a coin', 'For a full analysis add a symbol like BTC, SOL or ETH — e.g. “analyze BTC”.');
@@ -943,31 +525,12 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             })(),
         };
 
-        // The staged-ensemble PLACEHOLDER is gone. The tool turn writes its own
-        // canonical row (`streamingMessageId`, below), so this row was a second
-        // one appended beside the answer — and after the debate engine was
-        // deleted nothing had a settle path for it: a staged send left an empty
-        // bubble in the transcript permanently. `runOutcome` keyed its
-        // cancel/error text on this row's `ensembleProgress`, and that guard goes
-        // with it, so an interrupted run settles the answer row and nothing else.
         updateRequestMessages(prev => [...prev, userMessage]);
         setInput('');
         setImages([]);
 
-        
-        // Only claim the hybrid fetch when the feature is ON — the old
-        // condition spun the HybridDataPanel for the whole run even with the
-        // toggle off (the skip path never reset it).
-        //
-        // Guard against cross-symbol contamination: cached hybrid data from a
-        // previous analysis (e.g. BTC) must never feed a different coin
-        // (e.g. ETH) — the wrong prices/ATR/regime would be injected into the
-        // analyst prompts and persisted onto the new trade card.
-        // EXPLICIT WINS, then the words, then the instrument the user picked in
-        // the surface. The picker has to reach the analysis or it is decoration:
-        // asking "what is BTC doing?" while ETH is selected must analyse BTC, but
-        // asking a question that names no coin must analyse what the user
-        // selected rather than fetching nothing.
+        // A coin named in the prompt wins over the one the surface shows. Cached
+        // market data is reused only for the same coin, and only while fresh.
         const detectedSymbol = extractSymbolFromPrompt(effectiveInput) ?? options?.symbol ?? null;
         const cachedHybridAgeMs = hybridAtSend
             ? Date.now() - new Date(hybridAtSend.dataTimestamp).getTime()
@@ -979,9 +542,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             && cachedHybridAgeMs <= HYBRID_REUSE_MAX_AGE_MS
             ? hybridAtSend
             : null;
-        // A manual send pulls the tape on demand through the desk tools; the
-        // only packet folded into the prompt here is one an upstream capture
-        // already fetched (auto-capture).
+        // Only data already fetched joins the prompt. The model asks its tools for the rest.
         let freshHybridData: HybridDataPacket | null = cachedHybridData;
         if (options?.presetHybridData) {
             setCurrentHybridData(options.presetHybridData);
@@ -989,70 +550,22 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             setIsHybridLoading(false);
         }
 
-        // The `null` initializer is not decoration: the catch block below
-        // (mapRunFailureMessages) reads it, and the cluster owns the lane
-        // attribution now.
-        // Id of the live-streaming casual-chat bubble (if this run is a casual
-        // reply) so the catch block can settle it on cancel/error instead of
-        // leaving a stuck isStreaming placeholder.
+        /** The streaming bubble, so the catch block can settle it. */
         let casualMessageId: string | null = null;
-        // Casual chats attribute their error bubble to the provider that was
-        // tried (modelsUsed), so a failed 1:1 bot reply surfaces INSIDE that
-        // bot's thread instead of vanishing from the scoped view.
+        /** The provider tried, so an error shows inside that bot's thread. */
         let casualErrorAttribution: Record<string, string> | undefined;
         try {
-            // There is deliberately NO prompt A/B lane here anymore: the dial
-            // recorded a per-run label without changing what any turn was sent
-            // (no prompt on this path resolves an override), so a `control` and
-            // a `live` row were byte-identical runs wearing different stamps —
-            // a measurement of noise the journal presented as a measurement.
-            // Removed by the owner's ruling (O-140/O-148 resolved by deletion).
-            // The chat turn's journal row therefore carries NO prompt version:
-            // stamping a fingerprint that did not shape the answer is the one
-            // thing worse than stamping nothing.
             const currentMessages = [...messagesRef.current, userMessage];
-                        // Debate template steering rides the custom instructions so every
-            // seat + the moderator see the framing (Scalp / Swing / Devil's
-            // advocate / Risk-only).
-            // Invoked notebook skills (/slug) resolve to their ACTUAL content
-            // and ride the same lane — OpenBot's skills-as-system-turn shape:
-            // "apply skill X" without skill X's text is a wish, not an
-            // instruction. Missing slugs are stated, never silently dropped.
-                        
-            // HYBRID INTELLIGENCE: Inject real-time market data if enabled
-            // Bayesian confidence cap computed by the hybrid fetch (calibration
-            // pipeline) — enforced in processNewAnalysis below. Hoisted so the
-            // nested function can read it (hybridResult is block-scoped).
+
             
-            // Skip fetching if preset data was already passed (from auto-capture)
             devLog('[Hybrid Intelligence] ======= START =======');
             devLog('[Hybrid Intelligence] Enabled:', isHybridIntelligenceEnabled);
             devLog('[Hybrid Intelligence] HasPresetData:', !!options?.presetHybridData);
             devLog('[Hybrid Intelligence] User prompt:', effectiveInput);
-            // Preset data (auto-capture) reaches the prompt through
-            // `freshHybridData` below; no model turn fetches a packet implicit
-            // from its wording any more.
 
-            // USER STRATEGIES (Settings → Strategies): enabled book summaries
-            // are injected into every analyst prompt AND bundled with the
-            // hybrid chart block for every moderator surface — the ensemble
-            // trades like a human following the uploaded book.
-            
-            // Coin detection for learning context: match only uppercase
-            // tickers (no /i flag, which would match any word) and exclude
-            // common command words, mirroring the GateKeeper commonWords
-            // exclusion list. Hoisted ABOVE the moderator bundle so the
-            // journal-driven accuracy blocks can join it.
-            // TRADER NOTEBOOK stage (extracted): notebook slices, bot
-            // memory, similar-setups record, regime weighting, loss priming.
             const { assemblePipelineMemoryContext, formatLossPrimingContext } = await import('./analysisPipeline/memoryContext');
-            // THE TASK NAMES THE SLICE (Enhancement 5): a full analysis (the
-            // trader pressed the button) composes the whole bundle; an
-            // ordinary desk read is a 'scan' and skips the blocks a quick
-            // answer does not weigh (the provider-accuracy table, the coin's
-            // diagnosis brief). The recipe id + footprint are stamped onto
-            // runStats and the signal ledger below, so hit-rate-vs-base-rate
-            // attribution can measure which recipe accompanied hits vs misses.
+            // A full analysis reads the whole memory bundle; an ordinary question reads
+            // the smaller 'scan' recipe. The recipe is recorded with the answer.
             const taskContext: 'scan' | 'plan' = options?.fullAnalysis === true ? 'plan' : 'scan';
             const {
                 detectedLearningCoin,
@@ -1068,46 +581,22 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 freshHybridData ?? null,
                 userMessage.id,
                 undefined,
-                // One window value for every seat that reads this slice (it
-                // rides analyst AND moderator prompts): the memory model's own
-                // window decides, and windowBudgetTokens' floor keeps a tiny
-                // window from zeroing memory out entirely.
+                // The memory model's own window sets the budget.
                 memoryConfig?.contextWindowTokens,
-                // The same switch the seat prompts obey. Full analysis used to
-                // read the profile index whatever the trader had chosen.
                 runMemoryEnabled,
                 taskContext,
             );
 
-            // One context bundle for every moderator surface (autoplay debate,
-            // real debate, accuracy verification, compact retry): the same
-            // chart/pattern block the analysts see + the user strategies.
-            
-            // 'auto' trading style was hardcoded to 'swing' at every call
-            // site — the market-data detector (ADX/regime/volume/session)
-            // was never invoked. Resolve the effective style ONCE from the
-            // live data so the lens prompts, the rebuttal personas and the
-            // card's tradingStyle field all agree. Falls back to swing when
-            // no hybrid data exists (hybrid off / fetch failed).
-
-            // AI LEARNING: the old UnifiedLearningBuilder channel is
-            // RETIRED — its six overlapping profile/mistake/insight injections
-            // fought the budgeted notebook slice above (two memory voices is
-            // exactly the degradation mode the simplification killed).
-            // What survives is the one thing the notebook slice cannot produce:
-            // per-provider historical accuracy weighting (weighted voting), fed
-            // to BOTH the analysts and the moderator. Gated on a real closed
-            // trade sample so fresh installs get clean prompts.
+            // Each provider's past accuracy. Needs at least 3 closed trades, so a new
+            // install gets a clean prompt.
             let learningInjection = '';
-            // Separate context for moderator surfaces
 
             const closedSample = loggedTrades.filter(
                 t => t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS,
             ).length;
             if (closedSample >= 3 && enabledProviders.length > 0) {
                 try {
-                    // Lazy: the ensemble context builder rides the same
-                    // deferred analysis-engine chunk as analyzeTradingView.
+                    // Lazy: keeps the analysis engine out of the startup bundle.
                     const perfModule = await import('../services/backtesting/ModelPerformanceService');
                     learningInjection = perfModule.generateWeightedVotingContext(
                         enabledProviders.map(p => p.config.id),
@@ -1121,40 +610,15 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 }
             }
 
-            // Retrieved harness context already carries similar trades + skills.
-            // Do not also dump the pattern-memory essay or raw insight list.
-
-
-            // Every retrieved block that used to be assembled into a local
-            // `enhancedPrompt` and then THROWN AWAY — the sends below pass
-            // `promptToSend` — is collected here and handed to the DESK turn
-            // (`runChatSurfaceTurn`), which puts it where a model reads
-            // guidance (the system prompt). The bot-thread branch below takes
-            // NO context argument: bots are chat-only by design (stage 20
-            // ruling), so these blocks reach the desk path only. The trader's
-            // own closed-trade lessons, skill-veto prose and notebook bodies
-            // were computed, logged, and never sent (the 2026-10-27 audit L-8).
-            //
-            // THE ORDER IS THE BUDGET. `extraContext` is a PREFIX window — the
-            // turn keeps its front and cuts its tail — so whatever is pushed
-            // LAST is the first thing a cap removes. The order below is decision
-            // relevance for THIS read, highest first: the coin+direction-scoped
-            // lessons lead, and the broad notebook slice plus the provider
-            // accuracy table trail, because a generic accuracy ranking is worth
-            // less to one answer than the trader's own last loss on this setup.
+            // Background for the desk turn, most relevant first. The turn cuts from the
+            // end when it runs out of room, so order decides what survives. Bot threads
+            // do not receive it.
             const contextParts: string[] = [];
-            // 1. Coin+direction-scoped recent closed-trade lessons (loss priming,
-            //    B4) — composed by the memory stage and read by nobody until now.
+            // 1. Recent lessons for this coin and direction.
             if (lossPrimingRows.length > 0) {
                 contextParts.push(formatLossPrimingContext(lossPrimingRows));
             }
-            // 2. E7: the coin's last stored post-mortem rides the context bundle
-            // (REFERENCE ONLY) — a lesson the tracked loop already earned is
-            // invisible to an ordinary answer otherwise, and must not be
-            // reachable only when the seat happens to emit a signal. The block
-            // swallows its own read failure, so it costs itself, never the run.
-            // Recipe-gated (Enhancement 5): a scan skips it — a quick read does
-            // not weigh the diary's last lesson.
+            // 2. The coin's last post-mortem. A failed read only skips this block.
             if (detectedLearningCoin && sliceRecipe.includeDiagnosisBrief) {
                 const { diagnosisBriefBlock } = await import('../services/tracking/diagnosisBrief');
                 const briefCoin = /USDT?$/i.test(detectedLearningCoin)
@@ -1163,49 +627,28 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 const briefBlock = await diagnosisBriefBlock(briefCoin);
                 if (briefBlock) contextParts.push(briefBlock);
             }
-            // 3. The journal's own track record for this setup (win rate / EV).
+            // 3. The journal's record for this setup.
             if (sliceRecipe.includeSimilarSetups && similarSetupsContext) contextParts.push(similarSetupsContext);
-            // 4. The model's track record in the CURRENT regime — the other
-            //    block the memory stage composed and no consumer read.
+            // 4. The model's record in the current market regime.
             if (sliceRecipe.includeRegimeWeighting && regimeWeightingContext) contextParts.push(regimeWeightingContext);
-            // 5. The notebook slice (skills, bot memory).
+            // 5. Notebook: skills and bot memory.
             if (memoryFilesContext) contextParts.push(memoryFilesContext);
-            // 6. Provider accuracy weighting — the moderator's tiebreaker, the
-            //    least coin-specific block, so it is the first to be cut.
-            //    Recipe-gated: only a plan weighs votes by past provider wins.
+            // 6. Provider accuracy. The least specific block, so it is cut first.
             if (sliceRecipe.includeLearningInjection && learningInjection) contextParts.push(learningInjection);
-            // ========== GATE KEEPER: Two-Stage Gate Scan ==========
-            // The authoritative symbol is the one detected at the top of the
-            // run: extractSymbolFromPrompt (canonical pair extraction), then
-            // the surface's instrument picker. This block used to re-detect
-            // with a case-insensitive scan whose stopword check was
-            // case-SENSITIVE — a lowercase prompt like "what is the plan for
-            // btc today" minted "WHATUSDT" and ran the gate scan on a
-            // nonexistent market — and it shadowed the picker value, which
-            // then never reached the gate scan or the coin-lessons block.
+            // Do not detect the coin again here: a second scan once turned "what" into WHATUSDT.
             const finalSymbol = detectedSymbol;
 
-            // ========== DECISION REFLECTIONS ==========
-            // Feed the user's closed trades + lessons back into the NEXT run
-            // (TradingAgents/Reflexion loop): the model reasons with actual
-            // outcomes for this ticker, not only generic extracted rules.
-            // Pushed last and unshifted to the FRONT: it leads the bundle, so a
-            // cap that cuts the tail never reaches it. (Its same-ticker rows
-            // overlap the loss-priming block below by design — ticker-scoped raw
-            // excerpts there, coin+direction-scoped distilled lessons here.)
+            // Closed trades and their lessons go to the front, so they are never cut.
             try {
                 const reflectionBlock = buildDecisionReflectionContext(loggedTrades, finalSymbol);
                 if (reflectionBlock) {
                     contextParts.unshift(reflectionBlock);
                 }
             } catch { /* reflection is best-effort */ }
-            // ========== END GATE KEEPER ==========
 
             const extraContext = contextParts.filter(Boolean).join('\n\n');
-            // The attribution stamp (Enhancement 5): WHICH recipe, HOW BIG, and
-            // which LOAD blocks composed it. Rides runStats on the canonical
-            // row and, through the desk transport, every emit_signal row —
-            // the join key hit-rate-vs-base-rate attribution reads by recipe.
+            // Which memory recipe the answer had, and its size. Saved on the answer and
+            // on each signal, so results can be compared by recipe.
             const memoryRecipeFootprint = {
                 id: sliceRecipe.id,
                 chars: extraContext.length,
@@ -1223,24 +666,15 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             devLog('[AI Learning] Has learning injection:', learningInjection.length > 0);
             devLog('[Hybrid Intelligence] ======= END =======');
 
-            // Casual chat: use the user-selected model when it maps to a
-            // ready provider; otherwise fall back to the first ready
-            // provider (previous behavior).
-            // ── Bot Mode: inside a bot's 1:1 thread, the send runs
-            // AS the bot — its exact provider+model, its persona system
-            // prompt, and only its own thread's history (threads are
-            // derived views; threadForProvider is the same slice the
-            // rail renders). Outside bot threads activeBot is null and
-            // behavior is unchanged.
+            // In a bot's thread the bot answers with its own model and persona.
+            // Elsewhere the selected chat model answers, or the first ready provider.
             const activeBot = getActiveBot?.() ?? null;
             const botProvider = activeBot
                 ? providerConfigs.find(c => c.id === activeBot.providerId && isProviderReady(c) && c.models.includes(activeBot.modelId))
                 : undefined;
             const useBotThread = Boolean(activeBot && botProvider);
-            // The composer selection is provider-qualified
-            // (`providerId::modelId`) so a model name offered by two
-            // providers answers from the one the user actually picked.
-            // Legacy bare ids resolve heuristically (see providerUtils).
+            // The selection is `providerId::modelId`, because two providers can offer
+            // the same model. Older saved values hold only the model id.
             const chosen = useBotThread && activeBot && botProvider
                 ? botProvider
                 : (selectedChatModel && computeChatModelFallback(providerConfigs, selectedChatModel).provider) || undefined;
@@ -1248,13 +682,8 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             const provider = chosen
                 ? { config: { ...chosen, selectedModel: chatModel }, name: chosen.name, model: chatModel, useImages: false, thoughtsKey: chosen.id }
                 : enabledProviders[0];
-                setLoadingFor(requestConversationId, "Thinking...");
-            // The app-level flag is re-derived, not set: it means "the
-            // conversation on screen is running (or a schedule is)", so it can
-            // never be left saying "running" for a thread the trader has left.
+            setLoadingFor(requestConversationId, "Thinking...");
             syncProgressFlag();
-            // Stream the reply into the bubble as it generates (perceived
-            // speed) instead of appending it once after completion.
             const streamingMessageId = `ai-${Date.now()}`;
             casualMessageId = streamingMessageId;
             casualErrorAttribution = { [provider.config.id]: provider.model };
@@ -1268,10 +697,8 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             }]);
             let reasoningContent = '';
             let visibleContent = '';
-            // Frame-coalesced Chat stream writer (symmetric with Desk's
-            // chatTurnRunner): accumulates high-frequency text & reasoning
-            // deltas to at most one publish per frame, flushing synchronously
-            // on tool events, card patches, abort, and turn settle.
+            // Joins text and reasoning chunks into one update per frame. Flushed before
+            // tool events, on abort and at the end of the turn.
             const chatDeltaCoalescer = createDeltaCoalescer({
                 onFlush: batch => {
                     const nextText = batch.text ?? visibleContent;
@@ -1288,28 +715,19 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             };
             const onChatAbortFlush = (): void => { chatDeltaCoalescer.flush(); };
             currentAbortController.signal.addEventListener('abort', onChatAbortFlush, { once: true });
-            // The bubble's own stamp: a Stop, a failure and a clean finish
-            // must all report the same "worked for Ns", not each measure from
-            // their own `Date.now()`.
+            // One start time, so every ending reports the same duration.
             const turnStartedAt = Date.now();
             let toolTurn: ToolTurnOutcome | null = null;
             let responseText = '';
             try {
                 if (useBotThread && activeBot) {
-                    // BOTS STAY CHAT-ONLY (stage 20 ruling). The roster
-                    // answers with its persona over the plain transport;
-                    // `useBotMailbox` and `groupRounds` are
-                    // deliberately NOT moved onto the tool turn. `extraContext`
-                    // is built for the desk branch only — this transport takes no
-                    // context argument, so the notebook blocks do not reach bot
-                    // threads.
-                    // Lazy: same deferred engine chunk as the full-analysis path.
+                    // Bots are chat only: no desk tools and no `extraContext`.
                     (globalThis as { __sq?: unknown }).__sq = undefined;
                     const quick = await import('../services/providers/GenericAnalysisService');
                     responseText = await quick.streamQuickResponse(
                         provider.config,
                         promptToSend,
-                        // Bot threads see ONLY their own thread (derived view).
+                        // Only this bot's own thread.
                         threadForProvider(currentMessages, activeBot.providerId, activeBot.modelId, activeBot.id),
                         activeBot.systemPrompt,
                         currentAbortController.signal,
@@ -1321,9 +739,6 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                             visibleContent += delta;
                             paint(visibleContent, reasoningContent);
                         },
-                        // The dial the surface is showing, not the task default: a
-                        // chip that displayed a tier while the request sent `'low'`
-                        // is the dead affordance this argument exists to remove.
                         options?.reasoningEffort,
                         () => {
                             visibleContent = '';
@@ -1331,45 +746,29 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                         },
                     );
                 } else {
-                    // THE DESK ANSWERS WITH ITS TOOLS — the one executor the
-                    // Chart AI dock runs, writing this canonical row instead of
-                    // a dock entry. Ordinary conversation on this surface used
-                    // to be answered from the model's training data while the
-                    // dock looked the same question up.
-                    const { runChatSurfaceTurn, shouldRequireTools } = await import('../services/trade/chatSurfaceTurn');
+                    // The same tool executor as the Chart AI dock, writing to this message.
+                    const [{ runChatSurfaceTurn }, { shouldRequireTools }] = await Promise.all([import('../services/trade/chatSurfaceTurn'), import('../services/trade/chatSurface/grounding')]);
                     toolTurn = await runChatSurfaceTurn({
                         ...(planThisTurn ? { planMode: true } : {}),
                         config: provider.config,
                         history: currentMessages,
                         prompt: promptToSend,
-                        // The silent 80% digest for turns this request has outgrown.
-                        // Stored by the background summarizer; absent until then, and
-                        // a stale digest is bounded by the summarizer's size cap.
+                        // Summary of the older turns that no longer fit.
                         threadSummary: activeConversation?.threadSummary,
                         memoryEnabled: runMemoryEnabled,
                         strategiesEnabled: isStrategiesEnabled !== false,
                         extraContext,
-                        // Attribution stamp (Enhancement 5): rides the transport
-                        // so an emit_signal on THIS turn records which LOAD recipe
-                        // accompanied the call.
                         memoryRecipe: memoryRecipeFootprint,
-                        // An attached screenshot is SENT, not mentioned: before
-                        // this the camera on this surface painted a bubble the
-                        // model never received.
                         image: dataURLs[0],
                         symbol: finalSymbol ?? options?.symbol ?? null,
                         interval: options?.interval,
                         trades: loggedTrades,
                         effort: options?.reasoningEffort,
                         requireTools: shouldRequireTools(promptToSend, options?.fullAnalysis === true),
-                        // Pass 5: the button is recorded SEPARATELY from the resolved
-                        // mandate so the post-turn notice keeps its honest wording
-                        // on an explicit Full analysis turn and flags only a
-                        // fabricated claim on a detected ordinary Chat turn.
+                        // Sent apart from `requireTools`, so the notice can tell a pressed
+                        // button from a detected market question.
                         fullAnalysis: options?.fullAnalysis === true,
-                        // The Chat surface's conversation id is the learning
-                        // pass's provenance — the review receipt records WHERE
-                        // the lesson came from, as it does for dock turns.
+                        // Lets the learning pass record where a lesson came from.
                         sessionId: requestConversationId ?? undefined,
                         signal: currentAbortController.signal,
                         startedAt: turnStartedAt,
@@ -1389,33 +788,19 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 chatDeltaCoalescer.flush();
             }
             if (!isCurrentRequest()) assertCurrentRequest();
-            // Split before display: native CoT and any leaked scratchpad
-            // belong in the bubble's Thinking row, never in the reply. The
-            // tool turn already did this on its own accumulator (`runToolTurn`
-            // owns the peel so both homes settle the same way), so re-splitting
-            // its output would be a second opinion about the same text.
+            // Reasoning goes to the Thinking row. A tool turn has already split it.
             const casualSplit = toolTurn
                 ? { output: toolTurn.text, thinking: toolTurn.reasoning }
                 : splitThinkingFromOutput(reasoningContent, responseText);
-            // Strip [[dm:@…]] markers BEFORE the first persisted update:
-            // the mailbox delivery below is fire-and-forget, so without
-            // this the bubble shows raw marker text until the mailbox's
-            // own patch lands (and forever if it throws). The mailbox
-            // still receives the RAW text — it needs the markers to route.
+            // Strip DM markers before the first saved update. The mailbox gets the raw
+            // text below.
             const casualClean = parseDmMarkers(casualSplit.output).clean.trim();
-            // Casual chat is a single-model conversation. Do not store the
-            // answer as an individual insight; that creates an oversized
-            // "Individual AI Insights" section under ordinary replies.
-            // Flush BEFORE the settle write, never after. A chunk that
-            // arrived between the last animation frame and here is still
-            // pending; flushing after the settle re-applies it and puts
-            // `isStreaming: true` and the un-stripped live text back onto
-            // the message that was just settled — permanently.
+            // Flush before settling. A late flush would mark the finished message as
+            // streaming again.
             throttledCasualStream.flush();
             updateMessages(prev => prev.map(m => m.id === streamingMessageId ? {
                 ...m,
-                // A deliberate Stop keeps the half-written answer the trader
-                // chose to cut; a clean turn keeps the settled text.
+                // Stop keeps the partial answer on screen.
                 text: toolTurn?.interrupted ? (m.text || casualClean) : casualClean,
                 isStreaming: false,
                 modelsUsed: { [provider.config.id]: provider.model },
@@ -1426,44 +811,26 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                         startedAt: new Date(turnStartedAt).toISOString(),
                         finishedAt: new Date(turnStartedAt + toolTurn.workedMs).toISOString(),
                         durationMs: toolTurn.workedMs,
-                        // The thinking tier the answer was produced under. It
-                        // comes out of the executor, so the row and the wire
-                        // can never claim different tiers for one turn.
+                        // The tier actually sent, as reported by the executor.
                         effort: toolTurn.effort,
-                        // The wire reported these; the row keeps the measured
-                        // numbers instead of making the compare panel show "—".
                         promptTokens: toolTurn.usage.promptTokens,
                         completionTokens: toolTurn.usage.completionTokens,
                         analystCount: 1,
                         costUsd: estimateCostUsd(toolTurn.usage, provider.config),
-                        // WHICH memory slice recipe this answer read (Enhancement
-                        // 5) — the row-level half of the ledger attribution.
                         memoryRecipe: memoryRecipeFootprint,
                     },
                 } : {}),
-                // The tools-off / reasoning-only truth belongs IN the
-                // transcript, beside the lines that claim it — not in a toast
-                // that disappears while the answer stays on screen.
+                // Kept in the transcript, because a toast disappears.
                 ...(toolTurn?.notice ? {
                     liveToolEvents: {
                         ...m.liveToolEvents,
                         desk: [m.liveToolEvents?.desk, toolTurn.notice].filter(Boolean).join('\n'),
                     },
                 } : {}),
-                // What the wire was actually asked, so the row can say WHY
-                // this answer has no trace: the transport decided, and the
-                // decision is the only honest answer to that question.
+                // What was actually sent, so the row can explain a missing trace.
                 ...(toolTurn?.wireAudit?.length ? { wireAudit: toolTurn.wireAudit } : {}),
             } : m), requestConversationId);
-            // ── Completion notice for a run the trader asked for by name.
-            // Before stage 19 this fired from the verdict finalizer; with the
-            // finalizer out of the send path a Full analysis could finish in the
-            // background and say nothing, which is how an unattended 40-second
-            // turn becomes a tab the trader waits in. Scoped to the explicit
-            // request and to turns that were not stopped, so an ordinary chat
-            // line stays quiet and a cancelled one does not announce itself.
-            // Schedules are excluded — nobody is watching them live, and 20r
-            // already lands their outcome in the run's own row.
+            // Notify only for a requested full analysis that was not stopped.
             if (options?.fullAnalysis === true && toolTurn && !toolTurn.interrupted) {
                 void notify(
                     'Analysis complete',
@@ -1472,56 +839,32 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                     { tag: streamingMessageId },
                 );
             }
-            // ── Bot Mode: hand the settled reply (raw, markers
-            // included) to the mailbox — it strips [[dm:@…]] markers
-            // from the bubble and delivers the DMs. Fire-and-forget.
+            // The mailbox delivers the DMs. It must never break the reply.
             if (useBotThread && activeBot && onBotReply) {
                 try { onBotReply(streamingMessageId, casualSplit.output || responseText); } catch { /* mailbox must never break the reply */ }
             }
-            // End of the try — the run completed. Success.
             return { ok: true };
         } catch (error: unknown) {
-            // Runs for BOTH errors and user cancels. Previously the
-            // `!isCurrentRequest()` early-return skipped this cleanup on abort,
-            // leaving a streaming bubble stuck with a permanent
-            // "thinking" indicator until the next reload.
-            //
-            // Only a true abort of THIS run's own signal is a cancellation.
-            // `!isCurrentRequest()` also returns true when a NEWER run simply
-            // replaced the abort-controller ref — labeling that run's genuine
-            // error as "cancelled" silently swallowed real failures.
+            // Read this run's own signal. `isCurrentRequest()` is also false after a
+            // newer run takes over, which would hide a real error as a cancel.
             const cancelled = currentAbortController.signal.aborted;
-            // FLUSH BEFORE SETTLING, for the same reason the success path does:
-            // a chunk that arrived between the last animation frame and here is
-            // still pending, and a settle followed by that flush re-applies the
-            // live text WITH `isStreaming: true` — a permanently "thinking" row
-            // on a failed or stopped turn (the 2026-10-27 audit L-4).
+            // Flush before settling, as on the success path.
             throttledCasualStream.flush();
-            // Settle a live-streaming casual bubble; every other row survives.
-            // `cancelled` rides through: a Stop is an interrupted row, not a
-            // completed one (the same rule the dock's settle path applies).
             updateRequestMessages(prev => mapRunFailureMessages(prev, { casualMessageId, cancelled }));
 
-            // User cancels / stale runs get no error bubbles. A deliberate
-            // Stop (or a superseded run) is NOT a retryable failure —
-            // ok:true lets a queued replay of it dequeue instead of fighting
-            // the user with a backoff retry.
+            // The trader stopped it: no error bubble and no retry.
             if (cancelled) return { ok: true, unanswered: true };
 
             const failureKind = classifyRunFailure(error);
-            // Rate limits first — isQuotaError also claims status === 429, so
-            // the dedicated rate-limit path below was previously unreachable.
+            // Check rate limits first: a quota error can also carry status 429.
             if (failureKind === 'rate-limit') {
-                // See `rateLimitEpochRef`: the cooldown belongs to the flag, so the
-                // timer that clears it must not be tied to a run the `finally` has
-                // already released.
+                // See `rateLimitEpochRef`.
                 const epoch = rateLimitEpochRef.current + 1;
                 rateLimitEpochRef.current = epoch;
                 setIsRateLimited(true);
                 window.setTimeout(() => {
                     if (rateLimitEpochRef.current === epoch) setIsRateLimited(false);
                 }, RATE_LIMIT_COOLDOWN_MS);
-                // Transient — a queued replay must RETRY with backoff.
                 return { ok: false };
             }
 
@@ -1531,90 +874,46 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 return { ok: false };
             }
 
-            // Offline sends are queued and re-dispatched on reconnect instead
-            // of landing as a dead error bubble (the queue was previously
-            // wired to the header badge but nothing ever enqueued). The
-            // username is passed EXPLICITLY at the enqueue site so the item's
-            // profile stamp never depends on the queue module's marker being
-            // fresh — processQueue replays only the active user's items.
-            // (Kept inline: tests/offlineQueueCompletion.test.ts pins this
-            // enqueue site's shape by source contract.)
+            // Queue an offline send and replay it on reconnect. The username is passed
+            // here so the item is stamped with the right profile.
             if (typeof navigator !== 'undefined' && !navigator.onLine) {
                 try {
                     await offlineQueue.add({ type: 'analysis', username: getActiveUsername(), payload: { prompt: effectiveInput, images: imagesToUse.map(img => img.dataURL) } });
                     updateRequestMessages(prev => [...prev, { id: `err-${Date.now()}`, role: MessageRole.SYSTEM, createdAt: new Date().toISOString(), text: "You're offline — this analysis was queued and will run automatically when you're back online." }]);
-                    // Re-queued as a FRESH item — this attempt is done; let
-                    // the replayed original dequeue (no duplicate retry).
+                    // Queued as a new item, so this attempt is finished.
                     return { ok: true, unanswered: true };
                 } catch (queueErr) {
                     console.warn('[Pipeline] Failed to queue offline request:', queueErr);
                 }
             }
 
-            // Sanitize the fallback: never leak long key-like tokens (API keys)
-            // and cap length so internal SDK errors stay readable but bounded.
+            // Never show a key or an unbounded SDK error.
             const safeMessage = sanitizeFallbackErrorMessage(error instanceof Error ? error.message : "An unknown error occurred.");
-            // retryOf lets the error bubble rebuild the exact prompt + charts
-            // (the send cleared the composer immediately, so a failure left
-            // the user with no way to re-run the same setup).
-            //
-            // The message carries the REAL reason in the ERROR field, and the
-            // text keeps the same words for the machine readers (the export,
-            // the retry that rebuilds the prompt). The row renders the error,
-            // not the text: a failed turn written as an answer reads as
-            // though the seat had said the app's own error hint.
+            // `retryOf` lets the bubble resend the same prompt and charts. The row
+            // renders `error`; `text` repeats it for the export.
             updateRequestMessages(prev => [...prev, { id: `err-${Date.now()}`, role: MessageRole.SYSTEM, createdAt: new Date().toISOString(), text: safeMessage, error: safeMessage, retryOf: { userMessageId: userMessage.id }, modelsUsed: casualErrorAttribution }]);
 
-            // The generic error-bubble path: the analysis FAILED internally.
-            // ok:false is what keeps an offline-queue replay on the
-            // retry/backoff path instead of dequeuing a dead run (§2.3).
             return { ok: false };
         } finally {
-            // Release THIS run only. A run that is not the owner of its key
-            // has already been replaced by a newer one in the same
-            // conversation, which owns the state from there on.
+            // Release only this run. A newer run in the conversation owns its own state.
             if (runsRef.current.get(requestRunKey)?.controller === currentAbortController) {
                 const run = runsRef.current.get(requestRunKey);
                 if (run) run.inFlight = false;
                 runsRef.current.delete(requestRunKey);
                 if (run?.conversationId) endConversationRunOwned(run.conversationId, currentAbortController);
-                // Cancelling during the hybrid fetch skipped setIsHybridLoading
-                // (the assert threw before it) — reset here so the panel
-                // spinner can't spin until the next run.
+                // A cancel during the fetch skips the normal reset.
                 setIsHybridLoading(false);
                 setLoadingFor(requestConversationId, null);
                 syncProgressFlag();
             }
-            // NOTE: queued sends are NOT drained here. The drain (see the
-            // effect below) keys on the isAnalysisInProgress false-transition
-            // AFTER React commits, because this closure's captured state is
-            // stale — draining here would start the next run with a
-            // mid-run-era closure. When a drain does start a new run before
-            // this finally executes (fast cancel), the ownership guard above
-            // sees a replaced controller and skips this cleanup — the new run
-            // owns the state from there on.
+        // Queued messages are sent by the drain effect, which has a fresh closure.
         }
     }, [loadingMessage, finalTradeSummary, activeFrameworks, isRateLimited, providerConfigs, isDeepAnalysis, selectedOcrModel, updateMessages, moderatorConfig, moderatorModel, memoryConfig, activeConversationId, activeConversation, isAnalysisInProgress, globalMemory, isGlobalMemoryEnabled, customInstructions, isHybridIntelligenceEnabled, selectedChatModel, loggedTrades, tradeSummaries, isStrategiesEnabled, confirmDialog, toast, setLoadingFor, setSteeringFor, steeringFor, syncProgressFlag]);
 
     // ─── Cancel Analysis ───────────────────────────────────────────────────
     /**
-     * Stop a run.
-     *
-     * With an id, it stops THAT conversation's run and nothing else — that is
-     * what deleting a conversation needs, and what a surface that names its
-     * conversation needs.
-     *
-     * With no id, it stops the run the trader can SEE: the ACTIVE
-     * conversation's. A background conversation's run keeps going — that is
-     * the whole point of the registry — and the trader can switch to it and
-     * stop it there.
-     *
-     * It ALSO stops any run that belongs to a DIFFERENT trader. The profile
-     * switch (`hooks/useUserProfileLoader.ts`) calls this with no id, and it
-     * does so BEFORE the username flips, so the cancel alone cannot see that
-     * the trader changed; the owner check below is the backstop, and the
-     * write-path guard in `updateRequestMessages` is the one that actually
-     * holds.
+     * Stop a run: the given conversation's, or the one on screen. Other
+     * conversations keep running, except runs of another trader, which always stop.
      */
     const handleCancelAnalysis = (conversationId?: string): void => {
         if (conversationId !== undefined) {
@@ -1628,19 +927,8 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         }
     };
 
-    /**
-     * The profile switch's hard stop.
-     *
-     * The switch cancels BEFORE the username flips, so `handleCancelAnalysis`
-     * cannot see the change on that call. This effect can: by the time it
-     * runs, the new profile is the active one, and a run that belongs to the
-     * PREVIOUS trader is aborted before it can write a word into the new
-     * trader's data.
-     *
-     * It runs on every render on purpose — the username is not React state
-     * here, so there is nothing to depend on. The loop is bounded: the abort
-     * removes the record, so the next pass finds nothing to do.
-     */
+    /** After a profile switch, stop the previous trader's runs. Runs on every render
+     *  because the active username is not React state. */
     useEffect(() => {
         const currentUser = getActiveUsername();
         for (const [key, run] of [...runsRef.current]) {
@@ -1653,14 +941,11 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         const ok = confirmDialog
             ? await confirmDialog({ title: 'Clear chat?', message: 'Clear current chat messages?', destructive: true })
             : confirm('Clear current chat messages?');
-        // An explicit id clears THAT conversation — the Chat rail's row menu
-        // clears a row without loading it first. Default stays the active one.
+        // With an id, clears that conversation without opening it.
         if (ok) updateMessages(() => [], conversationId ?? null);
     };
 
     const handleDeleteMessages = async (ids: string[]) => {
-        // F1: message deletion gets a 5s undo like every other destructive
-        // clear in the app (conversations, trade history, analyses).
         const prevMessages = messagesRef.current;
         const ok = confirmDialog
             ? await confirmDialog({
@@ -1677,25 +962,11 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         if (ok) updateMessages(prev => prev.filter(m => !ids.includes(m.id)));
     };
 
-    // ─── Queued-send drain: the run ends, the queue runs ───────────────────
-    // Everything parked while a run was live drains as ONE follow-up turn
-    // when the run ends — however it ended. Settling is not the same as
-    // succeeding: a complete, errored, or user-stopped run all drain, which
-    // is what makes Stop a way of steering rather than a way of giving up
-    // (park a correction, press Stop, and the correction is what runs next).
-    // One turn and not one per message, newline-joined: three quick
-    // corrections are usually one correction typed in three breaths. Keyed on
-    // the isAnalysisInProgress FALSE-TRANSITION — not on run completion —
-    // so it fires after React has committed the idle state and the send runs
-    // with a fresh closure. A conversation switch clears the queue first (the
-    // switch effect above), so parked words never drain into the wrong
-    // thread; the queue is memory in one mount, not an outbox.
+    // ─── Queued messages ───────────────────────────────────────────────────
+    // When a run ends for any reason, the messages parked in its conversation are
+    // sent as one turn. A trader can therefore type a correction and press Stop.
     drainSendRef.current = handleSendMessage;
-    /**
-     * Which conversations had a live run, so the drain knows whose queue to
-     * empty. Per conversation, because the queue is: a correction parked in
-     * one thread drains into that thread.
-     */
+    /** Conversations that had a live run, so the effect knows whose queue to send. */
     const wasRunActiveRef = useRef<Set<string>>(new Set());
     useEffect(() => {
         const key = runKeyFor(activeConversationId);
@@ -1733,9 +1004,6 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         currentVisionData, setCurrentVisionData,
         isDeepAnalysis, setIsDeepAnalysis,
 
-        // Refs — the live runs are owned per conversation now
-        // (see runsRef); there is no single app-wide controller to hand out.
-
         // Handlers
         handleSendMessage,
         handleCancelAnalysis,
@@ -1744,15 +1012,13 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         getActiveCustomInstructions,
         steeringNotes,
         handleRemoveSteeringNote: (index: number) => {
-            // Removes from the ACTIVE conversation's queue — the one the note
-            // is drawn in.
             const key = runKeyFor(activeConversationIdRef.current);
             const queue = steeringRef.current.get(key) ?? [];
             const next = queue.filter((_, i) => i !== index);
             steeringRef.current.set(key, next);
             setSteeringFor(activeConversationIdRef.current, next);
         },
-        // Steer or bench one seat mid-debate.
+        // Steer or stop one seat during a debate.
         handleSteerSeat: (seatName: string, note: string) => {
             seatSteeringRef.current[seatName] = note;
             toast.success?.(`Queued for ${seatName}`, 'Applied at that seat\'s next turn.');

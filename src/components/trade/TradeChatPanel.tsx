@@ -77,15 +77,17 @@ import type { TradeActionProposal } from '../../services/trade/tradeActionPropos
 import type { RiskChangeProposal } from '../../services/trade/riskChangeProposal';
 import type { AiSettingProposal } from '../../services/trade/aiSettingProposal';
 import type { WatchPlan } from '../../services/trade/tradePlanLevels';
-import { entriesForSession, PANEL_MAX_MODELS } from '../../services/trade/chatSessions';
+import { entriesForSession } from '../../services/trade/chatThread';
+import { PANEL_MAX_MODELS } from '../../services/trade/chatSessions';
 import { liveMarkForSymbol } from '../../services/trade/symbolMark';
 import * as chatStore from '../../services/trade/chatStore';
 import type { LiveEntry } from '../../services/trade/chatStore';
 import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
 import { isWorkspaceOpening } from '../../services/trade/workspaceOpening'; import { holdDockSend } from '../../services/trade/queuedFollowUp';
 import { setAgentChartSink, wasOpenedByAgent } from '../../services/infrastructure/agentChartSink';
-import type { ChatTurnRunnerDeps, PanelTurnContext } from '../../services/trade/chatTurnRunner';
-import type { ChartSnapshot } from './TradingChart';
+import type { ChatTurnRunnerDeps } from '../../services/trade/chatTurn/runnerDeps';
+import type { PanelTurnContext } from '../../services/trade/panelToolExecutor';
+import type { ChartSnapshot } from './chart/chartTypes';
 import type { ChartInterval } from '../../utils/chartIntervals';
 import { baseOf } from '../../utils/symbol';
 import BiasChips from './BiasChips';
@@ -144,12 +146,7 @@ import TurnPlanPill, { useClearTurnPlanOnSettle } from './TurnPlanPill';
 import { getActiveUsername } from '../../utils/activeUser';
 import { getPaperAccount } from '../../services/paper/PaperBrokerService';
 
-/** The running-turn identity moved beside the orchestrator that mints it
- *  (services/trade/chatTurnRunner); re-exported so the canvas owner
- *  (TradeView) keeps importing it from here. */
-export type { PanelTurnContext };
-/** Test hooks that moved with their caches — same names, same importers. */
-export { __clearPacketCacheForTests } from '../../services/trade/chatTurnRunner';
+/** Test hook, kept here for the panel's tests. */
 export { __clearProposalStateForTests } from './panels/ChatTranscriptList';
 
 interface TradeChatPanelProps {
@@ -529,7 +526,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // conversation plus the row that has no counterpart yet: the answer
     // currently streaming, which joins `messages` only once it settles.
     //
-    // ONE merge — `entriesForSession` in `services/trade/chatSessions.ts` — is
+    // ONE merge — `entriesForSession` in `services/trade/chatThread.ts` — is
     // imported by BOTH readers: this render and the model's own history in
     // `chatTurnRunner`. That is the point: if the trader and the bot could read
     // two different conversations, the store cut would have moved the split

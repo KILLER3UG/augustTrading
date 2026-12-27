@@ -98,6 +98,8 @@ export const testExchangeConnection = async (
     if (!bridge) throw new Error('Desktop app required to test exchange connections.');
     const res = await bridge.testConnection(connectionId);
     if (!res.ok || !res.snapshot) throw new Error(res.error || 'Connection test failed');
+    // Lazy: the risk card loads this service at startup, and only a sync needs it.
+    await (await import('./closedFillSync')).syncClosedFills(res.snapshot);
     return res.snapshot;
 };
 

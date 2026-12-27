@@ -254,6 +254,7 @@ pub fn run() {
             commands::provider::provider_chat,
             commands::provider::provider_cancel,
             commands::provider::provider_discover,
+            commands::cli_provider::cli_provider_detect,
             commands::local_models::local_models_pull,
             commands::local_models::local_models_cancel,
             commands::quant::quant_setup_replay,

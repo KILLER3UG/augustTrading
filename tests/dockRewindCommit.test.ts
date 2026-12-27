@@ -75,7 +75,8 @@ after(() => {
 });
 
 const chatStore = await import('../src/services/trade/chatStore');
-const { createChatTurnRunner, __clearPacketCacheForTests } = await import('../src/services/trade/chatTurnRunner');
+const { createChatTurnRunner } = await import('../src/services/trade/chatTurnRunner');
+const { __clearPacketCacheForTests } = await import('../src/services/trade/chatTurn/chartContext');
 const revert = await import('../src/services/trade/turnRevertStore');
 const { parkById, unparkById } = await import('../src/utils/messageVersions');
 const { MessageRole } = await import('../src/types/enums');

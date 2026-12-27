@@ -29,7 +29,7 @@ installWindowShim({ localStorage: storage, animationFrame: true });
 import { executeDeskTool } from '../src/services/analysis/deskTools/executor';
 import { liveMarkForSymbolOf } from '../src/services/analysis/deskTools/internal';
 import type { DeskToolContext } from '../src/services/analysis/deskTools/types';
-import type { ChartSnapshot } from '../src/components/trade/TradingChart';
+import type { ChartSnapshot } from '../src/components/trade/chart/chartTypes';
 import { readSignals } from '../src/services/signals/signalLedger';
 import { publishPaperMark, resetPaperFrameCache } from '../src/services/trade/futuresStreams';
 import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketDataFetch';

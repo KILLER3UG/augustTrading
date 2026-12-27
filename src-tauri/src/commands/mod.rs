@@ -10,6 +10,7 @@ use serde_json::Value;
 
 pub mod agent_bridge;
 pub mod app;
+pub mod cli_provider;
 pub mod crypto;
 pub mod exchange;
 pub mod local_models;

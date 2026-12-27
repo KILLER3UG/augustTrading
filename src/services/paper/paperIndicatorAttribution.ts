@@ -12,6 +12,7 @@ import type {
     TradeIndicatorSnapshot,
     TradeOutcomeAttribution,
 } from '../../types/paper';
+import { EXTREME_FUNDING_THRESHOLD } from './preTradeHooksCore';
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const finitePos = (n: unknown): n is number => finite(n) && n > 0;
@@ -39,6 +40,7 @@ const VOL_TRENDS = ['high', 'low', 'normal'] as const;
 const OBV_TRENDS = ['rising', 'falling', 'flat'] as const;
 const CVD_TRENDS = ['buyers_control', 'sellers_control', 'balanced'] as const;
 const POC_POS = ['above', 'at', 'below'] as const;
+const OI_QUADRANTS = ['new_longs', 'new_shorts', 'short_covering', 'long_liquidation', 'flat'] as const;
 
 /** Safe validator when reloading stored indicator snapshots from disk/JSON. */
 export const sanitizeIndicatorSnapshot = (raw: unknown): TradeIndicatorSnapshot | undefined => {
@@ -75,6 +77,9 @@ export const sanitizeIndicatorSnapshot = (raw: unknown): TradeIndicatorSnapshot 
     const priceVsPoc = pickEnum(r.priceVsPoc, POC_POS);
     const valueAreaPos = pickEnum(r.valueAreaPos, CLOUD_POS);
     const vwapBias = pickEnum(r.vwapBias, TRI_TRENDS);
+    const oiPriceQuadrant = pickEnum(r.oiPriceQuadrant, OI_QUADRANTS);
+    const btcTrend1h = pickEnum(r.btcTrend1h, TRI_TRENDS);
+    const btcTrend4h = pickEnum(r.btcTrend4h, TRI_TRENDS);
 
     return {
         interval,
@@ -125,11 +130,19 @@ export const sanitizeIndicatorSnapshot = (raw: unknown): TradeIndicatorSnapshot 
         ...(Object.keys(tfTrends).length > 0 ? { tfTrends } : {}),
         ...(typeof r.htfAlignedWithSide === 'boolean' ? { htfAlignedWithSide: r.htfAlignedWithSide } : {}),
         ...(finite(r.fundingRate) ? { fundingRate: r.fundingRate } : {}),
+        ...(finite(r.minutesToNextFunding) && r.minutesToNextFunding >= 0 ? { minutesToNextFunding: Math.round(r.minutesToNextFunding) } : {}),
         ...(finitePos(r.oiUsd) ? { oiUsd: r.oiUsd } : {}),
         ...(finite(r.oiChange24hPct) ? { oiChange24hPct: r.oiChange24hPct } : {}),
+        ...(oiPriceQuadrant ? { oiPriceQuadrant } : {}),
         ...(finitePos(r.longShortRatio) ? { longShortRatio: r.longShortRatio } : {}),
         ...(finitePos(r.topTraderRatio) ? { topTraderRatio: r.topTraderRatio } : {}),
         ...(finitePos(r.takerBuySellRatio) ? { takerBuySellRatio: r.takerBuySellRatio } : {}),
+        ...(btcTrend1h ? { btcTrend1h } : {}),
+        ...(btcTrend4h ? { btcTrend4h } : {}),
+        ...(finite(r.btcRsi14) ? { btcRsi14: r.btcRsi14 } : {}),
+        ...(finite(r.btcChange1hPct) ? { btcChange1hPct: r.btcChange1hPct } : {}),
+        ...(finite(r.btcFundingRate) ? { btcFundingRate: r.btcFundingRate } : {}),
+        ...(finite(r.symbolBetaToBtc) && r.symbolBetaToBtc !== 0 ? { symbolBetaToBtc: r.symbolBetaToBtc } : {}),
     };
 };
 
@@ -194,6 +207,11 @@ const HUMAN_TAG: Record<string, string> = {
     low_rvol_entry: 'Thin volume',
     tight_stop_under_1atr: 'Tight stop (<1 ATR)',
     crowded_funding_against: 'Crowded funding',
+    funding_imminent_against: 'Funding print imminent',
+    btc_tide_aligned: 'BTC tide aligned',
+    btc_tide_against: 'Counter BTC tide',
+    oi_build_confirmation: 'OI build confirmed',
+    squeeze_exhaustion_entry: 'Squeeze unwind entry',
     obv_divergence_with_side: 'OBV div with side',
     obv_divergence_against: 'OBV div against',
     rsi_divergence_with_side: 'RSI div with side',
@@ -255,9 +273,24 @@ export const analyzeTradeOutcomePatterns = (
             tags.push('tight_stop_under_1atr');
         }
         if (finite(e.fundingRate)) {
-            if ((long && e.fundingRate >= 0.0005) || (!long && e.fundingRate <= -0.0005)) {
+            if ((long && e.fundingRate >= EXTREME_FUNDING_THRESHOLD) || (!long && e.fundingRate <= -EXTREME_FUNDING_THRESHOLD)) {
                 tags.push('crowded_funding_against');
             }
+            if (finite(e.minutesToNextFunding) && e.minutesToNextFunding <= 30
+                && ((long && e.fundingRate >= 0.0003) || (!long && e.fundingRate <= -0.0003))) {
+                tags.push('funding_imminent_against');
+            }
+        }
+        const btcDirs = [e.btcTrend1h, e.btcTrend4h].filter((d): d is 'bullish' | 'bearish' | 'neutral' => Boolean(d));
+        const positiveBtcBeta = e.symbolBetaToBtc === undefined || e.symbolBetaToBtc > 0;
+        if (btcDirs.length > 0 && positiveBtcBeta) {
+            if (btcDirs.includes(favDir) && !btcDirs.includes(oppDir)) tags.push('btc_tide_aligned');
+            else if (btcDirs.includes(oppDir) && !btcDirs.includes(favDir)) tags.push('btc_tide_against');
+        }
+        if ((long && e.oiPriceQuadrant === 'new_longs') || (!long && e.oiPriceQuadrant === 'new_shorts')) {
+            tags.push('oi_build_confirmation');
+        } else if ((long && e.oiPriceQuadrant === 'short_covering') || (!long && e.oiPriceQuadrant === 'long_liquidation')) {
+            tags.push('squeeze_exhaustion_entry');
         }
         if (e.obvDivergence === favDir) tags.push('obv_divergence_with_side');
         else if (e.obvDivergence === oppDir) tags.push('obv_divergence_against');
