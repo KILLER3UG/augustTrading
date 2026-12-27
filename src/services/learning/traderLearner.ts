@@ -3,14 +3,14 @@
  * working, making every collaboration the start of the next one" loop, for
  * trading. Every couple of Chart AI sessions it makes ONE independent LLM
  * call over the recent conversations and distills DURABLE facts about the
- * TRADER (not the market) into profileMemory:
+ * TRADER (not the market) into `facts/`:
  *
  *   • preferred symbols / timeframes / session times
  *   • risk habits (sizing, stop discipline, leverage comfort)
  *   • recurring mistakes the user themselves keeps making
  *   • strategy preferences and how they like answers delivered
  *
- * profileMemory's slug-upsert means a refined habit UPDATES its entry rather
+ * Saving under the same slug means a refined habit UPDATES its entry rather
  * than duplicating, and the always-loaded index means the very next session
  * starts with everything learned so far. Entries are tagged source:'auto',
  * visible (AUTO badge) and forgettable in Settings → Assistant memory —
@@ -26,11 +26,10 @@ import { extractAndParseJson } from '../../utils/jsonUtils';
 import { isRecord } from '../../utils/isRecord';
 import { z } from 'zod';
 import { getActiveUsername } from '../../utils/activeUser';
-import {
-    listProfileMemories, normalizeKind, slugify,
-    buildProfileMemoryIndex, type ProfileMemoryKind,
-} from './profileMemory';
-import { rememberWithConsolidation } from './profileMemoryConsolidation';
+import { normalizeKind, slugify, type ProfileMemoryKind } from './facts/fact';
+import { buildProfileMemoryIndex } from './facts/factIndex';
+import { listProfileMemories } from './facts/readFacts';
+import { rememberWithConsolidation } from './facts/consolidateFacts';
 import { memoryEntryLabel } from './memoryTopics';
 import { getUserProfile } from '../infrastructure/dbService';
 import { checkProfileBiasPromotionEligibility } from './candidateRuleLoop';
@@ -100,7 +99,7 @@ const LEARNER_PROMPT = (transcript: string, existingIndex: string): string => [
 ].join('\n');
 
 /** One learner pass: distill durable trader facts from recent sessions into
- *  profileMemory. Returns how many entries were written. Never throws. */
+ *  `facts/`. Returns how many entries were written. Never throws. */
 export const runTraderLearner = async (
     username: string,
     config: ProviderConfig,

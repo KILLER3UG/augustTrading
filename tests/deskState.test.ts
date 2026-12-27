@@ -187,7 +187,7 @@ describe('desk_state', () => {
     it('a correction waiting on a private note does not name it, and on another note does', async () => {
         const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
         const { getMemoryFiles } = await import('../src/services/learning/notebook/notebookState');
-        const facts = await import('../src/services/learning/profileMemory');
+        const facts = await import('../src/services/learning/facts/writeFacts');
         localStorage.setItem('harness_settings_v1', JSON.stringify({ sensitiveMemoryEnabled: true }));
         await initMemoryFiles(getActiveUsername());
         for (const [slug, sensitive] of [['divorce-costs', true], ['likes-retests', false]] as const) {

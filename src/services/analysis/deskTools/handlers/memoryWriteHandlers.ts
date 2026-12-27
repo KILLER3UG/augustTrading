@@ -23,7 +23,8 @@ export async function runMemoryWriteTool(call: DeskToolCall, context: DeskToolCo
                 // duplicates. The index rides every system prompt, so the model
                 // already sees what exists before choosing slug vs new.
                 try {
-                    const { normalizeKind, normalizeSubject, slugify, flushProfileMemoryWrites } = await import('../../../learning/profileMemory');
+                    const { normalizeKind, normalizeSubject, slugify } = await import('../../../learning/facts/fact');
+                    const { flushProfileMemoryWrites } = await import('../../../learning/facts/factStore');
                     const kind = normalizeKind(call.arguments.kind);
                     if (!kind) {
                         return rejectedResult(call, 'remember rejected: kind must be user | feedback | project | reference');
@@ -82,7 +83,8 @@ export async function runMemoryWriteTool(call: DeskToolCall, context: DeskToolCo
                     // and its legacy alias `remember` so neither path can
                     // bypass near-duplicate refusal under a fresh slug.
                     {
-                        const { getProfileMemory, findSimilarMemory } = await import('../../../learning/profileMemory');
+                        const { getProfileMemory } = await import('../../../learning/facts/readFacts');
+                        const { findSimilarMemory } = await import('../../../learning/facts/searchFacts');
                         if (!getProfileMemory(slug, getActiveUsername())) {
                             const dup = findSimilarMemory(
                                 { title: asString(call.arguments.title) || asString(call.arguments.name) || undefined, description, body },
@@ -96,7 +98,7 @@ export async function runMemoryWriteTool(call: DeskToolCall, context: DeskToolCo
                             }
                         }
                     }
-                    // Tag the writer: profileMemory's convention is that MODEL
+                    // Tag the writer: the convention is that MODEL
                     // writes carry source:'model' — without it, human/user and
                     // model entries were indistinguishable in the notebook.
                     // The chat agent may only write 'stated' facts; 'observed'
@@ -116,7 +118,7 @@ ${body}`);
                         : undefined;
                     const ifVersionRaw = call.arguments.if_version;
                     const ifVersion = typeof ifVersionRaw === 'number' ? ifVersionRaw : undefined;
-                    const { rememberWithConsolidation } = await import('../../../learning/profileMemoryConsolidation');
+                    const { rememberWithConsolidation } = await import('../../../learning/facts/consolidateFacts');
                     const consolidated = await rememberWithConsolidation(
                         {
                             slug, description, kind, body, source: 'model', ifVersion,
@@ -176,7 +178,8 @@ ${body}`);
                 break;
             }
             case 'read_memory': case 'memory_read': {
-                const { listProfileMemories, getProfileMemory, subjectOf } = await import('../../../learning/profileMemory');
+                const { subjectOf } = await import('../../../learning/facts/fact');
+                const { listProfileMemories, getProfileMemory } = await import('../../../learning/facts/readFacts');
                 const raw = call.arguments.slugs;
                 const slugs: string[] = Array.isArray(raw) ? raw.map(String) : (raw ? [String(raw)] : []);
                 // The search/index arm: no slugs means ANSWER A QUESTION, not
@@ -187,8 +190,9 @@ ${body}`);
                 const kind = asString(call.arguments.kind).trim();
                 const wantsBrowse = slugs.length === 0 || slugs.includes('all');
                 if (query || section || kind || (wantsBrowse && call.name === 'memory_read')) {
-                    const { searchProfileMemories, normalizeKind } = await import('../../../learning/profileMemory');
-                    const { memorySectionOf: sectionOf } = await import('../../../learning/memorySections');
+                    const { normalizeKind } = await import('../../../learning/facts/fact');
+                    const { searchProfileMemories } = await import('../../../learning/facts/searchFacts');
+                    const { memorySectionOf: sectionOf } = await import('../../../learning/facts/factSections');
                     const includeBody = call.arguments.include_body === true || slugs.includes('all');
                     const limit = Number.isFinite(Number(call.arguments.limit)) ? Number(call.arguments.limit) : undefined;
                     const hits = searchProfileMemories({
@@ -257,7 +261,8 @@ ${body}`);
                 break;
             }
             case 'memory_update': {
-                const { updateProfileMemory, flushProfileMemoryWrites } = await import('../../../learning/profileMemory');
+                const { flushProfileMemoryWrites } = await import('../../../learning/facts/factStore');
+                const { updateProfileMemory } = await import('../../../learning/facts/writeFacts');
                 const slug = asString(call.arguments.slug).trim();
                 const modeRaw = asString(call.arguments.mode).trim();
                 const mode = (['replace', 'append', 'patch'] as const).find(m => m === modeRaw);
@@ -330,7 +335,9 @@ ${body}`);
                 break;
             }
             case 'forget': case 'memory_delete': {
-                const { forgetProfileMemory, getProfileMemory, flushProfileMemoryWrites } = await import('../../../learning/profileMemory');
+                const { flushProfileMemoryWrites } = await import('../../../learning/facts/factStore');
+                const { getProfileMemory } = await import('../../../learning/facts/readFacts');
+                const { forgetProfileMemory } = await import('../../../learning/facts/writeFacts');
                 const { explicitlyRequestedDelete } = await import('../../../../utils/memoryWriteFilters');
                 const slug = asString(call.arguments.slug);
                 const entry = slug ? getProfileMemory(slug, getActiveUsername()) : undefined;

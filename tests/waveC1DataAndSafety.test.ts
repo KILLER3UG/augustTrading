@@ -208,7 +208,7 @@ test('memory_update enforces the privacy filter and the sensitive-memory switch'
     });
     const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
     await initMemoryFiles(user);
-    const mem = await import('../src/services/learning/profileMemory');
+    const mem = await import('../src/services/learning/facts/writeFacts');
     const settings = await import('../src/utils/harnessSettings');
     settings.saveHarnessSettings({ sensitiveMemoryEnabled: false });
 

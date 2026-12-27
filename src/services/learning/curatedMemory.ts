@@ -8,7 +8,7 @@
  *                Market lessons are NOT here: the desk review writes
  *                them from the graded record (learning/deskReview).
  *
- * WHY A SECOND STORE NEXT TO profileMemory. profileMemory is the open
+ * WHY A SECOND STORE NEXT TO `facts/`. That one is the open
  * collaboration-facts ledger (unbounded rows, indexed per prompt). These two
  * are the Hermes-style FROZEN-SNAPSHOT files: a fixed, tightly capped summary
  * captured ONCE per session into the system prompt so the KV cache never sees

@@ -225,7 +225,7 @@ const SECTIONS: Record<string, Section> = {
                 import('./riskChangeProposal'), import('./aiSettingProposal'), import('./strategyActivation'), import('./settlementCorrection'),
                 import('./tradeActionProposal'), import('./sessionPlan'), import('../selfMod/harnessOptimization'),
                 import('../learning/candidateRuleLoop'), import('../learning/memoryAmendments'), import('../tools/toolForge'),
-                import('../learning/notebook/notebookState'), import('../learning/profileMemory'),
+                import('../learning/notebook/notebookState'), import('../learning/facts/readFacts'),
             ]);
             const { files, folders } = notebook.getMemoryFiles();
             const noteName = (fileId: string): string => {
@@ -256,7 +256,7 @@ const SECTIONS: Record<string, Section> = {
         about: 'what August and outside agents changed on their own, newest first',
         files: user => [`autonomy_ledger_v1_${user}`],
         rows: async (user) => {
-            const [{ listAutonomyRecords }, { getProfileMemory }] = await Promise.all([import('./autonomyLedger'), import('../learning/profileMemory')]);
+            const [{ listAutonomyRecords }, { getProfileMemory }] = await Promise.all([import('./autonomyLedger'), import('../learning/facts/readFacts')]);
             return newestFirst(await listAutonomyRecords(user), r => r.at)
                 .map(r => ({ at: iso(r.at), by: r.subsystem, what: aboutNote(r.undo, slug => getProfileMemory(slug, user)) ?? r.summary, ...(r.undoneAt ? { undoneAt: iso(r.undoneAt) } : {}) }));
         },

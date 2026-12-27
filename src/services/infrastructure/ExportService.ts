@@ -247,7 +247,7 @@ const redactForgedTools = (value: unknown): unknown => {
  * Preferences abstraction — verified at each writer, not inferred from the
  * allow-list:
  *
- *   profile_memory_v1_<user>      services/learning/profileMemory.ts:80
+ *   profile_memory_v1_<user>      services/learning/facts/migrateFacts.ts
  *   learning_rules_v2_<user>      services/infrastructure/StorageService.ts:36,97
  *   agents_{bots,groups,teams}_v1_<user>  services/agents/agentRoster.ts:120
  *   model_performance_data        services/backtesting/ModelPerformanceService.ts:315

@@ -1,6 +1,6 @@
 /**
  * memoryCrossCheckCore — the read-only overlap report between the fact store
- * (`profileMemory`, one fact per notebook `facts/` file) and the two bounded
+ * (`facts/`, one fact per notebook `facts/` file) and the two bounded
  * curated files (`USER.md` / `MEMORY.md`).
  *
  * There is deliberately NO eviction and NO write: the two stores have different

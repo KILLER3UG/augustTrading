@@ -18,7 +18,7 @@ import { writeModelNote } from '../src/services/learning/notebook/modelNotes';
 import { buildNotebookMapMarkdown, getMemoryFilesIndex } from '../src/services/learning/notebook/notebookMap';
 import { getMemoryFiles } from '../src/services/learning/notebook/notebookState';
 import { buildNotebookTopicsIndex } from '../src/services/learning/memoryTopics';
-import { forgetProfileMemory, rememberProfileMemory } from '../src/services/learning/profileMemory';
+import { forgetProfileMemory, rememberProfileMemory } from '../src/services/learning/facts/writeFacts';
 
 const HIDDEN = /zqx/i;
 const ORDINARY = /likes-retests/;

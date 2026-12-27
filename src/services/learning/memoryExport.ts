@@ -10,9 +10,9 @@
  * Pure: it takes the entries and returns bytes. The caller owns the download.
  */
 
-import type { ProfileMemoryEntry } from './profileMemory';
+import type { ProfileMemoryEntry } from './facts/fact';
 import { memoryEntryTitle } from './memoryTopics';
-import { memorySectionOf, orderMemorySections } from './memorySections';
+import { memorySectionOf, orderMemorySections } from './facts/factSections';
 import { phtDayKey } from '../../utils/timezone';
 
 const updatedIso = (entry: ProfileMemoryEntry): string => {

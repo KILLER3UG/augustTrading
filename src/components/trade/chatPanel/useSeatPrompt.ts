@@ -16,7 +16,8 @@ import { storageService } from '../../../services/infrastructure/StorageService'
 import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '../../../services/learning/curatedMemory';
 import { getMemoryFiles } from '../../../services/learning/notebook/notebookState';
 import { buildNotebookTopicsIndex } from '../../../services/learning/memoryTopics';
-import { buildProfileMemoryIndex, listProfileMemories } from '../../../services/learning/profileMemory';
+import { buildProfileMemoryIndex } from '../../../services/learning/facts/factIndex';
+import { listProfileMemories } from '../../../services/learning/facts/readFacts';
 import { skillIndexRows, usableSkillRows } from '../../../services/learning/skills/skillIndex';
 import { contentVersion } from '../../../services/learning/skills/skillMarkdown';
 import { promptSkillRows } from '../../../services/learning/skills/skillStatus';

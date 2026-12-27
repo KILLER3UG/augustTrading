@@ -529,7 +529,7 @@ and `strategies`. The folder is the write scope, not the model's choice:
 
 | folder | owner / writer | what the next prompt may see |
 |---|---|---|
-| `profile` | `syncProfileMemory` (`src/services/learning/notebook/profileNote.ts › syncProfileMemory`) from the saved profile | the profile memory index (`buildProfileMemoryIndex`, `src/services/learning/profileMemory.ts › INDEX_LINE_MAX`) |
+| `profile` | `syncProfileMemory` (`src/services/learning/notebook/profileNote.ts › syncProfileMemory`) from the saved profile | the profile memory index (`buildProfileMemoryIndex`, `src/services/learning/facts/factIndex.ts › buildProfileMemoryIndex`) |
 | `trader-diary` | the trader and diary appends | free prose; not a generated index |
 | `rules` | the seed `risk-rules.md` plus trader edits | `riskRulesBlock`; the model treats each line as binding |
 | `skills` | `writeSkillFile` — the desk's `skill_write` or the trader's library | the skills index / recall tool (G.3) |
@@ -569,7 +569,7 @@ reaching disk. Backup/export carries the notebook with the profile
 Three derived memories sit beside the notebook:
 
 - **Profile memory** — `syncProfileMemory` copies the saved profile into the
-  `profile` folder, and `buildProfileMemoryIndex` (`src/services/learning/profileMemory.ts › INDEX_LINE_MAX`) renders
+  `profile` folder, and `buildProfileMemoryIndex` (`src/services/learning/facts/factIndex.ts › buildProfileMemoryIndex`) renders
   the index injected into a turn.
 - **Global memory** — `buildGlobalMemoryIndex` (`src/utils/memoryUtils.ts › buildGlobalMemoryIndex`) renders
   `familyPerformance`, `userPreferences` and `globalCorrections`. The frozen
@@ -600,7 +600,7 @@ zero.
 where the spec and the code disagreed):
 
 - **Forget deletes the line and anything derived SOLELY from it** —
-  `forgetProfileMemory src/services/learning/profileMemory.ts › forgetProfileMemory` returns
+  `forgetProfileMemory src/services/learning/facts/writeFacts.ts › forgetProfileMemory` returns
   `{ gone, removed, carried }`, not a boolean, because the honest answer can be
   "more than the one you named". A row goes with the forgotten slug only when its
   `derivedFrom` list resolves entirely to slugs this delete already dooms, and the
@@ -608,16 +608,16 @@ where the spec and the code disagreed):
   fall. A merge survivor keeps its facts (it was built from more than one line)
   and keeps its absorbed history, because that list is provenance, not a live
   dependency. What makes `derivedFrom` exist is the consolidation merge
-  (`src/services/learning/profileMemoryConsolidation.ts › rememberWithConsolidation`), which records the inputs it absorbed
+  (`src/services/learning/facts/consolidateFacts.ts › rememberWithConsolidation`), which records the inputs it absorbed
   before retiring them — and retires them through
-  `retireMergedMemory src/services/learning/profileMemory.ts › forgetProfileMemory`, NOT through the
+  `retireMergedMemory src/services/learning/facts/writeFacts.ts › retireMergedMemory`, NOT through the
   trader-facing forget: the survivor's list names those very slugs, so cascading
   there would delete the merged row moments after writing it. The desk tool's
   receipt prints `alsoRemoved` / `itAlsoCarried`, and the Settings memory list
   (`src/components/settings/ProfileMemoryCard.tsx › ProfileMemoryCard`) says the same in a `role="status"` line, so a
   delete that took two rows never looks like a delete that took one.
 - **Record shape** — the entry interface
-  (`ProfileMemoryEntry src/services/learning/profileMemory.ts › ProfileMemoryKind`)
+  (`ProfileMemoryEntry src/services/learning/facts/fact.ts › ProfileMemoryEntry`)
   carries, besides its slug, description, kind and body: `version` (the
   optimistic lock, absent on legacy rows reads 1), the provenance tag (stated =
   the trader said it — the only tag the save tool writes; observed and inferred
@@ -629,11 +629,11 @@ where the spec and the code disagreed):
   `subject` is whose or what the claim concerns (profile, preference, topic,
   area, person) — a different question from which kind wrote it, and derived
   from that kind for rows that predate the field, so no record is about nothing:
-  `subjectOf src/services/learning/profileMemory.ts › subjectOf`
+  `subjectOf src/services/learning/facts/fact.ts › subjectOf`
 
   `sourceSession` is the conversation the fact was heard in — a fact the trader
   cannot place is a fact they cannot audit.
-  `rememberProfileMemory src/services/learning/profileMemory.ts › RememberResult`
+  `rememberProfileMemory src/services/learning/facts/writeFacts.ts › RememberResult`
   takes `if_version` and refuses a mismatched write by returning the row that IS
   stored, so the seat merges and retries in the same turn.
 - **Write filters** — `filterMemoryWrite` (`src/utils/memoryWriteFilters.ts › filterMemoryWrite`)
@@ -704,11 +704,11 @@ where the spec and the code disagreed):
 - **The fact store does not evict** — the old `entries.slice(-40)` write silently
   dropped the oldest fact while the tool answered `saved: true`. The entry cap is
   gone: `rememberProfileMemory`
-  (`src/services/learning/profileMemory.ts › rememberProfileMemory`) writes what it
+  (`src/services/learning/facts/writeFacts.ts › rememberProfileMemory`) writes what it
   is given, and `profileMemoryPressure`
-  (`src/services/learning/profileMemory.ts › profileMemoryPressure`) reports a soft
+  (`src/services/learning/facts/readFacts.ts › profileMemoryPressure`) reports a soft
   count so a person can merge or forget. Explicit consolidation
-  (`src/services/learning/profileMemoryConsolidation.ts › rememberWithConsolidation`)
+  (`src/services/learning/facts/consolidateFacts.ts › rememberWithConsolidation`)
   can merge on request; it is never the price of a normal write.
 - **One write path checks the document** — `writeSkillFile`
   (`src/services/learning/skills/writeSkill.ts › writeSkillFile`) refuses a
@@ -751,7 +751,7 @@ where the spec and the code disagreed):
   (`~bun, package manager`) when it has them, because a slug is the store's
   naming and the trader's word is the one that decides relevance; the
   description gives up exactly what the aliases take
-  (`INDEX_ALIAS_MAX src/services/learning/profileMemory.ts › retireMergedMemory`), so the row count
+  (`src/services/learning/facts/factIndex.ts › buildProfileMemoryIndex`), so the row count
   and the line cap keep their measured cost. The recall-side half of the same
   rule is in the prompt: a reply never volunteers a sensitive detail (health,
   money, identity) or a fact about another person unless the trader is asking

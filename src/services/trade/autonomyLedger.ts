@@ -120,12 +120,12 @@ export const undoAutonomyRecord = async (
     const undo = record.undo!;
     switch (undo.kind) {
         case 'memory-forget': {
-            const { forgetProfileMemory } = await import('../learning/profileMemory');
+            const { forgetProfileMemory } = await import('../learning/facts/writeFacts');
             forgetProfileMemory(undo.slug, username, 'model');
             break;
         }
         case 'memory-restore': {
-            const { rememberProfileMemory } = await import('../learning/profileMemory');
+            const { rememberProfileMemory } = await import('../learning/facts/writeFacts');
             const e = undo.entry;
             rememberProfileMemory({
                 slug: e.slug, name: e.name, title: e.title,
@@ -135,8 +135,8 @@ export const undoAutonomyRecord = async (
             break;
         }
         case 'memory-update': {
-            const { updateProfileMemory } = await import('../learning/profileMemory');
-            const { getProfileMemory } = await import('../learning/profileMemory');
+            const { updateProfileMemory } = await import('../learning/facts/writeFacts');
+            const { getProfileMemory } = await import('../learning/facts/readFacts');
             const current = getProfileMemory(undo.slug, username);
             updateProfileMemory({
                 slug: undo.slug,

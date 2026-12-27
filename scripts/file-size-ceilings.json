@@ -44,7 +44,6 @@
   "src/services/learning/curatedMemory.ts": 725,
   "src/services/learning/distilledMemory.ts": 486,
   "src/services/learning/memoryDream.ts": 706,
-  "src/services/learning/profileMemory.ts": 1155,
   "src/services/learning/trainingCapture.ts": 571,
   "src/services/market/setupReplayCore.ts": 457,
   "src/services/providers/GenericAnalysisService.ts": 1109,

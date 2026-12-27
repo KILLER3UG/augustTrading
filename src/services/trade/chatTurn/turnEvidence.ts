@@ -10,7 +10,7 @@ import { listDeclines } from '../declineLog';
 import { readSignals } from '../../signals/signalLedger';
 import { autopsyRowsFromSignals, classifyUtcSession } from '../../learning/executionAutopsyCore';
 import { getCachedCuratedMemorySnapshot } from '../../learning/curatedMemory';
-import { listProfileMemories } from '../../learning/profileMemory';
+import { listProfileMemories } from '../../learning/facts/readFacts';
 import { skillFormatIssues } from '../../../utils/skillFrontmatter';
 import type { ChatTurnRunnerDeps } from './runnerDeps';
 

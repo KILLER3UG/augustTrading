@@ -121,7 +121,8 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
     const undoMemory = (slug: string): void => {
         void (async () => {
             try {
-                const { forgetProfileMemory, flushProfileMemoryWrites } = await import('../../services/learning/profileMemory');
+                const { flushProfileMemoryWrites } = await import('../../services/learning/facts/factStore');
+                const { forgetProfileMemory } = await import('../../services/learning/facts/writeFacts');
                 const removed = forgetProfileMemory(slug, getActiveUsername()).gone;
                 if (removed && (await flushProfileMemoryWrites()).ok) {
                     window.dispatchEvent(new Event('august-profile-memory'));

@@ -211,7 +211,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
 
     it('memory tools persist, dedupe, and reload into the frozen prompt index', async () => {
         const { executeDeskTools } = await import('../src/services/analysis/DeskToolsService');
-        const { buildProfileMemoryIndex } = await import('../src/services/learning/profileMemory');
+        const { buildProfileMemoryIndex } = await import('../src/services/learning/facts/factIndex');
 
         const addCall = {
             id: 'm1', name: 'memory_add',

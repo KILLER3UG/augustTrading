@@ -1,4 +1,4 @@
-import { purgeDeletedProfileMemories } from './profileMemory';
+import { purgeDeletedProfileMemories } from './facts/writeFacts';
 /**
  * memoryHygiene — the weekly notebook maintenance pass.
  *
@@ -96,7 +96,7 @@ export const runMemoryHygiene = async (
         // both; nothing is merged or deleted automatically.
         try {
             const [{ listProfileMemories }, { getCuratedMemoryText }, crossCheck] = await Promise.all([
-                import('./profileMemory'),
+                import('./facts/readFacts'),
                 import('./curatedMemory'),
                 import('./memoryCrossCheckCore'),
             ]);

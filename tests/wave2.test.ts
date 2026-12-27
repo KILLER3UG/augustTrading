@@ -66,7 +66,11 @@ describe('Wave 2 invariants', () => {
 
     // ── (b) bi-temporal rows filtered from model reads ───────────────────────
     it('an invalidated/superseded row is filtered from model reads but stays on the row', async () => {
-        const pm = await import('../src/services/learning/profileMemory');
+        const pm = {
+            ...await import('../src/services/learning/facts/factStore'),
+            ...await import('../src/services/learning/facts/readFacts'),
+            ...await import('../src/services/learning/facts/writeFacts'),
+        };
         const saved = pm.rememberProfileMemory({
             slug: 'w2-superseded', name: 'w2-superseded',
             description: 'Old fact that a merge absorbs',
@@ -95,7 +99,7 @@ describe('Wave 2 invariants', () => {
         assert.equal(idx, undefined, 'model reads never see it');
         // The row's stamps survive the markdown round-trip — flush the
         // debounced fact writes, then read the raw store.
-        await (pm as unknown as { flushProfileMemoryWrites: () => Promise<unknown> }).flushProfileMemoryWrites();
+        await pm.flushProfileMemoryWrites();
         const { getPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
         const store = await getPreferenceObject<{ files?: Array<{ content: string }> }>(`memory_files_v1_${USER}`);
         const raw = JSON.stringify(store);
@@ -105,7 +109,10 @@ describe('Wave 2 invariants', () => {
     });
 
     it('the index builder never serves an invalidated row', async () => {
-        const pm = await import('../src/services/learning/profileMemory');
+        const pm = {
+            ...await import('../src/services/learning/facts/factIndex'),
+            ...await import('../src/services/learning/facts/writeFacts'),
+        };
         await pm.rememberProfileMemory({
             slug: 'w2-doomed', name: 'w2-doomed',
             description: 'Doomed to invalidation',
@@ -123,15 +130,15 @@ describe('Wave 2 invariants', () => {
         const hs = await import('../src/utils/harnessSettings');
         hs.saveHarnessSettings({ ...hs.getHarnessSettings(), riskConstitution: 'Max 2 positions. No trades before red-folder news.' });
         assert.equal(hs.getHarnessSettings().riskConstitution, 'Max 2 positions. No trades before red-folder news.');
-        // The autonomous writers' store (profileMemory) never imports harnessSettings:
+        // The autonomous writers' store (learning/facts) never imports harnessSettings:
         // the only harnessSettings import in the memory writer chain is sensitiveMemoryEnabled
-        // (a read), and nothing in profileMemory/trajectoryExport writes `harness_settings_v1`.
+        // (a read), and nothing in learning/facts or trajectoryExport writes `harness_settings_v1`.
         const { getPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
         const harnessRaw = await getPreferenceObject('harness_settings_v1');
         assert.ok(harnessRaw, 'harness settings exist');
         // And the autonomy engine's own writers never touch this key: the ledger
         // and settings keys are namespaced apart by construction.
-        const pmMod = await import('../src/services/learning/profileMemory');
+        const pmMod = await import('../src/services/learning/facts/writeFacts');
         const src = 'x'; // source-level check is done below via the export surface
         void src;
         // Roundtrip the constitution back off.

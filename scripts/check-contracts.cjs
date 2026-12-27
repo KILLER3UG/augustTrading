@@ -22,7 +22,7 @@
  *  13. src/services/analysis/DeskToolsService.ts — the desk tool budget (O-17):
  *      the initial set is a real subset, a restricted seat has nothing to load,
  *      a text-protocol turn never defers, and the catalogue covers the rest
- *  15. src/services/learning/profileMemory.ts — soft delete/undo, stale writes
+ *  15. src/services/learning/facts — soft delete/undo, stale writes
  *      and observed-never-instructions, against a real localStorage shim
  *  16. src/services/trade/tradeChatContext.ts — the skills index is a plain
  *      slug + description list, with no lifecycle words
@@ -209,6 +209,11 @@ const SKILL_MODULES = ['skillMarkdown', 'skillFiles', 'skillIndex', 'skillDuplic
 const SKILLS = Object.fromEntries(SKILL_MODULES.map(name => [name, `src/services/learning/skills/${name}.ts`]));
 const skillsOf = bundle => Object.assign({}, ...SKILL_MODULES.map(name => bundle[name]));
 const loadSkills = () => Object.assign({}, ...Object.values(SKILLS).map(file => loadModule(file)));
+
+const FACT_MODULES = ['factStore', 'readFacts', 'writeFacts', 'searchFacts', 'factIndex', 'migrateFacts'];
+const FACTS = Object.fromEntries(FACT_MODULES.map(name => [name, `src/services/learning/facts/${name}.ts`]));
+const factsOf = bundle => Object.assign({}, ...FACT_MODULES.map(name => bundle[name]));
+const loadFacts = () => factsOf(loadModule('src/services/learning/facts/fact.ts', FACTS));
 
 const NOTEBOOK_MODULES = ['loadNotebook', 'notebookState', 'modelNotes', 'tradeDiary', 'tradeLessons'];
 const NOTEBOOK = Object.fromEntries(NOTEBOOK_MODULES.map(name => [name, `src/services/learning/notebook/${name}.ts`]));
@@ -1326,8 +1331,8 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     global.window.addEventListener = () => {};
     global.window.removeEventListener = () => {};
 
-    const pm = loadModule('src/services/learning/profileMemory.ts');
-    pm.__clearProfileMemoriesForTests('contract-user');
+    const pm = loadFacts();
+    pm.clearFactsForTests('contract-user');
     const written = pm.rememberProfileMemory({
         description: 'Uses 15m charts',
         kind: 'user',
@@ -1996,7 +2001,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 // ─── 26. the memory page: categories, export and real switches ─────────────
 (() => {
     const me = loadModule('src/services/learning/memoryExport.ts');
-    const sec = loadModule('src/services/learning/memorySections.ts');
+    const sec = loadModule('src/services/learning/facts/factSections.ts');
     const mt = loadModule('src/services/learning/memoryTopics.ts');
     const read = readSource;
     const entry = (slug, description, kind, subject, body, updatedAt) => ({
@@ -2090,7 +2095,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // full dump. These pin the ranked read and the edit contract that replaced
     // blind overwrites.
     {
-        const pm = loadModule('src/services/learning/profileMemory.ts');
+        const pm = loadFacts();
         installStorage();
         const U = 'contract-user';
         pm.rememberProfileMemory({ slug: 'risk-per-trade', title: 'One percent risk', section: 'Risk', kind: 'user', description: 'Maximum risk taken on any single trade', body: 'Never risk more than 1% of the account on one trade.' }, U);
@@ -6668,12 +6673,9 @@ const checkProfileFactFiles = async () => {
 
     const USER = 'facts-contract-user';
     localStorage.setItem('last_active_user', USER);
-    // ONE bundle: profileMemory and the notebook must share a cache, or the
-    // pin measures two stores instead of the one the app has.
-    const both = loadModule('src/services/learning/profileMemory.ts', {
-        ...NOTEBOOK,
-    });
-    const pm = both;
+    // One bundle, so that the facts and the notebook share what is in memory, as they do in the app.
+    const both = loadModule('src/services/learning/facts/fact.ts', { ...FACTS, ...NOTEBOOK });
+    const pm = factsOf(both);
     const mf = notebookOf(both);
 
     const legacy = [
@@ -6751,7 +6753,7 @@ const checkPromptIndexGrants = async () => {
     global.window.removeEventListener = () => {};
     localStorage.setItem('last_active_user', 'grant-user');
 
-    const pm = loadModule('src/services/learning/profileMemory.ts');
+    const pm = loadFacts();
     const desk = loadModule('src/services/analysis/DeskToolsService.ts');
     const tk = loadModule('src/utils/toolKinds.ts');
     pm.rememberProfileMemory({

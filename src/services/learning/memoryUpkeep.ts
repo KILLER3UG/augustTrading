@@ -4,9 +4,8 @@
  */
 import { appendAutonomyRecord } from '../trade/autonomyLedger';
 import { noteProviderError, recordCall, type BackgroundSeat } from '../trade/autonomySettings';
-import {
-    forgetProfileMemory, getProfileMemory, listProfileMemories, updateProfileMemory,
-} from './profileMemory';
+import { getProfileMemory, listProfileMemories } from './facts/readFacts';
+import { forgetProfileMemory, updateProfileMemory } from './facts/writeFacts';
 
 const MAX_CHANGES = 3;
 const MAX_FACTS_SHOWN = 40;
