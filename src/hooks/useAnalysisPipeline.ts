@@ -14,7 +14,6 @@ import { getActiveUsername } from '../utils/activeUser';
 // Analysis / validation / backtesting services
 import type { HybridDataPacket } from '../services/analysis/HybridIntelligenceService';
 import { extractSymbolFromPrompt } from '../services/analysis/MarketDataService';
-import { LabeledMonteCarloResult, type MonteCarloResult } from '../services/analysis/MonteCarloService';
 import type { LiveBacktestResult } from '../services/backtesting/LiveBacktestService';
 import type { SLOptimization } from '../services/backtesting/StopLossOptimizerService';
 
@@ -116,9 +115,7 @@ interface UseAnalysisPipelineParams {
     // From market data:
     currentHybridData: HybridDataPacket | null;
     setCurrentHybridData: (v: HybridDataPacket | null) => void;
-    setLatestMonteCarloResult: (v: MonteCarloResult | null) => void;
     setLatestBacktestResult: (v: LiveBacktestResult | null) => void;
-    setPerAIMonteCarloResults: React.Dispatch<React.SetStateAction<LabeledMonteCarloResult[]>>;
     setCurrentSlOptimization: (v: SLOptimization | null) => void;
     setCurrentSuggestedEntryPrice: (v: number | null) => void;
     setCurrentEntryTimingScore: (v: { score: number; timingQuality: string; suggestedEntry?: { price: number; reason: string } | null } | null) => void;

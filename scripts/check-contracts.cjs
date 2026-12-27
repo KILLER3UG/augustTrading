@@ -3505,7 +3505,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         new Set(registryIds).size === registryIds.length && new Set(ids).size === ids.length);
 
     // O-64's wording pins: the volatility input must be NAMED, never silent.
-    const mc = read('src/services/analysis/MonteCarloService.ts');
+    const mc = read('src/services/analysis/monteCarlo/monteCarloReport.ts');
     ok('monte carlo: the receipt names a MEASURED volatility as measured from the tape',
         mc.includes("'measured from the tape (ATR14)'") && mc.includes("'supplied by the caller'"));
     ok('monte carlo: the tool schema no longer advertises a 2×stop default',
@@ -4726,7 +4726,11 @@ const checkSkillWrites = async () => {
         mmg && JSON.stringify(mmg));
 
     // ─── Wave C: empirical bootstrap, ledger ruin, N_eff, stationary bootstrap, Deribit ──
-    const mcC = loadModule('src/services/analysis/MonteCarloService');
+    const mcC = {
+        ...loadModule('src/services/analysis/monteCarlo/candleResample'),
+        ...loadModule('src/services/analysis/monteCarlo/monteCarloReport'),
+        ...loadModule('src/services/analysis/monteCarlo/ruinRisk'),
+    };
     const jtC = loadModule('src/services/analysis/journalTools');
     const bootTape = [];
     let bootPrice = 100;
@@ -4735,8 +4739,8 @@ const checkSkillWrites = async () => {
         bootTape.push(mk(i * 3600000, bootPrice * 0.999, bootPrice * 1.004, bootPrice * 0.996, bootPrice, 10));
     }
     const bootCfg = { entry: 100, stopLoss: 95, takeProfits: [110], direction: 'Long', numSimulations: 400, maxSteps: 100, seed: 42, candles: bootTape };
-    const bootA = mcC.empiricalBootstrapSimulation(bootCfg);
-    const bootB = mcC.empiricalBootstrapSimulation(bootCfg);
+    const bootA = mcC.simulateFromCandles(bootCfg);
+    const bootB = mcC.simulateFromCandles(bootCfg);
     ok('monte carlo: the empirical bootstrap is deterministic, labeled, and resamples 150 closed bars',
         bootA !== null && bootB !== null && bootA.mode === 'empirical_bootstrap' && bootB.mode === 'empirical_bootstrap'
         && bootA.winRate === bootB.winRate && bootA.cvar95R === bootB.cvar95R && bootA.barsUsed === 150,
@@ -4748,17 +4752,17 @@ const checkSkillWrites = async () => {
         bootA !== null && bootA.pHitTpBeforeSl > 0 && bootA.pHitTpBeforeSl <= 100
         && bootA.expectedBarsToBarrier >= 1 && bootA.tailMaeP95 >= 0 && typeof bootA.cvar95R === 'number');
     ok('monte carlo: under 100 closed bars the empirical bootstrap is REFUSED (null → gbm_fallback/refusal upstream)',
-        mcC.empiricalBootstrapSimulation({ ...bootCfg, candles: bootTape.slice(0, 50) }) === null);
+        mcC.simulateFromCandles({ ...bootCfg, candles: bootTape.slice(0, 50) }) === null);
     const ledgerRs = [];
     for (let i = 0; i < 25; i++) ledgerRs.push(i % 3 === 0 ? -1 : 2);
-    const ruinLedger = mcC.calculateRuinRiskFromSeries(ledgerRs, 10000, 5000, 99);
+    const ruinLedger = mcC.ruinRiskFromTrades(ledgerRs, 10000, 5000, 99);
     ok('ruin: the ledger bootstrap carries the CVaR95 drawdown, the expected max drawdown and the sample count',
         ruinLedger !== null && ruinLedger.mode === 'ledger_bootstrap' && ruinLedger.samples === 25
         && ruinLedger.cvar95DrawdownPct >= ruinLedger.expectedMaxDrawdownPct && ruinLedger.expectedMaxDrawdownPct > 0,
         ruinLedger && JSON.stringify(ruinLedger));
     ok('ruin: under 20 settled outcomes the ledger bootstrap REFUSES (null)',
-        mcC.calculateRuinRiskFromSeries(ledgerRs.slice(0, 19), 10000, 5000, 99) === null
-        && mcC.calculateRuinRiskFromSeries([], 10000, 5000) === null);
+        mcC.ruinRiskFromTrades(ledgerRs.slice(0, 19), 10000, 5000, 99) === null
+        && mcC.ruinRiskFromTrades([], 10000, 5000) === null);
 
     const nEffDisjoint = jtC.computeNEffective([
         { emittedAt: 0, resolvedAt: 100 },
@@ -4834,11 +4838,11 @@ const checkSkillWrites = async () => {
             centered.push(mk(i * 3600000, price * 0.999, price * 1.002, price * 0.998, price, 10));
         }
     }
-    const symMetric = mcC.empiricalBootstrapSimulation({ entry: 100, stopLoss: 95, takeProfits: [105], direction: 'Long', numSimulations: 800, maxSteps: 600, seed: 42, candles: centered });
+    const symMetric = mcC.simulateFromCandles({ entry: 100, stopLoss: 95, takeProfits: [105], direction: 'Long', numSimulations: 800, maxSteps: 600, seed: 42, candles: centered });
     ok('monte carlo: a ZERO-DRIFT tape lands the symmetric +5%/-5% bracket near 50% (42–58%)',
         symMetric !== null && symMetric.pHitTpBeforeSl >= 42 && symMetric.pHitTpBeforeSl <= 58,
         symMetric && `pHitTpBeforeSl=${symMetric.pHitTpBeforeSl}`);
-    const twoToOne = mcC.empiricalBootstrapSimulation({ entry: 100, stopLoss: 95, takeProfits: [110], direction: 'Long', numSimulations: 800, maxSteps: 600, seed: 42, candles: centered });
+    const twoToOne = mcC.simulateFromCandles({ entry: 100, stopLoss: 95, takeProfits: [110], direction: 'Long', numSimulations: 800, maxSteps: 600, seed: 42, candles: centered });
     ok('monte carlo: a ZERO-DRIFT tape lands the 2:1 +10%/-5% bracket near 35% (25–40%) with avgWin below the raw TP',
         twoToOne !== null && twoToOne.pHitTpBeforeSl >= 25 && twoToOne.pHitTpBeforeSl <= 40
         && twoToOne.avgWinPercent > 0 && twoToOne.avgWinPercent < 10,
@@ -4856,13 +4860,13 @@ const checkSkillWrites = async () => {
         sigScaled.meanBlockLength === 3 && sigScaled.available === true && sigScaled.pValue > 0.0005 && sigScaled.pValue < 0.05,
         sigScaled && `p=${sigScaled.pValue} block=${sigScaled.meanBlockLength}`);
 
-    const ruinPenance = mcC.calculateRuinRiskFromSeries(ledgerRs, 10000, 5000, 99);
+    const ruinPenance = mcC.ruinRiskFromTrades(ledgerRs, 10000, 5000, 99);
     ok('ruin: the ledger bootstrap reports the AR(1) rho (clamped) and the Triple-Penance drawdown',
         ruinPenance !== null && ruinPenance.ar1Rho1 !== null && ruinPenance.ar1Rho1 > -0.95 && ruinPenance.ar1Rho1 < 0.95
         && ruinPenance.triplePenanceMaxDdPct > 0 && ruinPenance.triplePenanceMaxDdPct < 100
         && ruinPenance.triplePenanceTimeUnderwaterTrades > 0,
         ruinPenance && JSON.stringify({ rho: ruinPenance.ar1Rho1, dd: ruinPenance.triplePenanceMaxDdPct, uw: ruinPenance.triplePenanceTimeUnderwaterTrades }));
-    const ruinLosers = mcC.calculateRuinRiskFromSeries(ledgerRs.map((_, i) => (i % 5 === 0 ? 1 : -1)), 10000, 5000, 99);
+    const ruinLosers = mcC.ruinRiskFromTrades(ledgerRs.map((_, i) => (i % 5 === 0 ? 1 : -1)), 10000, 5000, 99);
     ok('ruin: a losing ledger has no expected recovery (time underwater null) and still quotes the driftless floor',
         ruinLosers !== null && ruinLosers.triplePenanceTimeUnderwaterTrades === null && ruinLosers.triplePenanceMaxDdPct > 0);
 
@@ -4904,7 +4908,7 @@ const checkSkillWrites = async () => {
         && mixedBaseRate.values.entry_significance.entries === 6,
         JSON.stringify(mixedBaseRate.values));
 
-    const empMd = mcC.monteCarloToMarkdown(bootA, undefined, {
+    const empMd = mcC.monteCarloReport(bootA, undefined, {
         symbol: 'BTCUSDT', direction: 'Long', entry: 100, stopLoss: 95, takeProfits: [110],
         atr: 2, timeframe: '1h', maxSteps: 100, atrSource: 'measured',
     });

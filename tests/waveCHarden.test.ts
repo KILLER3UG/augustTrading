@@ -10,12 +10,10 @@
 // All deterministic (seeded); none touches the network.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    empiricalBootstrapSimulation,
-    calculateRuinRiskFromSeries,
-    monteCarloToMarkdown,
-    runSimulation,
-} from '../src/services/analysis/MonteCarloService';
+import { simulateFromCandles } from '../src/services/analysis/monteCarlo/candleResample';
+import { monteCarloReport } from '../src/services/analysis/monteCarlo/monteCarloReport';
+import { simulateRandomWalk } from '../src/services/analysis/monteCarlo/randomWalk';
+import { ruinRiskFromTrades } from '../src/services/analysis/monteCarlo/ruinRisk';
 import {
     computeNEffective,
     stationaryBootstrapPValue,
@@ -106,7 +104,7 @@ describe('Wave C hardening — empirical bootstrap barrier invariants', () => {
     const tape = centeredTape(220, 0.006, 99);
 
     it('symmetric +5%/-5% zero-drift bracket lands near 50% (42–58%)', () => {
-        const r = empiricalBootstrapSimulation({
+        const r = simulateFromCandles({
             entry: 100, stopLoss: 95, takeProfits: [105], direction: 'Long',
             numSimulations: 2000, maxSteps: 1000, seed: 42, candles: tape,
         });
@@ -116,7 +114,7 @@ describe('Wave C hardening — empirical bootstrap barrier invariants', () => {
     });
 
     it('2:1 +10%/-5% zero-drift bracket lands near 35% (25–40%) with the fee drag below 10%', () => {
-        const r = empiricalBootstrapSimulation({
+        const r = simulateFromCandles({
             entry: 100, stopLoss: 95, takeProfits: [110], direction: 'Long',
             numSimulations: 2000, maxSteps: 1000, seed: 42, candles: tape,
         });
@@ -132,8 +130,8 @@ describe('Wave C hardening — empirical bootstrap barrier invariants', () => {
             entry: 100, stopLoss: 95, takeProfits: [110], direction: 'Long' as const,
             numSimulations: 500, maxSteps: 300, seed: 7, candles: tape,
         };
-        const a = empiricalBootstrapSimulation(cfg);
-        const b = empiricalBootstrapSimulation(cfg);
+        const a = simulateFromCandles(cfg);
+        const b = simulateFromCandles(cfg);
         assert.ok(a !== null && b !== null);
         assert.equal(a.pHitTpBeforeSl, b.pHitTpBeforeSl);
         assert.equal(a.seedUsed, b.seedUsed);
@@ -270,31 +268,30 @@ describe('Wave C hardening — empirical MC receipt drift & O-150 holdout gate',
             if (i > 0) p *= stepFactor * (1 + (i % 2 === 0 ? 0.004 : -0.004));
             downTape.push(bar(i * 3_600_000, p * 1.001, p * 1.005, p * 0.995, p));
         }
-        const emp100 = empiricalBootstrapSimulation({
+        const emp100 = simulateFromCandles({
             entry: 100, stopLoss: 95, takeProfits: [110], direction: 'Long',
             numSimulations: 200, maxSteps: 20, seed: 42, candles: downTape.slice(0, 100),
         });
         assert.ok(emp100 !== null && emp100.mode === 'empirical_bootstrap', '100 closed bars (99 returns) must enter empirical_bootstrap');
         assert.ok(Number.isFinite(emp100.cvar95R), `cvar95R must stay finite even with timeouts: ${emp100.cvar95R}`);
 
-        const emp = empiricalBootstrapSimulation({
+        const emp = simulateFromCandles({
             entry: 100, stopLoss: 95, takeProfits: [110], direction: 'Long',
             numSimulations: 400, maxSteps: 100, seed: 42, candles: downTape,
         });
         assert.ok(emp !== null && emp.tapeDriftPct < -10);
-        const empMd = monteCarloToMarkdown(emp, undefined, {
+        const empMd = monteCarloReport(emp, undefined, {
             symbol: 'BTCUSDT', direction: 'Long', entry: 100, stopLoss: 95, takeProfits: [110],
             atr: 2, timeframe: '1h', maxSteps: 100, atrSource: 'measured',
         });
         assert.ok(!empMd.includes('neutral initial drift'), `empirical receipt must never print neutral initial drift:\n${empMd}`);
         assert.match(empMd, /resampled tape drift -\d+\.\d% over 220 bars/);
 
-        const gbm = runSimulation({
-            entry: 100, stopLoss: 95, takeProfits: [110], explicitTargetsOnly: true,
+        const gbm = simulateRandomWalk({
+            entry: 100, stopLoss: 95, takeProfits: [110],
             direction: 'Long', atr: 2, timeframe: '1h', numSimulations: 400, maxSteps: 100, seed: 42,
         });
-        gbm.mode = 'gbm_fallback';
-        const gbmMd = monteCarloToMarkdown(gbm, undefined, {
+        const gbmMd = monteCarloReport(gbm, undefined, {
             symbol: 'BTCUSDT', direction: 'Long', entry: 100, stopLoss: 95, takeProfits: [110],
             atr: 2, timeframe: '1h', maxSteps: 100, atrSource: 'measured',
         });
@@ -340,7 +337,7 @@ describe('Wave C hardening — ledger ruin AR(1) + triple penance', () => {
     const series = Array.from({ length: 25 }, (_, i) => (i % 3 === 0 ? -1 : 2));
 
     it('reports ar1Rho1 (clamped) and the Triple-Penance drawdown on a positive-edge ledger', () => {
-        const r = calculateRuinRiskFromSeries(series, 10_000, 5_000, 99);
+        const r = ruinRiskFromTrades(series, 10_000, 5_000, 99);
         assert.ok(r !== null && r.mode === 'ledger_bootstrap' && r.samples === 25);
         assert.ok(r.ar1Rho1 !== null && r.ar1Rho1 !== undefined && r.ar1Rho1 > -0.95 && r.ar1Rho1 < 0.95);
         assert.ok((r.triplePenanceMaxDdPct ?? 0) > 0);
@@ -351,14 +348,14 @@ describe('Wave C hardening — ledger ruin AR(1) + triple penance', () => {
 
     it('a losing ledger has no expected recovery (time underwater null) and still quotes a drawdown floor', () => {
         const losers = Array.from({ length: 25 }, (_, i) => (i % 5 === 0 ? 1 : -1));
-        const r = calculateRuinRiskFromSeries(losers, 10_000, 5_000, 99);
+        const r = ruinRiskFromTrades(losers, 10_000, 5_000, 99);
         assert.ok(r !== null);
         assert.equal(r.triplePenanceTimeUnderwaterTrades, null);
         assert.ok((r.triplePenanceMaxDdPct ?? 0) > 0);
     });
 
     it('refuses under 20 samples exactly as before', () => {
-        assert.equal(calculateRuinRiskFromSeries(series.slice(0, 19), 10_000, 5_000, 99), null);
+        assert.equal(ruinRiskFromTrades(series.slice(0, 19), 10_000, 5_000, 99), null);
     });
 
     it('positive AR(1) serial correlation inflates Triple-Penance drawdown vs negative correlation', () => {
@@ -369,8 +366,8 @@ describe('Wave C hardening — ledger ruin AR(1) + triple penance', () => {
             ...Array.from({ length: 12 }, () => -1),
         ];
         const alternating = Array.from({ length: 24 }, (_, i) => (i % 2 === 0 ? 2 : -1));
-        const pos = calculateRuinRiskFromSeries(clustered, 10_000, 2_000, 99);
-        const neg = calculateRuinRiskFromSeries(alternating, 10_000, 2_000, 99);
+        const pos = ruinRiskFromTrades(clustered, 10_000, 2_000, 99);
+        const neg = ruinRiskFromTrades(alternating, 10_000, 2_000, 99);
         assert.ok(pos !== null && neg !== null);
         assert.ok((pos.ar1Rho1 ?? 0) > 0 && (neg.ar1Rho1 ?? 0) < 0);
         assert.ok((pos.triplePenanceMaxDdPct ?? 0) > (neg.triplePenanceMaxDdPct ?? Infinity),
