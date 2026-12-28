@@ -2,6 +2,5 @@
   "src/App.tsx": 876,
   "src/components/journal/TradeLog.tsx": 853,
   "src/components/settings/SettingsMenu.tsx": 916,
-  "src/components/skills/SkillLibrary.tsx": 852,
   "src/services/analysis/marketTools.ts": 2169
 }

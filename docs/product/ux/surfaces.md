@@ -112,7 +112,7 @@ All skills are context, never deterministic predicates, vetoes or confidence cap
 all read that same check.
 
 - **A new skill is born in the format.** The editor opens with the four headings already in the
-  body, and a CREATE is refused while the document is out of format (`SkillLibrary` › `save`). The
+  body, and a CREATE is refused while the document is out of format (`useSkillEditor` › `save`). The
   store stays permissive — the model's `skill_write` path is governed by its own tool description
   and the duplicate scan, and a sectionless create is contract-pinned as legal.
 - **A skill that drifted is repaired, not edited by hand.** The **Format model** picker (the
