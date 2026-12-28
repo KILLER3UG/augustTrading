@@ -236,117 +236,82 @@ pub fn anthropic_cached_system(text: &str) -> Option<Value> {
     }]))
 }
 
-/// Add up to 4 cache marks to an Anthropic body: the last tool, the first and last system block,
-/// and the last message. Marks that are already there stay.
-pub fn apply_anthropic_cache_policy(body: &mut Map<String, Value>) {
-    fn has_cache(v: &Value) -> bool {
-        v.as_object()
-            .and_then(|o| o.get("cache_control"))
-            .is_some_and(|c| !c.is_null())
-    }
-    fn count_caches(v: Option<&Value>) -> usize {
-        v.and_then(Value::as_array)
-            .map(|arr| arr.iter().filter(|b| has_cache(b)).count())
-            .unwrap_or(0)
-    }
+/// Anthropic accepts at most this many cache marks in a request.
+const MAX_CACHE_MARKS: usize = 4;
 
-    let mut existing = count_caches(body.get("tools")) + count_caches(body.get("system"));
-    if let Some(msgs) = body.get("messages").and_then(Value::as_array) {
-        for m in msgs {
-            existing += count_caches(m.get("content"));
-        }
-    }
-    let mut remaining = 4usize.saturating_sub(existing);
+/// Add cache marks to an Anthropic body, up to the limit: the last tool, the first and last system
+/// block, and the last message. Marks that are already there stay and count.
+pub fn apply_anthropic_cache_policy(body: &mut Map<String, Value>) {
+    let messages = body.get("messages").and_then(Value::as_array);
+    let present = count_cache_marks(body.get("tools"))
+        + count_cache_marks(body.get("system"))
+        + messages.into_iter().flatten().map(|m| count_cache_marks(m.get("content"))).sum::<usize>();
+    let mut remaining = MAX_CACHE_MARKS.saturating_sub(present);
     if remaining == 0 {
         return;
     }
 
-    let ephemeral = json!({ "type": "ephemeral" });
+    let last_tool = body.get_mut("tools").and_then(Value::as_array_mut).and_then(|tools| tools.last_mut());
+    if last_tool.is_some_and(add_cache_mark) {
+        remaining -= 1;
+    }
 
-    // 1. Last tool definition
     if remaining > 0 {
-        if let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) {
-            if let Some(last) = tools.last_mut() {
-                if !has_cache(last) {
-                    if let Some(obj) = last.as_object_mut() {
-                        obj.insert("cache_control".to_string(), ephemeral.clone());
-                        remaining -= 1;
-                    }
+        if let Some(blocks) = body.get_mut("system").and_then(as_text_blocks) {
+            for index in [0, blocks.len().saturating_sub(1)] {
+                if remaining > 0 && blocks.get_mut(index).is_some_and(add_cache_mark) {
+                    remaining -= 1;
                 }
             }
         }
     }
 
-    // 2. First and last distinct system blocks
     if remaining > 0 {
-        if let Some(sys_str) = body
-            .get("system")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-        {
-            body.insert(
-                "system".to_string(),
-                json!([{ "type": "text", "text": sys_str, "cache_control": ephemeral.clone() }]),
-            );
-            remaining -= 1;
-        } else if let Some(sys_arr) = body.get_mut("system").and_then(Value::as_array_mut) {
-            let len = sys_arr.len();
-            let indices: &[usize] = match len {
-                0 => &[],
-                1 => &[0],
-                _ => &[0, len - 1],
-            };
-            for &idx in indices {
-                if remaining == 0 {
-                    break;
-                }
-                if !has_cache(&sys_arr[idx]) {
-                    if let Some(obj) = sys_arr[idx].as_object_mut() {
-                        obj.insert("cache_control".to_string(), ephemeral.clone());
-                        remaining -= 1;
-                    }
-                }
-            }
+        if let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) {
+            // The newest message that can still take a mark.
+            messages.iter_mut().rev().any(mark_message);
         }
     }
+}
 
-    // 3. Trailing conversation message
-    if remaining > 0 {
-        if let Some(msgs) = body.get_mut("messages").and_then(Value::as_array_mut) {
-            for msg in msgs.iter_mut().rev() {
-                let Some(msg_obj) = msg.as_object_mut() else {
-                    continue;
-                };
-                if let Some(text) = msg_obj
-                    .get("content")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned)
-                {
-                    msg_obj.insert(
-                        "content".to_string(),
-                        json!([{ "type": "text", "text": text, "cache_control": ephemeral.clone() }]),
-                    );
-                    break;
-                }
-                if let Some(parts) = msg_obj.get_mut("content").and_then(Value::as_array_mut) {
-                    let mark_idx = parts.iter().rposition(|p| {
-                        p.as_object()
-                            .and_then(|o| o.get("type"))
-                            .and_then(Value::as_str)
-                            .is_none_or(|t| t != "thinking" && t != "redacted_thinking")
-                    });
-                    if let Some(idx) = mark_idx {
-                        if !has_cache(&parts[idx]) {
-                            if let Some(part_obj) = parts[idx].as_object_mut() {
-                                part_obj.insert("cache_control".to_string(), ephemeral.clone());
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-        }
+fn has_cache_mark(block: &Value) -> bool {
+    block.get("cache_control").is_some_and(|mark| !mark.is_null())
+}
+
+fn count_cache_marks(blocks: Option<&Value>) -> usize {
+    let blocks = blocks.and_then(Value::as_array);
+    blocks.map_or(0, |blocks| blocks.iter().filter(|block| has_cache_mark(block)).count())
+}
+
+/// Whether the mark was added: not when there is one, or when this is no object.
+fn add_cache_mark(block: &mut Value) -> bool {
+    if has_cache_mark(block) {
+        return false;
     }
+    let Some(block) = block.as_object_mut() else {
+        return false;
+    };
+    block.insert("cache_control".to_string(), json!({ "type": "ephemeral" }));
+    true
+}
+
+/// The blocks of a `system` or `content` field. A plain text becomes one block, because only a block
+/// can have a mark.
+fn as_text_blocks(field: &mut Value) -> Option<&mut Vec<Value>> {
+    if let Some(text) = field.as_str().filter(|text| !text.is_empty()) {
+        *field = json!([{ "type": "text", "text": text }]);
+    }
+    field.as_array_mut()
+}
+
+/// Mark the last block of a message. A thinking block can't have a mark.
+fn mark_message(message: &mut Value) -> bool {
+    let is_thinking = |block: &Value| {
+        matches!(block.get("type").and_then(Value::as_str), Some("thinking" | "redacted_thinking"))
+    };
+    let content = message.as_object_mut().and_then(|message| message.get_mut("content"));
+    content
+        .and_then(as_text_blocks)
+        .and_then(|blocks| blocks.iter_mut().rfind(|block| !is_thinking(block)))
+        .is_some_and(add_cache_mark)
 }

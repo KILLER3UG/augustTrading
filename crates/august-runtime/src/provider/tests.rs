@@ -8,7 +8,7 @@ use tokio::net::TcpListener;
 
 use crate::net::GuardOptions;
 
-use super::answer::extract_stop_reason_from_sse;
+use super::usage::extract_stop_reason_from_sse;
 use super::request::encode_uri_component;
 use super::stream::Utf8StreamDecoder;
 use super::*;

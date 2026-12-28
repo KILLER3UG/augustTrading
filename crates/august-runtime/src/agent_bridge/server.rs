@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::{to_bytes, Body};
+use axum::body::to_bytes;
 use axum::extract::{ConnectInfo, Request, State};
+use axum::http::request::Parts;
 use axum::http::{header, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{json, Value};
@@ -42,125 +43,100 @@ pub(super) struct Endpoint {
     pub port: u16,
 }
 
+/// Why a request is refused.
+type Refusal = (StatusCode, &'static str);
+
 pub(super) async fn handle(State(endpoint): State<Arc<Endpoint>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
-    let remote = parts
-        .extensions
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|info| info.0);
-    if !remote.map(|addr| is_loopback_addr(addr.ip())).unwrap_or(false) {
-        return refuse(body, StatusCode::FORBIDDEN, json!({ "ok": false, "error": "loopback only" })).await;
-    }
-    let host = parts
-        .headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if host != format!("127.0.0.1:{}", endpoint.port) && host != format!("localhost:{}", endpoint.port) {
-        return refuse(body, StatusCode::FORBIDDEN, json!({ "ok": false, "error": "bad host" })).await;
-    }
-    if parts
-        .headers
-        .get(header::ORIGIN)
-        .map(|value| !value.is_empty())
-        .unwrap_or(false)
-    {
-        return refuse(
-            body,
-            StatusCode::FORBIDDEN,
-            json!({ "ok": false, "error": "browser requests are refused" }),
-        )
-        .await;
-    }
-    if parts.method != Method::POST || parts.uri.path() != "/rpc" {
-        return refuse(body, StatusCode::NOT_FOUND, json!({ "ok": false, "error": "POST /rpc" })).await;
-    }
-    let authorization = parts
-        .headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("");
-    let token = authorization.strip_prefix("Bearer ").map(str::trim).unwrap_or("");
-    let config = read_config(&endpoint.config_path);
-    if !config
-        .token
-        .as_deref()
-        .map(|expected| same_secret(token, expected))
-        .unwrap_or(false)
-    {
-        return refuse(
-            body,
-            StatusCode::UNAUTHORIZED,
-            json!({ "ok": false, "error": "bad or missing token — read it from agent-bridge.json" }),
-        )
-        .await;
-    }
-    let permit = match endpoint.in_flight.clone().try_acquire_owned() {
+    let permit = match admit(&endpoint, &parts) {
         Ok(permit) => permit,
-        Err(_) => {
-            return refuse(
-                body,
-                StatusCode::TOO_MANY_REQUESTS,
-                json!({ "ok": false, "error": "too many requests in flight" }),
-            )
-            .await
+        Err(refusal) => {
+            // Read the rest of the body even when refusing. Closing early resets the connection, and
+            // the client would not see the reason.
+            let _ = to_bytes(body, MAX_BODY).await;
+            return refuse(refusal);
         }
     };
-    let bytes = match to_bytes(body, MAX_BODY).await {
-        Ok(bytes) => bytes,
-        Err(_) => return send(StatusCode::PAYLOAD_TOO_LARGE, json!({ "ok": false, "error": "body over 1 MB" })),
+    let Ok(body) = to_bytes(body, MAX_BODY).await else {
+        return refuse((StatusCode::PAYLOAD_TOO_LARGE, "body over 1 MB"));
     };
-    let text = String::from_utf8_lossy(&bytes);
-    let parsed: Value = if text.is_empty() {
-        json!({})
-    } else {
-        match serde_json::from_str(&text) {
-            Ok(value) => value,
-            Err(_) => return send(StatusCode::BAD_REQUEST, json!({ "ok": false, "error": "body is not JSON" })),
-        }
-    };
-    if !parsed.is_object() && !parsed.is_array() {
-        return send(StatusCode::BAD_REQUEST, json!({ "ok": false, "error": "body must be an object" }));
-    }
-    // Re-read the scope per request: a downgrade in Settings applies at once.
-    let live = read_config(&endpoint.config_path);
-    if !live.enabled {
-        return send(
-            StatusCode::FORBIDDEN,
-            json!({ "ok": false, "error": "Agent access is off in August" }),
-        );
-    }
-    let agent_header = parts
-        .headers
-        .get("x-august-agent")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("");
-    let params = match parsed.get("params") {
-        Some(value) if value.is_object() || value.is_array() => value.clone(),
-        _ => json!({}),
-    };
-    let request = BridgeRequest {
-        id: random_uuid(),
-        method: parsed.get("method").and_then(Value::as_str).unwrap_or("").to_owned(),
-        params,
-        agent: if agent_header.is_empty() {
-            parsed.get("agent").and_then(Value::as_str).unwrap_or("").to_owned()
-        } else {
-            agent_header.to_owned()
-        },
-        scope: live.scope,
+    let request = match read_call(&endpoint, &parts, &body) {
+        Ok(request) => request,
+        Err(refusal) => return refuse(refusal),
     };
     let timeout = if request.method == "desk.ask" { ASK_TIMEOUT } else { CALL_TIMEOUT };
     let (status, payload) = forward(&endpoint, request, timeout, permit).await;
     send(status, payload)
 }
 
-async fn refuse(body: Body, status: StatusCode, payload: Value) -> Response {
-    // Read the rest of the body even when refusing. Closing early resets the connection, and the
-    // client would not see the reason.
-    let _ = to_bytes(body, MAX_BODY).await;
-    send(status, payload)
+/// Let in only a program on this computer that has the token, and not too many at once.
+fn admit(endpoint: &Endpoint, parts: &Parts) -> Result<OwnedSemaphorePermit, Refusal> {
+    let remote = parts.extensions.get::<ConnectInfo<SocketAddr>>();
+    if !remote.is_some_and(|info| is_loopback_addr(info.0.ip())) {
+        return Err((StatusCode::FORBIDDEN, "loopback only"));
+    }
+    // A web page can point its own name at 127.0.0.1, but then the host is that name.
+    let host = header_text(parts, header::HOST.as_str()).to_ascii_lowercase();
+    if host != format!("127.0.0.1:{}", endpoint.port) && host != format!("localhost:{}", endpoint.port) {
+        return Err((StatusCode::FORBIDDEN, "bad host"));
+    }
+    if parts.headers.get(header::ORIGIN).is_some_and(|origin| !origin.is_empty()) {
+        return Err((StatusCode::FORBIDDEN, "browser requests are refused"));
+    }
+    if parts.method != Method::POST || parts.uri.path() != "/rpc" {
+        return Err((StatusCode::NOT_FOUND, "POST /rpc"));
+    }
+    let authorization = header_text(parts, header::AUTHORIZATION.as_str());
+    let token = authorization.strip_prefix("Bearer ").map(str::trim).unwrap_or("");
+    let expected = read_config(&endpoint.config_path).token;
+    if !expected.is_some_and(|expected| same_secret(token, &expected)) {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            "bad or missing token — read it from agent-bridge.json",
+        ));
+    }
+    let permit = endpoint.in_flight.clone().try_acquire_owned();
+    permit.map_err(|_| (StatusCode::TOO_MANY_REQUESTS, "too many requests in flight"))
+}
+
+/// The call in the body. The scope is read again for every request, so that a lower one in Settings
+/// applies at once.
+fn read_call(endpoint: &Endpoint, parts: &Parts, body: &[u8]) -> Result<BridgeRequest, Refusal> {
+    let text = String::from_utf8_lossy(body);
+    let call: Value = if text.is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(&text).map_err(|_| (StatusCode::BAD_REQUEST, "body is not JSON"))?
+    };
+    if !call.is_object() && !call.is_array() {
+        return Err((StatusCode::BAD_REQUEST, "body must be an object"));
+    }
+    let config = read_config(&endpoint.config_path);
+    if !config.enabled {
+        return Err((StatusCode::FORBIDDEN, "Agent access is off in August"));
+    }
+    let text_of = |key: &str| call.get(key).and_then(Value::as_str).unwrap_or("");
+    let agent = match header_text(parts, "x-august-agent") {
+        "" => text_of("agent"),
+        agent => agent,
+    };
+    let params = call.get("params").filter(|params| params.is_object() || params.is_array());
+    Ok(BridgeRequest {
+        id: random_uuid(),
+        method: text_of("method").to_owned(),
+        params: params.cloned().unwrap_or_else(|| json!({})),
+        agent: agent.to_owned(),
+        scope: config.scope,
+    })
+}
+
+/// A header's text, empty when it is missing or not plain text.
+fn header_text<'a>(parts: &'a Parts, name: &str) -> &'a str {
+    parts.headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or("")
+}
+
+fn refuse((status, reason): Refusal) -> Response {
+    send(status, json!({ "ok": false, "error": reason }))
 }
 
 fn send(status: StatusCode, body: Value) -> Response {
