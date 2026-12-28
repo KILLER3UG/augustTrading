@@ -548,7 +548,7 @@ failed write is not swallowed: `getNotebookWriteFailure`
 Health tab reads it through `NotebookWriteFailurePanel`
 (`src/components/learn/NotebookWriteFailurePanel.tsx › NotebookWriteFailurePanel`), which renders nothing while writes are
 reaching disk. Backup/export carries the notebook with the profile
-(`createBackup`, `src/services/infrastructure/BackupService.ts › createBackup`; export namespaces in
+(`createBackup`, `src/services/infrastructure/backup/createBackup.ts › createBackup`; export namespaces in
 `src/services/infrastructure/export/backupKeys.ts › RAW_LOCAL_STORAGE_PREFIXES`).
 
 ### G.2 Profile, global and pattern memory
@@ -1002,7 +1002,7 @@ rather than opening an empty box. Artifacts are owner-scoped so two concurrent
 turns cannot page or delete each other's bytes.
 
 **Backups are namespaced, not assumed.** `BackupService.createBackup`
-(`src/services/infrastructure/BackupService.ts › createBackup`) carries the profile/notebook/trades;
+(`src/services/infrastructure/backup/createBackup.ts › createBackup`) carries the profile/notebook/trades;
 `RAW_LOCAL_STORAGE_PREFIXES` (`src/services/infrastructure/export/backupKeys.ts › RAW_LOCAL_STORAGE_PREFIXES`) names the raw-localStorage prefixes for stores that
 bypass Preferences, because on native Preferences and the WebView origin are two
 different places. There is no generic AI-response cache — only the desk-tool
