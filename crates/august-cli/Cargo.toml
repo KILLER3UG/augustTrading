@@ -10,7 +10,7 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "august-cli"
-path = "src/bin/august_cli.rs"
+path = "src/bin/august_cli/main.rs"
 
 [[bin]]
 name = "august-mcp"

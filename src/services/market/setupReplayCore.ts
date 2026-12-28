@@ -18,6 +18,7 @@ import { readSrZones } from './zonesCore';
 import { utcDayStart } from './sessionConvention';
 import { detectEqualLevels } from './structure/equalLevels';
 import { detectSweepReversals } from './structure/sweepReversals';
+import { atrSeries } from '../trade/chartIndicators';
 import { roundTripCostR, FEE_TAKER_BPS } from '../../utils/netRiskReward';
 import { clamp } from '../../utils/math';
 import { wilsonInterval95 } from '../signals/signalAccuracy';
@@ -59,9 +60,9 @@ export interface SetupReplaySuccess {
     direction: 'Long' | 'Short' | 'both';
     barsScanned: number;
     sampleCount: number;
-    /** Total winning trades (TP hits + positive-netR timeouts). */
+    /** Trades that made money after fees. */
     wins: number;
-    /** Total losing trades (SL hits + non-positive-netR timeouts; wins + losses === sampleCount). */
+    /** All the others. */
     losses: number;
     targetHits: number;
     stopHits: number;
@@ -119,10 +120,7 @@ const emptyContext = (candles: Kline[], atr: number): PlaybookContext => ({
     keyLevels: [],
 });
 
-/**
- * Evaluate ONLY the requested detector strictly on `prefix` (`candles[..i]`).
- * Never reads any candle after index `i`.
- */
+/** Whether `setup` triggers on the last candle of `prefix`. */
 export const evaluateSetupAtPrefix = (
     setup: ReplaySetupName,
     prefix: Kline[],
@@ -203,7 +201,7 @@ export const evaluateSetupAtPrefix = (
         return scanPlaybooks(ctx).find(m => m.playbook === 'absorption_reversal') ?? null;
     }
 
-    // setup === 'vwap_reclaim'
+    // Only `vwap_reclaim` is left.
     const dayStart = utcDayStart(lastBar.time > 1e11 ? lastBar.time : lastBar.time * 1000);
     const daySlice = prefix.filter(c => {
         const ms = c.time > 1e11 ? c.time : c.time * 1000;
@@ -218,15 +216,129 @@ export const evaluateSetupAtPrefix = (
     return scanPlaybooks(ctx).find(m => m.playbook === 'vwap_reclaim') ?? null;
 };
 
-/**
- * Pure deterministic historical replay engine.
- */
+const ATR_BARS = 14;
+/** How many candles, up to the trigger, a detector gets. */
+const PREFIX_BARS = 130;
+/** With fewer trades than this, the result proves nothing. */
+const MIN_SAMPLE = 5;
+
+type Side = SetupReplayOccurrence['direction'];
+
+interface TradeRules {
+    stopAtrMult: number;
+    targetR: number;
+    maxHoldBars: number;
+}
+
+/** Follows a trade from the open of `entryIndex` until stop, target or time limit. Null when there is no usable price. */
+const replayTrade = (
+    candles: readonly Kline[],
+    entryIndex: number,
+    direction: Side,
+    atr: number,
+    { stopAtrMult, targetR, maxHoldBars }: TradeRules,
+): SetupReplayOccurrence | null => {
+    const entry = candles[entryIndex].open;
+    const risk = atr * stopAtrMult;
+    if (!(entry > 0) || !(risk > 0)) return null;
+    const isLong = direction === 'Long';
+    const rAt = (price: number): number => (isLong ? price - entry : entry - price) / risk;
+    const stop = isLong ? entry - risk : entry + risk;
+    const target = isLong ? entry + risk * targetR : entry - risk * targetR;
+
+    let exitIndex = Math.min(candles.length, entryIndex + maxHoldBars) - 1;
+    let exitReason: SetupReplayOccurrence['exitReason'] = 'timeout';
+    let grossR = rAt(candles[exitIndex].close);
+    let mfeR = 0;
+    let maeR = 0;
+    for (let i = entryIndex; i <= exitIndex; i += 1) {
+        const { high, low } = candles[i];
+        maeR = Math.max(maeR, -rAt(isLong ? low : high));
+        // The stop first: when a candle touches both, it counts as a loss, and its best price does not count.
+        if (isLong ? low <= stop : high >= stop) {
+            [exitIndex, exitReason, grossR, maeR] = [i, 'stop', -1, 1];
+            break;
+        }
+        mfeR = Math.max(mfeR, rAt(isLong ? high : low));
+        if (isLong ? high >= target : low <= target) {
+            [exitIndex, exitReason, grossR, mfeR] = [i, 'target', targetR, targetR];
+            break;
+        }
+    }
+
+    const feeR = roundTripCostR({ stopDistancePct: (risk / entry) * 100 }).costR ?? 0;
+    return {
+        triggerTime: candles[entryIndex - 1].time,
+        entryTime: candles[entryIndex].time,
+        direction,
+        entry: roundPx(entry),
+        stop: roundPx(stop),
+        target: roundPx(target),
+        exitReason,
+        barsHeld: exitIndex - entryIndex + 1,
+        grossR: round4(grossR),
+        netR: round4(grossR - feeR),
+        mfeR: round4(Math.min(targetR, mfeR)),
+        maeR: round4(Math.min(1, maeR)),
+    };
+};
+
+/** Every trade the setup would have given, one at a time. */
+const replayTrades = (
+    candles: readonly Kline[],
+    setup: ReplaySetupName,
+    direction: Side | 'both',
+    rules: TradeRules,
+): SetupReplayOccurrence[] => {
+    const atrs = atrSeries(candles.map(c => c.high), candles.map(c => c.low), candles.map(c => c.close), ATR_BARS);
+    const trades: SetupReplayOccurrence[] = [];
+    // The last candle can't trigger, because no candle follows it to enter on.
+    for (let i = 24; i < candles.length - 1; i += 1) {
+        const atr = atrs[i] ?? 0;
+        if (!(atr > 0)) continue;
+        const match = evaluateSetupAtPrefix(setup, candles.slice(Math.max(0, i + 1 - PREFIX_BARS), i + 1), atr);
+        if (!match) continue;
+        const side: Side = match.side === 'long' ? 'Long' : 'Short';
+        if (direction !== 'both' && side !== direction) continue;
+        const trade = replayTrade(candles, i + 1, side, atr, rules);
+        if (!trade) continue;
+        trades.push(trade);
+        i += trade.barsHeld;
+    }
+    return trades;
+};
+
+const resultCounts = (trades: readonly SetupReplayOccurrence[]) => {
+    const sampleCount = trades.length;
+    const countExits = (reason: SetupReplayOccurrence['exitReason']): number =>
+        trades.filter(t => t.exitReason === reason).length;
+    const average = (valueOf: (trade: SetupReplayOccurrence) => number): number | null =>
+        sampleCount > 0 ? round4(trades.reduce((sum, t) => sum + valueOf(t), 0) / sampleCount) : null;
+    const wins = trades.filter(t => t.netR > 0).length;
+    const wilson = sampleCount > 0 ? wilsonInterval95(wins, sampleCount) : null;
+    return {
+        sampleCount,
+        wins,
+        losses: sampleCount - wins,
+        targetHits: countExits('target'),
+        stopHits: countExits('stop'),
+        timeouts: countExits('timeout'),
+        winRate: sampleCount > 0 ? round4(wins / sampleCount) : null,
+        wilson95Ci: wilson ? { low: round4(wilson.low), high: round4(wilson.high) } : null,
+        grossExpectancyR: average(t => t.grossR),
+        netExpectancyR: average(t => t.netR),
+        medianMfeR: median(trades.map(t => t.mfeR)),
+        medianMaeR: median(trades.map(t => t.maeR)),
+        avgBarsToResolve: average(t => t.barsHeld),
+    };
+};
+
 export const runSetupReplay = (
     rawCandles: readonly Kline[],
     input: SetupReplayInput,
 ): SetupReplayResult => {
-    const setupRaw = (input.setup ?? '').trim().toLowerCase();
-    if (!isSupportedReplaySetup(setupRaw)) {
+    const setup = (input.setup ?? '').trim().toLowerCase();
+    if (!isSupportedReplaySetup(setup)) {
         return {
             ok: false,
             error: 'unknown_setup',
@@ -234,18 +346,7 @@ export const runSetupReplay = (
             supportedSetups: REPLAY_SUPPORTED_SETUPS,
         };
     }
-
-    const lookbackBars = Math.round(clamp(input.lookbackBars ?? 500, 200, 1000));
-    const stopAtrMult = clamp(input.stopAtrMult ?? 1.5, 0.5, 5.0);
-    const targetR = clamp(input.targetR ?? 2.0, 0.5, 10.0);
-    const maxHoldBars = Math.round(clamp(input.maxHoldBars ?? 48, 5, 200));
-    const direction = input.direction ?? 'both';
-    const roundTripFeeRate = (2 * FEE_TAKER_BPS) / 10_000;
-
-    const candles = rawCandles.length > lookbackBars
-        ? rawCandles.slice(-lookbackBars)
-        : [...rawCandles];
-
+    const candles = rawCandles.slice(-Math.round(clamp(input.lookbackBars ?? 500, 200, 1000)));
     if (candles.length < 40) {
         return {
             ok: false,
@@ -254,190 +355,26 @@ export const runSetupReplay = (
         };
     }
 
-    const occurrences: SetupReplayOccurrence[] = [];
-    const period = 14;
-    let atr = 0;
-    let trSum = 0;
-
-    // Causal bar-by-bar loop: ATR and detector see ONLY candles[0..i].
-    let i = 0;
-    while (i < candles.length - 1) {
-        if (i >= 1) {
-            const c = candles[i];
-            const prev = candles[i - 1];
-            const tr = Math.max(c.high - c.low, Math.abs(c.high - prev.close), Math.abs(c.low - prev.close));
-            if (i <= period) {
-                trSum += tr;
-                if (i === period) atr = trSum / period;
-            } else {
-                atr = (atr * (period - 1) + tr) / period;
-            }
-        }
-
-        if (i < 24 || !(atr > 0)) {
-            i += 1;
-            continue;
-        }
-
-        // Bounded causal prefix ending strictly at bar `i` (never reads `i + 1..end`).
-        const winStart = Math.max(0, i - 129);
-        const prefix = candles.slice(winStart, i + 1);
-        const match = evaluateSetupAtPrefix(setupRaw, prefix, atr);
-        if (!match) {
-            i += 1;
-            continue;
-        }
-
-        const matchDir: 'Long' | 'Short' = match.side === 'long' ? 'Long' : 'Short';
-        if (direction !== 'both' && matchDir !== direction) {
-            i += 1;
-            continue;
-        }
-
-        // Realistic entry at the NEXT bar's open (`i + 1`).
-        const entryBarIdx = i + 1;
-        const entryBar = candles[entryBarIdx];
-        const entry = entryBar?.open ?? 0;
-        const riskDist = atr * stopAtrMult;
-        if (!(entry > 0) || !(riskDist > 0)) {
-            i += 1;
-            continue;
-        }
-
-        const isLong = matchDir === 'Long';
-        const stop = isLong ? entry - riskDist : entry + riskDist;
-        const target = isLong ? entry + riskDist * targetR : entry - riskDist * targetR;
-
-        // Fee drag in R via canonical `roundTripCostR` (`tradeMathCore` / `netRiskReward`).
-        const stopDistancePct = (riskDist / entry) * 100;
-        const cost = roundTripCostR({ stopDistancePct });
-        const feeDragR = cost.known && typeof cost.costR === 'number'
-            ? cost.costR
-            : (entry * roundTripFeeRate) / riskDist;
-
-        const maxExitIdx = Math.min(candles.length - 1, entryBarIdx + maxHoldBars - 1);
-        let exitIdx = maxExitIdx;
-        let exitReason: 'target' | 'stop' | 'timeout' = 'timeout';
-        let grossR = 0;
-        let mfeR = 0;
-        let maeR = 0;
-
-        for (let j = entryBarIdx; j <= maxExitIdx; j += 1) {
-            const bar = candles[j];
-            const barFav = isLong
-                ? (bar.high - entry) / riskDist
-                : (entry - bar.low) / riskDist;
-            const barAdv = isLong
-                ? (entry - bar.low) / riskDist
-                : (bar.high - entry) / riskDist;
-            if (barAdv > maeR) maeR = barAdv;
-
-            const hitStop = isLong ? bar.low <= stop : bar.high >= stop;
-            const hitTarget = isLong ? bar.high >= target : bar.low <= target;
-
-            // CONSERVATIVE INTRABAR RESOLUTION: stop ALWAYS wins over target on the same bar.
-            if (hitStop) {
-                exitIdx = j;
-                exitReason = 'stop';
-                grossR = -1;
-                maeR = Math.min(1, Math.max(maeR, 1));
-                break;
-            }
-            if (barFav > mfeR) mfeR = barFav;
-            if (hitTarget) {
-                exitIdx = j;
-                exitReason = 'target';
-                grossR = targetR;
-                mfeR = Math.min(targetR, Math.max(mfeR, targetR));
-                break;
-            }
-        }
-
-        if (exitReason === 'timeout') {
-            const exitPrice = candles[exitIdx].close;
-            grossR = isLong
-                ? (exitPrice - entry) / riskDist
-                : (entry - exitPrice) / riskDist;
-        }
-
-        const netR = grossR - feeDragR;
-        const barsHeld = exitIdx - entryBarIdx + 1;
-
-        occurrences.push({
-            triggerTime: candles[i].time,
-            entryTime: entryBar.time,
-            direction: matchDir,
-            entry: roundPx(entry),
-            stop: roundPx(stop),
-            target: roundPx(target),
-            exitReason,
-            barsHeld,
-            grossR: round4(grossR),
-            netR: round4(netR),
-            mfeR: round4(Math.max(0, Math.min(targetR, mfeR))),
-            maeR: round4(Math.max(0, Math.min(1, maeR))),
-        });
-
-        // NON-OVERLAPPING TRADES: advance past the resolved bar, catching ATR up causally.
-        for (let k = i + 1; k <= exitIdx && k < candles.length; k += 1) {
-            const c = candles[k];
-            const prev = candles[k - 1];
-            const tr = Math.max(c.high - c.low, Math.abs(c.high - prev.close), Math.abs(c.low - prev.close));
-            if (k <= period) {
-                trSum += tr;
-                if (k === period) atr = trSum / period;
-            } else {
-                atr = (atr * (period - 1) + tr) / period;
-            }
-        }
-        i = exitIdx + 1;
-    }
-
-    const sampleCount = occurrences.length;
-    const targetHits = occurrences.filter(o => o.exitReason === 'target').length;
-    const stopHits = occurrences.filter(o => o.exitReason === 'stop').length;
-    const timeouts = occurrences.filter(o => o.exitReason === 'timeout').length;
-    const wins = occurrences.filter(o => o.netR > 0).length;
-    const losses = sampleCount - wins;
-    const winRate = sampleCount > 0 ? round4(wins / sampleCount) : null;
-    const wilson = sampleCount > 0 ? wilsonInterval95(wins, sampleCount) : null;
-    const wilson95Ci = wilson ? { low: round4(wilson.low), high: round4(wilson.high) } : null;
-    const grossExpectancyR = sampleCount > 0
-        ? round4(occurrences.reduce((s, o) => s + o.grossR, 0) / sampleCount)
-        : null;
-    const netExpectancyR = sampleCount > 0
-        ? round4(occurrences.reduce((s, o) => s + o.netR, 0) / sampleCount)
-        : null;
-    const avgBarsToResolve = sampleCount > 0
-        ? round4(occurrences.reduce((s, o) => s + o.barsHeld, 0) / sampleCount)
-        : null;
-    const sufficientSample = sampleCount >= 5;
-
+    const direction = input.direction ?? 'both';
+    const trades = replayTrades(candles, setup, direction, {
+        stopAtrMult: clamp(input.stopAtrMult ?? 1.5, 0.5, 5.0),
+        targetR: clamp(input.targetR ?? 2.0, 0.5, 10.0),
+        maxHoldBars: Math.round(clamp(input.maxHoldBars ?? 48, 5, 200)),
+    });
+    const sufficientSample = trades.length >= MIN_SAMPLE;
     return {
         ok: true,
-        setup: setupRaw,
+        setup,
         symbol: input.symbol,
         interval: input.interval,
         direction,
         barsScanned: candles.length,
-        sampleCount,
-        wins,
-        losses,
-        targetHits,
-        stopHits,
-        timeouts,
-        winRate,
-        wilson95Ci,
-        grossExpectancyR,
-        netExpectancyR,
-        roundTripFeeRate,
-        medianMfeR: median(occurrences.map(o => o.mfeR)),
-        medianMaeR: median(occurrences.map(o => o.maeR)),
-        avgBarsToResolve,
+        ...resultCounts(trades),
+        roundTripFeeRate: (2 * FEE_TAKER_BPS) / 10_000,
         sufficientSample,
         ...(!sufficientSample
-            ? { warning: `Insufficient sample (N=${sampleCount} < 5) — do not claim empirical edge from this replay.` }
+            ? { warning: `Insufficient sample (N=${trades.length} < ${MIN_SAMPLE}) — do not claim empirical edge from this replay.` }
             : {}),
-        recentOccurrences: occurrences.slice(-5),
+        recentOccurrences: trades.slice(-5),
     };
 };
