@@ -345,34 +345,6 @@ export async function removeModelFromProvider(providerId: string, modelId: strin
 }
 
 /**
- * Update/rename a model ID in a provider's model list.
- */
-export async function updateModelInProvider(providerId: string, oldModelId: string, newModelId: string): Promise<ProviderConfig[]> {
-    const trimmed = newModelId.trim();
-    if (!trimmed) return await loadProviderConfigs();
-    return runExclusiveProviderWrite(async () => {
-        const configs = await loadProviderConfigs();
-        const updated = configs.map(c => {
-            if (c.id === providerId) {
-                const models = c.models.map(m => m === oldModelId ? trimmed : m);
-                const selectedModel = c.selectedModel === oldModelId ? trimmed : c.selectedModel;
-                let modelOverrides = c.modelOverrides;
-                if (modelOverrides && oldModelId in modelOverrides && oldModelId !== trimmed) {
-                    const copy = { ...modelOverrides };
-                    copy[trimmed] = copy[oldModelId];
-                    delete copy[oldModelId];
-                    modelOverrides = copy;
-                }
-                return { ...c, models, selectedModel, modelOverrides };
-            }
-            return c;
-        });
-        await saveProviderConfigs(updated);
-        return updated;
-    });
-}
-
-/**
  * The providers that can be used: enabled, with a model, and with a key or a local address (Ollama and LM Studio need
  * no key).
  */

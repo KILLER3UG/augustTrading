@@ -113,9 +113,6 @@ const App: React.FC = () => {
         handleAddCustomProvider,
         handleRemoveProvider,
         handleToggleProvider: handleToggleProviderConfig,
-        handleAddModel,
-        handleRemoveModel,
-        handleUpdateModel,
     } = useProviderConfigs();
 
     // Background model-catalog refresh: every dropdown (composer, bots,
@@ -707,9 +704,6 @@ const App: React.FC = () => {
                     onAddCustomProvider={handleAddCustomProvider}
                     onRemoveProvider={handleRemoveProvider}
                     onToggleProviderConfig={handleToggleProviderConfig}
-                    onAddModel={handleAddModel}
-                    onRemoveModel={handleRemoveModel}
-                    onUpdateModel={handleUpdateModel}
                     loggedTrades={loggedTrades}
                     onImportTrades={handleImportTrades}
                     onOpenJournal={handleOpenJournal}
