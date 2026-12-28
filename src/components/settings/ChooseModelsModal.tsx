@@ -4,13 +4,12 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CloseIcon, SearchIcon } from '../shared/Icons';
-import type { ModelCatalogEntry } from '../../types/provider';
 import { type CatalogModalFilter, filterCatalogModalItems } from '../../services/providers/catalog/editCatalog';
-import { DONE } from '../../utils/runStatus';
-import { fmtCompactCount } from '../../utils/formatters';
-
+import type { ModelCatalogEntry } from '../../types/provider';
+import { CloseIcon, SearchIcon } from '../shared/Icons';
 import { rovingKeyDown } from '../shared/rovingKeys';
+import ModelCheckRow from './chooseModels/ModelCheckRow';
+
 interface ChooseModelsModalProps {
     providerName: string;
     fetchedCatalog: readonly ModelCatalogEntry[];
@@ -74,38 +73,18 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
     const toggleSelectAllVisible = (): void => {
         setCheckedSet(prev => {
             const next = new Set(prev);
-            if (allVisibleChecked) {
-                for (const item of visibleItems) next.delete(item.id);
-            } else {
-                for (const item of visibleItems) next.add(item.id);
+            for (const { id } of visibleItems) {
+                if (allVisibleChecked) next.delete(id);
+                else next.add(id);
             }
             return next;
         });
     };
 
+    /** The models that were in the list keep their order. New ones follow in the order of the provider. */
     const handleCommit = (): void => {
-        const ordered: string[] = [];
-        const emitted = new Set<string>();
-        // Keep existing order first, then catalog order for newly checked models.
-        for (const id of initialCheckedIds) {
-            if (checkedSet.has(id) && !emitted.has(id)) {
-                emitted.add(id);
-                ordered.push(id);
-            }
-        }
-        for (const item of fetchedCatalog) {
-            if (checkedSet.has(item.id) && !emitted.has(item.id)) {
-                emitted.add(item.id);
-                ordered.push(item.id);
-            }
-        }
-        for (const id of checkedSet) {
-            if (!emitted.has(id)) {
-                emitted.add(id);
-                ordered.push(id);
-            }
-        }
-        onUpdateList(ordered);
+        const known = [...initialCheckedIds, ...fetchedCatalog.map(item => item.id), ...checkedSet];
+        onUpdateList([...new Set(known)].filter(id => checkedSet.has(id)));
     };
 
     return (
@@ -122,7 +101,6 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                 onClick={e => e.stopPropagation()}
                 className="flex max-h-[min(82vh,680px)] w-full max-w-2xl flex-col overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated"
             >
-                {/* Header */}
                 <div className="flex items-start justify-between gap-3 border-b border-hairline px-5 py-4">
                     <div className="min-w-0">
                         <h3 id="choose-models-title" className="text-ui-base font-semibold text-zinc-100">
@@ -142,7 +120,6 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                     </button>
                 </div>
 
-                {/* Search + Select all + Filter pills */}
                 <div className="space-y-2.5 border-b border-hairline bg-surface-panel/40 px-5 py-3">
                     <div className="flex items-center gap-2">
                         <div className="flex min-w-0 flex-1 items-center gap-2 rounded-control border border-hairline bg-surface-page px-2.5 py-1.5 focus-within:border-zinc-600">
@@ -175,7 +152,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                     key={tab.id}
                                     type="button"
                                     role="tab"
-                                    aria-selected={active} tabIndex={(active) ? 0 : -1}
+                                    aria-selected={active} tabIndex={active ? 0 : -1}
                                     data-testid={`choose-models-filter-${tab.id}`}
                                     onClick={() => setFilter(tab.id)}
                                     className={`h-6 rounded-control border px-2.5 text-ui-2xs font-medium transition-colors ${
@@ -194,7 +171,6 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                     </div>
                 </div>
 
-                {/* Scrollable checkbox list */}
                 <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-3 py-2">
                     {visibleItems.length === 0 ? (
                         <p className="px-3 py-8 text-center text-ui-dense text-zinc-500">
@@ -202,73 +178,13 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                         </p>
                     ) : (
                         <div className="space-y-0.5">
-                            {visibleItems.map(item => {
-                                const checked = checkedSet.has(item.id);
-                                const ctxLabel = fmtCompactCount(item.contextWindow);
-                                return (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        role="checkbox"
-                                        aria-checked={checked}
-                                        data-testid={`choose-model-item-${item.id}`}
-                                        onClick={() => toggleOne(item.id)}
-                                        className={`flex min-h-[36px] w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left transition-colors ${
-                                            checked
-                                                ? 'bg-white/[0.06] text-zinc-100'
-                                                : 'text-zinc-300 hover:bg-white/[0.04]'
-                                        }`}
-                                    >
-                                        <span
-                                            aria-hidden="true"
-                                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-badge border transition-colors ${
-                                                checked
-                                                    ? 'border-zinc-200 bg-zinc-100 text-zinc-950'
-                                                    : 'border-zinc-700 bg-surface-page text-transparent'
-                                            }`}
-                                        >
-                                            <Check className="h-3 w-3" />
-                                        </span>
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block truncate text-ui-dense font-medium text-zinc-100">
-                                                {item.displayName || item.id}
-                                            </span>
-                                            {item.displayName && item.displayName !== item.id && (
-                                                <span className="block truncate font-figure text-ui-2xs text-zinc-500">
-                                                    {item.id}
-                                                </span>
-                                            )}
-                                        </span>
-                                        <span className="flex shrink-0 items-center gap-1">
-                                            {ctxLabel && (
-                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs tabular-nums text-zinc-400">
-                                                    {ctxLabel}
-                                                </span>
-                                            )}
-                                            {item.inputTypes?.image && (
-                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300">
-                                                    Img
-                                                </span>
-                                            )}
-                                            {item.supportsTools && (
-                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-400">
-                                                    Tools
-                                                </span>
-                                            )}
-                                            {item.isFree && (
-                                                <span className={`rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs ${DONE.text}`}>
-                                                    Free
-                                                </span>
-                                            )}
-                                        </span>
-                                    </button>
-                                );
-                            })}
+                            {visibleItems.map(item => (
+                                <ModelCheckRow key={item.id} item={item} checked={checkedSet.has(item.id)} onToggle={() => toggleOne(item.id)} />
+                            ))}
                         </div>
                     )}
                 </div>
 
-                {/* Footer */}
                 <div className="flex items-center justify-between gap-3 border-t border-hairline bg-surface-panel/40 px-5 py-3">
                     <span className="font-figure text-ui-2xs text-zinc-500">
                         Existing overrides are preserved for models that remain checked.

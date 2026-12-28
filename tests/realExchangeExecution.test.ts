@@ -11,7 +11,8 @@ import type { ExchangeConnectionMeta, RealOrderReceipt, StopLossStatus } from '.
 import { LiveExecutionDrawer, type useLiveExchangeExecution } from '../src/components/trade/panels/TradeProposalLiveExecution';
 import type { TradeProposal } from '../src/services/trade/proposedTrade';
 import { TradeOutcome } from '../src/types/enums';
-import { ExchangeSyncNotes, RealExchangesSection } from '../src/components/settings/tabs/RealExchangesSection';
+import { RealExchangesSection } from '../src/components/settings/tabs/RealExchangesSection';
+import { ExchangeSyncNotes } from '../src/components/settings/tabs/realExchanges/AccountSnapshot';
 import { RealExchangeForm } from '../src/components/settings/tabs/RealExchangeForm';
 import { publishRealOrderTrade, registerRealOrderJournalSink } from '../src/services/exchange/ExchangeService';
 

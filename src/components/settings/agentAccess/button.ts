@@ -1,0 +1,1 @@
+export const BUTTON = 'inline-flex h-7 min-w-6 items-center rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
