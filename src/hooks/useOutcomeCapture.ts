@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
+import { fetchHybridData } from '../services/analysis/hybridPacket/fetchHybridData';
 import type { HybridDataPacket } from '../services/analysis/hybridPacket/types';
+import { symbolOfPlan } from '../services/analysis/marketData/symbolFromText';
+import { checkPastOutcome } from '../services/backtesting/pastOutcome';
 import type { SettlementFeedback } from '../services/tracking/journalRow';
-import { captureOutcomeComparison } from '../services/ui/AutoCaptureService';
 import { TradeOutcome, type Message } from '../types';
 import type { CaptureJournalTags } from '../types/trade';
-import { devLog } from '../utils/devLog';
 
 /** A trade waiting for the trader's answer in the result dialog. */
 interface CaptureCandidate {
@@ -47,26 +48,25 @@ export const useOutcomeCapture = ({
             setDataCaptureCandidate(null);
             return;
         }
+        const { analysis, createdAt } = candidate.message;
         setIsAutoCaptureBusy(true);
         try {
-            const result = await captureOutcomeComparison(candidate.message.analysis, candidate.message.createdAt, typed.selectedEntryIndices);
-            if (result.success && result.comparisonBlock) {
-                if (result.data) setCurrentHybridData(result.data);
-                else console.warn('[AutoCapture] result.data is undefined!');
-                devLog('[AutoCapture] Successfully captured market data');
-                void logResult(candidate.message, candidate.outcome as TradeOutcome.WIN | TradeOutcome.LOSS, {
-                    ...typed,
-                    benchmark: result.historicalOutcome?.benchmark,
-                    excursions: result.historicalOutcome?.excursions,
-                    realizedR: result.historicalOutcome?.realizedR,
-                });
-            } else {
-                console.error('[AutoCapture] Failed:', result.error);
-                toast.error('Auto-Capture Failed', `${result.error || 'Unknown error'}. Please try again or skip the capture.`);
-            }
+            const symbol = symbolOfPlan(analysis);
+            if (!symbol) throw new Error('The plan names no coin');
+            setCurrentHybridData(await fetchHybridData(symbol));
+            const past = createdAt
+                ? await checkPastOutcome(analysis, symbol, createdAt, { entryIndices: typed.selectedEntryIndices })
+                : undefined;
+            void logResult(candidate.message, candidate.outcome as TradeOutcome.WIN | TradeOutcome.LOSS, {
+                ...typed,
+                benchmark: past?.benchmark,
+                excursions: past?.excursions,
+                realizedR: past?.realizedR,
+            });
         } catch (error) {
-            console.error('[AutoCapture] Error:', error);
-            toast.error('Auto-Capture Failed', 'Please try again or skip the capture.');
+            console.error('[OutcomeCapture] Failed:', error);
+            const reason = error instanceof Error ? error.message : 'Unknown error';
+            toast.error('Auto-Capture Failed', `${reason}. Please try again or skip the capture.`);
         } finally {
             setIsAutoCaptureBusy(false);
             setDataCaptureCandidate(null);

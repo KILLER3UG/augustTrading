@@ -4,9 +4,9 @@
  */
 import { TradeOutcome, type LoggedTrade, type TradeAnalysis } from '../../types';
 import { leveragedMovePercent, parsePrice } from '../../utils/analysisUtils';
+import type { PastOutcome } from '../backtesting/pastOutcome';
 import { trackSLOutcome, type SLOptimizationData } from '../backtesting/StopLossOptimizerService';
 import { entryWindowEndsAt } from '../trade/tradePlanLevels';
-import type { HistoricalOutcomeResult } from './AutoCaptureService';
 
 export interface AutopilotResolution {
     outcome: TradeOutcome.WIN | TradeOutcome.LOSS | TradeOutcome.ENTRY_NOT_HIT;
@@ -58,14 +58,14 @@ const parsePercent = (raw = ''): number | undefined => {
 };
 
 /** Half was closed at TP1, and the rest left at the entry price. */
-const isBreakevenScaleOut = (analysis: TradeAnalysis, { slHit, tpHits }: HistoricalOutcomeResult): boolean => {
+const isBreakevenScaleOut = (analysis: TradeAnalysis, { slHit, tpHits }: PastOutcome): boolean => {
     if (!slHit || tpHits?.length !== 1 || tpHits[0].level !== 'TP1') return false;
     const entry = entryOf(analysis);
     return entry > 0 && Math.abs((slHit.price ?? 0) - entry) / entry < BREAKEVEN_TOLERANCE;
 };
 
 /** How well the stop was placed. Only the prices that were hit are known, so the range is an estimate. */
-const stopReview = (analysis: TradeAnalysis, { priceAtHit, slHit, tpHits }: HistoricalOutcomeResult): SLOptimizationData | undefined => {
+const stopReview = (analysis: TradeAnalysis, { priceAtHit, slHit, tpHits }: PastOutcome): SLOptimizationData | undefined => {
     const entry = entryOf(analysis);
     if (isNaN(entry)) return undefined;
     const hits = [priceAtHit, slHit?.price, ...(tpHits ?? []).map(tp => tp.price)].filter(p => p !== undefined);
@@ -82,7 +82,7 @@ const stopReview = (analysis: TradeAnalysis, { priceAtHit, slHit, tpHits }: Hist
 
 const asText = (price: number | undefined): string | undefined => price === undefined ? undefined : String(price);
 
-export const winResolution = (plan: AutopilotPlan, result: HistoricalOutcomeResult): AutopilotResolution => {
+export const winResolution = (plan: AutopilotPlan, result: PastOutcome): AutopilotResolution => {
     const { analysis } = plan;
     const { priceAtHit, slHit, tpHits = [], timeToOutcome } = result;
     const hitTarget = result.hitTarget || 'TP1';
@@ -119,7 +119,7 @@ export const winResolution = (plan: AutopilotPlan, result: HistoricalOutcomeResu
     };
 };
 
-export const lossResolution = (plan: AutopilotPlan, result: HistoricalOutcomeResult): AutopilotResolution => {
+export const lossResolution = (plan: AutopilotPlan, result: PastOutcome): AutopilotResolution => {
     const { analysis } = plan;
     const { slHit, timeToOutcome } = result;
     const loss = movePercent(plan, slHit?.price ?? parsePrice(analysis.stopLoss || ''));
@@ -132,7 +132,7 @@ export const lossResolution = (plan: AutopilotPlan, result: HistoricalOutcomeRes
         detail: `Stop loss hit${slHit?.price !== undefined ? ` @ ${slHit.price}` : ''}${timeToOutcome ? ` · ${timeToOutcome} after analysis` : ''}`,
         detectedAt: new Date().toISOString(),
         hitAt: result.hitCandleTime,
-        timeToOutcome: timeToOutcome || slHit?.timeAfterAnalysis,
+        timeToOutcome,
         slOptimizationData: stopReview(analysis, result),
         excursions: result.excursions,
         realizedR: result.realizedR,
@@ -156,7 +156,7 @@ export const isEntryWindowClosed = (analysis: TradeAnalysis, registeredAt: strin
 /** The result of a check, or null while the plan has none yet. */
 export const resolutionFor = (
     plan: AutopilotPlan & { registeredAt: string },
-    result: HistoricalOutcomeResult,
+    result: PastOutcome,
 ): AutopilotResolution | null => {
     switch (result.outcome) {
         case 'TP_HIT': return winResolution(plan, result);
