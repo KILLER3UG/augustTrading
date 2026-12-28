@@ -12,7 +12,7 @@ const core = await import('../src/services/trade/triggerCore');
 const ts = await import('../src/services/trade/triggerService');
 const bt = await import('../src/services/trade/backgroundTasks');
 const ns = await import('../src/services/trade/nextStepsCore');
-const cc = await import('../src/services/providers/contextCompact');
+const cc = { ...await import('../src/services/providers/shortenChat/compactMessages'), ...await import('../src/services/providers/shortenChat/droppedTurns') };
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 1, 3); // 03:00 UTC, inside Asia
 

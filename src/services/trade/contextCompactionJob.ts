@@ -2,12 +2,12 @@
  * Summarizes the older part of a long chat in the background, so that nothing important is lost when it gets too long:
  * which coins, what was decided and what is open. The summary goes into the next request, and what the trader sees
  * stays the same. It starts at 90% of the window, because token counts are only estimates. If it fails,
- * `contextCompact` still shortens the chat when it is sent.
+ * `shortenChat` still shortens the chat when it is sent.
  */
 
 import type { ChatMessage } from '../providers/GenericProviderService';
 import { getActiveUsername } from '../../utils/activeUser';
-import { estimateMessagesTokens } from '../providers/contextCompact';
+import { estimateMessagesTokens } from '../providers/shortenChat/messageTokens';
 import { loadProviderConfigs, getReadyProviders } from '../infrastructure/ProviderConfigService';
 
 /** From this share of the window on. The same as in utils/contextWindow. */

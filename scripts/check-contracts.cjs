@@ -10,7 +10,7 @@
  *   2. src/utils/apiErrorUtils.ts     — which failures deserve a retry
  *   3. src/utils/harnessMarks.ts      — the sentinel/clip dialect a model reads
  *   4. src/utils/memoryBudget.ts      — the pressure tiers that REFUSE growth
- *   5. src/services/providers/contextCompact.ts — tool pairs live or die together
+ *   5. src/services/providers/shortenChat — tool pairs live or die together
  *   7. src/utils/skillFrontmatter.ts  — the import security scan + sibling path rules
  *   8. src/utils/memoryHints.ts       — the deterministic alias pre-read
  *   9. src/utils/memoryWriteFilters.ts — what may never become a memory
@@ -393,7 +393,8 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
 // ─── 5. contextCompaction — tool pairs live or die together ────────────────
 (() => {
-    const cc = loadModule('src/services/providers/contextCompact.ts');
+    const cc = ['compactMessages', 'shorten', 'skillCarryOver']
+        .reduce((all, file) => ({ ...all, ...loadModule(`src/services/providers/shortenChat/${file}.ts`) }), {});
     const big = (label) => `${label} ${'x'.repeat(4000)}`;
     // 14 messages: the 6-message protected tail (MIN_KEEP_MESSAGES) must leave
     // a compactable head, or nothing can be shortened by design.
@@ -444,7 +445,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         && same.messages.every((m, i) => {
             const orig = msgs[i];
             if (m.role !== 'tool') return jstr(m) === jstr(orig);
-            return String(orig.content).length <= cc.MICRO_STUB_CHARS ? jstr(m) === jstr(orig) : true;
+            return String(orig.content).length <= cc.LONG_RESULT_CHARS ? jstr(m) === jstr(orig) : true;
         }),
         `stubs=${microStubs.length}`);
 

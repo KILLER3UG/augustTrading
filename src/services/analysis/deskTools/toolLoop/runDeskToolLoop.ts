@@ -1,6 +1,6 @@
 import { hasNativeTools } from '../../../../types/provider';
 import type { ChatRequestOptions, ChatTurnResult } from '../../../providers/GenericProviderService';
-import { carryOverSkillBodies } from '../../../providers/contextCompact';
+import { carryOverSkillBodies } from '../../../providers/shortenChat/skillCarryOver';
 import { clearTurnPlan } from '../../../trade/turnPlan';
 import { isActionableToolResult, toolActionFromResult } from '../digest';
 import { runStreamingTurn } from '../streamingTurn';

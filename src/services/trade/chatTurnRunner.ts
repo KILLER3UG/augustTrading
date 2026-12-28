@@ -16,7 +16,7 @@ import { PLAN_MODE_MANDATE } from '../../utils/toolKinds';
 import { settleDockEntry } from '../../utils/rowSettlement';
 import { FULL_ANALYSIS_MANDATE, shouldRequireTools } from './chatSurface/grounding';
 import { composeUserTurnMessage } from './tradeChatContext';
-import { DEFAULT_MAX_HISTORY_IMAGES, pruneHistoryImages } from '../providers/contextCompact';
+import { DEFAULT_MAX_HISTORY_IMAGES, pruneHistoryImages } from '../providers/shortenChat/historyImages';
 import { executePanelTool } from './panelToolExecutor';
 import { getSkill, listSkillFiles } from '../learning/skills/skillFiles';
 import { cachedSkillStatusRows, touchSkillUsage } from '../learning/skills/skillStatus';

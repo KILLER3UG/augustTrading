@@ -9,12 +9,9 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatMessage } from '../src/services/providers/GenericProviderService';
 import type { ProviderConfig } from '../src/types/provider';
-import {
-    compactForWire,
-    compactMessages,
-    estimateMessagesTokens,
-    activeTurnStartIndex,
-} from '../src/services/providers/contextCompact';
+import { compactForWire, compactMessages } from '../src/services/providers/shortenChat/compactMessages';
+import { estimateMessagesTokens } from '../src/services/providers/shortenChat/messageTokens';
+import { activeTurnStartIndex } from '../src/services/providers/shortenChat/shorten';
 import {
     resolveContextWindow,
     promptTokenCeiling,

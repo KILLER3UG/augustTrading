@@ -1,12 +1,8 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatMessage } from '../src/services/providers/GenericProviderService';
-import {
-    compactMessages,
-    DEFAULT_MAX_HISTORY_IMAGES,
-    IMAGE_PRUNE_STUB,
-    pruneHistoryImages,
-} from '../src/services/providers/contextCompact';
+import { compactMessages } from '../src/services/providers/shortenChat/compactMessages';
+import { DEFAULT_MAX_HISTORY_IMAGES, IMAGE_PRUNE_STUB, pruneHistoryImages } from '../src/services/providers/shortenChat/historyImages';
 import {
     computeSnapshotDimensions,
     DEFAULT_SNAPSHOT_MIME,
@@ -31,7 +27,7 @@ const makeImageTurn = (label: string, idx: number): ChatMessage => ({
     ],
 });
 
-describe('contextCompact — bounded history image pruning', () => {
+describe('shortenChat — bounded history image pruning', () => {
     it('retains only the newest 2 image_url parts and stubs older images while keeping text intact', () => {
         const history: ChatMessage[] = [
             { role: 'system', content: 'Static system prompt' },

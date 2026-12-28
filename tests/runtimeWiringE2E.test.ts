@@ -292,7 +292,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
 
     it('two real turns run the bounded loop: tool dispatch, spill receipt, stable prefix', async () => {
         const { streamChatWithDeskTools } = await import('../src/services/analysis/DeskToolsService');
-        const { pruneHistoryImages } = await import('../src/services/providers/contextCompact');
+        const { pruneHistoryImages } = await import('../src/services/providers/shortenChat/historyImages');
 
         const config = {
             id: 'mock-e2e',

@@ -2,7 +2,7 @@ import { hasNativeTools, type ProviderConfig } from '../../../types/provider';
 import { getHarnessSettings } from '../../../utils/harnessSettings';
 import { harnessTurn } from '../../../utils/harnessMarks';
 import { sendChatTurn, streamChatRequest, type ChatMessage } from '../../providers/GenericProviderService';
-import { carryOverSkillBodies } from '../../providers/contextCompact';
+import { carryOverSkillBodies } from '../../providers/shortenChat/skillCarryOver';
 import { stepEffortDown } from '../../providers/reasoningControls';
 import { clearToolArtifacts } from '../toolArtifactStore';
 import { withDeskToolsSystemPrompt } from './deskToolsSystemPrompt';

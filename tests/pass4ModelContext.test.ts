@@ -236,7 +236,7 @@ describe('5 — provider-stated limits are extracted from more phrasings', () =>
 
 describe('6 — compaction caches per-message estimates and unchanged inputs', () => {
     it('an unchanged transcript returns the identical result object; mutation invalidates it', async () => {
-        const cc = await import('../src/services/providers/contextCompact');
+        const cc = await import('../src/services/providers/shortenChat/compactMessages');
         const messages: ChatMessage[] = [
             { role: 'system', content: 'You are the August desk seat.' },
             { role: 'user', content: `old question ${filler(2_000)}` },
@@ -261,7 +261,7 @@ describe('6 — compaction caches per-message estimates and unchanged inputs', (
     });
 
     it('a large unchanged transcript returns the cached result on the fast path', async () => {
-        const cc = await import('../src/services/providers/contextCompact');
+        const cc = await import('../src/services/providers/shortenChat/compactMessages');
         const messages: ChatMessage[] = Array.from({ length: 1_500 }, (_, i) => ({
             role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
             content: `m${i} ${filler(120)}`,

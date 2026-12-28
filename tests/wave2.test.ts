@@ -139,7 +139,7 @@ describe('Wave 2 invariants', () => {
     });
 
     it('stage-1 microcompaction stubs >2,000-char stale tool outputs and preserves tool_call_id pairing', async () => {
-        const cc = await import('../src/services/providers/contextCompact');
+        const cc = await import('../src/services/providers/shortenChat/compactMessages');
         const big = (label: string) => `${label} ${'x'.repeat(2600)}`;
         // 7 messages: the last 6 are protected (MIN_KEEP_MESSAGES), so the first tool result can be shortened.
         const msgs = [
