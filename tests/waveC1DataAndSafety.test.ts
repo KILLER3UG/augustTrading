@@ -337,7 +337,7 @@ test('backup restore accepts an escaped desktop file key', async (t) => {
 });
 
 test('multiple system messages are joined for messages/responses payloads', async () => {
-    const { joinSystemMessages } = await import('../src/services/providers/GenericProviderService');
+    const { joinSystemMessages } = await import('../src/services/providers/providerRequestMappers');
     const joined = joinSystemMessages([
         { role: 'system', content: 'first system' },
         { role: 'user', content: 'hi' },

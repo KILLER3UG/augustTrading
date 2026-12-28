@@ -4,7 +4,7 @@
  */
 
 import type { ProviderConfig, WireAuditEntry } from '../../types/provider';
-import type { ChatMessage, ChatRequestOptions, ChatTurnResult } from './GenericProviderService';
+import type { ChatMessage, ChatRequestOptions, ChatTurnResult } from './request/types';
 import { anthropicConversation, anthropicToolCalls } from '../../../shared/anthropicMessages.cjs';
 import {
     anthropicCachedSystem,

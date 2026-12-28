@@ -8890,15 +8890,17 @@ const checkSingleActiveModel = async () => {
 // across both runners, pure on-demand skill loading, 0-tool live Thinking persistence,
 // and composer Coin/Timeframe triggers.
 const checkPass5Fixes = () => {
-    const gpSrc = readSource('src/services/providers/GenericProviderService.ts');
+    const requestSource = (name) => readSource(`src/services/providers/request/${name}.ts`);
+    const sseParserSrc = requestSource('sseParser');
+    const directStreamSrc = requestSource('chatCompletions');
     ok('pass5: createBrowserSseParser promotes earlier batch.textDeltas on orphan </think>',
-        /if\s*\(gated\.orphanClose\)\s*\{[\s\S]*?batch\.textDeltas\.length\s*=\s*0/.test(gpSrc));
+        /if\s*\(gated\.orphanClose\)\s*\{[\s\S]*?batch\.textDeltas\.length\s*=\s*0/.test(sseParserSrc));
     ok('pass5: reasoningPatchFor emits wire audit via onWireAudit',
-        /options\?\.onWireAudit\?\.\(audit\)/.test(gpSrc));
-    const proxyStreamSrc = gpSrc.slice(gpSrc.indexOf('async function* streamViaProxy'), gpSrc.indexOf('async function* streamViaProxy') + 2600);
+        /options\?\.onWireAudit\?\.\(audit\)/.test(requestSource('thinking')));
+    const devProxySrc = requestSource('devProxy');
     ok('reasoning proxy: custom tool streams send a separate leading reasoning system message',
-        /const wireMessages = reasoningPreambleMessages\(config, messages, options\)/.test(proxyStreamSrc)
-        && /messages: wireMessages/.test(proxyStreamSrc));
+        /const wireMessages = reasoningPreambleMessages\(config, messages, options\)/.test(devProxySrc)
+        && /messages: wireMessages/.test(devProxySrc));
 
     const tsStatus = loadModule('src/utils/turnStatus.ts');
     ok('pass5: UNGROUNDED CLAIM is classified as a harness notice line',
@@ -8971,11 +8973,11 @@ const checkPass5Fixes = () => {
     ok('updater: the desktop feed stays pinned to the KILLER3UG/augustTrading GitHub releases',
         JSON.stringify(tauriConf.plugins?.updater?.endpoints) === JSON.stringify(['https://github.com/KILLER3UG/augustTrading/releases/latest/download/latest.json']));
     ok('reasoning bridge: buffered-tail forwarding stays wired',
-        /unstreamedReasoningTail\(streamedReasoning, result\.reasoning\)/.test(gpSrc));
+        /unstreamedReasoningTail\(streamedReasoning, result\.reasoning\)/.test(requestSource('desktop')));
 
     ok('reasoning SDK: a complete message yielded by a non-streaming gateway is not treated as an empty delta',
-        /const bufferedMessage = choice\?\.message;/.test(gpSrc)
-        && /toolBuf\.push\(\{ tool_calls: bufferedMessage\.tool_calls \}\)/.test(gpSrc));
+        /const bufferedMessage = choice\?\.message;/.test(directStreamSrc)
+        && /toolBuf\.push\(\{ tool_calls: bufferedMessage\.tool_calls \}\)/.test(directStreamSrc));
 
     const traceText = loadModule('src/utils/traceText.ts');
     const segments = traceText.splitReasoningAroundTools('R1\n[Desk tools] calling trade log…\n[Desk tools] trade log · 2 rows\nR2\n[Desk tools] calling market pulse…\n[Desk tools] market pulse · ready\nR3');
