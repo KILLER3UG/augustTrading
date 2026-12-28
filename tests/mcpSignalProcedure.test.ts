@@ -112,7 +112,7 @@ describe('the august-signal skill', () => {
     it('ships with the client: bundled as a resource and copied to <userData>/agent', () => {
         const conf = JSON.parse(fs.readFileSync(path.join('src-tauri', 'tauri.conf.json'), 'utf8')) as { bundle: { resources: Record<string, string> } };
         assert.equal(conf.bundle.resources['../agentClient/skills/august-signal/SKILL.md'], 'agentClient/skills/august-signal/SKILL.md');
-        const runtime = fs.readFileSync(path.join('crates', 'august-runtime', 'src', 'agent_bridge.rs'), 'utf8');
+        const runtime = fs.readFileSync(path.join('crates', 'august-runtime', 'src', 'agent_bridge', 'client_files.rs'), 'utf8');
         assert.match(runtime, /"skills\/august-signal\/SKILL\.md"/);
     });
 });

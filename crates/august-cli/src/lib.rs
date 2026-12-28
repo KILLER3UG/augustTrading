@@ -18,7 +18,7 @@ pub mod offline;
 pub mod rpc;
 pub mod workflows;
 
-/// Desk calls one gather keeps open at once. The desk refuses calls past `agent_bridge.rs` ›
+/// Desk calls one gather keeps open at once. The desk refuses calls past `agent_bridge/server.rs` ›
 /// `MAX_IN_FLIGHT`, which all connected agents share.
 pub const DESK_WORKERS: usize = 6;
 
