@@ -20,6 +20,5 @@
   "src/services/trade/chatStore.ts": 779,
   "src/services/trade/chatTurnRunner.ts": 553,
   "src/services/validation/GateKeeperService.ts": 499,
-  "src/utils/smcStructure.ts": 765,
   "src/utils/toolKinds.ts": 686
 }

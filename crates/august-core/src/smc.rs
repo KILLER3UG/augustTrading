@@ -1,5 +1,5 @@
 //! Market structure from candles: swings, liquidity pools and sweeps. Twin of
-//! `src/utils/smcStructure.ts` and the swing part of `swingStructureCore.ts`: change both.
+//! `src/services/market/structure/` and the swing part of `swingStructureCore.ts`: change both.
 //! `tests/fixtures/smc_structure.json` pins the two together.
 //!
 //! Every detector drops the last candle, because it may still be open. The draw on liquidity and

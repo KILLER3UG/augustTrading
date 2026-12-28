@@ -1,10 +1,10 @@
 /**
  * Gaps in the price (fair value gaps) with their size in ATR, the strength of the candle that made them, their age, and
- * how far they were filled. `utils/smcStructure.detectFvg` finds them. Order blocks aren't included.
+ * how far they were filled. `structure/fairValueGaps` finds them. Order blocks aren't included.
  */
 
 import type { Kline } from '../../types/message';
-import { detectFvg, type Fvg } from '../../utils/smcStructure';
+import { detectFvg, type Fvg } from './structure/fairValueGaps';
 
 interface ImbalanceRead {
     direction: 'bullish' | 'bearish';

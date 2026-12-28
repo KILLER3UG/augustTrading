@@ -1186,7 +1186,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   `watch` and `quant` read public Binance, Bybit and OKX data without a key
   (`crates/august-cli/src/headless.rs`, `crates/august-runtime/src/market_fetch.rs`). A feed that did not
   answer is `null` and named, never zero. Market structure is one Rust module, `setup_replay` included
-  (`crates/august-core/src/smc.rs` › `read_smc`), pinned to `src/utils/smcStructure.ts` by
+  (`crates/august-core/src/smc.rs` › `read_smc`), pinned to `src/services/market/structure/structureRead.ts` by
   `smc_structure.json`; draw on liquidity and calendar flags stay in the app.
 - **It outlives the window.** While Agent access is on, or a standing alert or background task is running, closing the main window hides it to a
   tray icon instead of quitting (`src-tauri/src/background.rs` › `close_action`, read from

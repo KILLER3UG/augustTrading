@@ -1,7 +1,7 @@
 /** The TypeScript structure read in the shape of Rust's `read_smc`, for the fixture exporter and the parity test. */
 import type { Kline } from '../../src/types';
 
-type Smc = typeof import('../../src/utils/smcStructure');
+type Smc = typeof import('../../src/services/market/structure/structureRead') & typeof import('../../src/services/market/structure/candles');
 type Swing = typeof import('../../src/services/market/swingStructureCore');
 
 export const smcExpected = (smc: Smc, swing: Swing, candles: Kline[], currentPrice: number): unknown => {

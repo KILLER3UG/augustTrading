@@ -3,7 +3,8 @@ import { HARNESS_TIMEFRAMES, type HarnessTimeframe } from '../../../constants/ha
 import { devLog } from '../../../utils/devLog';
 import { htfPhaseAgreement } from '../../../utils/htfPhase';
 import { detectChartPatterns } from '../../../utils/patternDetection';
-import { buildSmcStructureRead, premiumDiscountAcross } from '../../../utils/smcStructure';
+import { premiumDiscountAcross } from '../../market/structure/rangePosition';
+import { buildSmcStructureRead } from '../../market/structure/structureRead';
 import { getSessionContext } from '../../infrastructure/SessionService';
 import { scanCandlePatterns } from '../candlePatterns/scanCandlePatterns';
 import {

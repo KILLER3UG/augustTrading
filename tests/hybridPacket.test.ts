@@ -6,7 +6,7 @@ import { buildMarketContext } from '../src/services/analysis/hybridPacket/market
 import { keyLevelSection } from '../src/services/analysis/hybridPacket/trendSections';
 import type { HybridDataPacket } from '../src/services/analysis/hybridPacket/types';
 import { calculateEnhancedKeyLevels } from '../src/services/analysis/TechnicalAnalysisService';
-import { detectEqualLevels } from '../src/utils/smcStructure';
+import { detectEqualLevels } from '../src/services/market/structure/equalLevels';
 import type { Kline } from '../src/types';
 
 const HOUR = 3_600_000;
