@@ -114,6 +114,12 @@ export const initAutonomy = async (username: string = getActiveUsername()): Prom
     emit();
 };
 
+/** Reads the saved settings again, after a restore has replaced them. */
+export const reloadAutonomy = async (): Promise<void> => {
+    for (const user of Object.keys(settingsCache)) settingsCache[user] = await loadSettings(user);
+    emit();
+};
+
 export const getAutonomyMode = (username: string = getActiveUsername()): AutonomyMode =>
     settingsCache[userKey(username)]?.mode ?? 'autonomous';
 

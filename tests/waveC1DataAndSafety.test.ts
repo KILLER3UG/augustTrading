@@ -336,6 +336,40 @@ test('backup restore accepts an escaped desktop file key', async (t) => {
     storage.removeItem(escaped);
 });
 
+test('a restore brings back what August remembers and whether it is paused', async (t) => {
+    const user = 'waveC1-memory-user';
+    restoreActiveUser(t);
+    storage.setItem('last_active_user', user);
+    const { importPreferencesData } = await import('../src/services/infrastructure/ExportService');
+    const { listedKeyFor } = await import('../src/services/infrastructure/PreferencesService');
+    const { getCuratedMemoryText } = await import('../src/services/learning/curatedMemory/curatedStore');
+    const { readSkillMeta } = await import('../src/services/learning/skills/skillStatus');
+    const { getAutonomyMode, initAutonomy } = await import('../src/services/trade/autonomySettings');
+    const { loadState } = await import('../src/services/selfMod/promptRevision/store');
+    await initAutonomy(user);
+    assert.equal(getAutonomyMode(user), 'autonomous');
+
+    const backup = {
+        [`curated_memory_v1_${user}`]: { version: 1, user: 'Trades in Manila time.', memory: 'Likes retests.' },
+        [`curated_memory_migrated_v1_${user}`]: '2026-12-01T00:00:00.000Z',
+        [`skill_meta_v1_${user}`]: { retest: { status: 'verified' } },
+        [`rejected_fingerprints_v1_${user}`]: [],
+        [`memory_amendments_v1:${user}`]: [],
+        [`harness_optimization_v1_${user}`]: { lastPassAt: '2026-12-01T00:00:00.000Z' },
+        [`autonomy_settings_v1_${user}`]: { mode: 'paused' },
+    };
+    const { isRestorablePreferenceKey } = await import('../src/services/infrastructure/ExportService');
+    for (const key of Object.keys(backup)) assert.equal(isRestorablePreferenceKey(listedKeyFor(key)), true, `${key} as a desktop file`);
+    const report = await importPreferencesData(backup);
+    assert.deepEqual([report.skippedKeys, report.failedKeys], [[], []]);
+    assert.equal(await getCuratedMemoryText('user', user), 'Trades in Manila time.');
+    assert.equal(await getCuratedMemoryText('memory', user), 'Likes retests.');
+    assert.equal((await readSkillMeta(user)).retest.status, 'verified');
+    assert.equal((await loadState(user)).lastPassAt, '2026-12-01T00:00:00.000Z');
+    assert.equal(getAutonomyMode(user), 'paused', 'without a restart');
+    Object.keys(backup).forEach(key => storage.removeItem(key));
+});
+
 test('multiple system messages are joined for messages/responses payloads', async () => {
     const { joinSystemMessages } = await import('../src/services/providers/providerRequestMappers');
     const joined = joinSystemMessages([
