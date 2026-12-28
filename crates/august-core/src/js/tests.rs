@@ -1,5 +1,3 @@
-use std::cmp::Ordering;
-
 use super::*;
 
 #[test]
@@ -16,15 +14,13 @@ fn js_round_sends_halves_up() {
 }
 
 #[test]
-fn min_and_max_pass_nan_on_and_max_prefers_positive_zero() {
+fn max_passes_nan_on_and_prefers_positive_zero() {
     for (a, b) in [(f64::NAN, 1.0), (1.0, f64::NAN)] {
         assert!(js_max(a, b).is_nan());
-        assert!(js_min(a, b).is_nan());
     }
     assert!(js_max(0.0, -0.0).is_sign_positive());
     assert!(js_max(-0.0, 0.0).is_sign_positive());
     assert_eq!(js_max(-5.0, 3.0), 3.0);
-    assert_eq!(js_min(-5.0, 3.0), -5.0);
     assert_eq!(js_max(0.0, f64::INFINITY), f64::INFINITY);
 }
 
@@ -38,25 +34,9 @@ fn numbers_are_written_as_javascript_writes_them() {
 }
 
 #[test]
-fn js_whitespace_is_the_ecmascript_set() {
-    // U+0085 NEL is Rust whitespace but not JS whitespace.
-    assert_eq!(js_trim("\u{0085}x\u{0085}"), "\u{0085}x\u{0085}");
-    // U+FEFF is JS whitespace but not Rust whitespace.
-    assert_eq!(js_trim("\u{FEFF}x\u{FEFF}"), "x");
-    assert_eq!(collapse_js_whitespace("a \t\n b"), "a b");
-    assert_eq!(collapse_js_whitespace("a  "), "a ");
-}
-
-#[test]
-fn utf16_helpers_match_javascript() {
-    assert_eq!(utf16_len("abc"), 3);
-    assert_eq!(utf16_len("😀"), 2);
+fn utf16_slice_counts_units() {
     assert_eq!(utf16_slice_lossy("a😀b", 2), "a\u{FFFD}");
     assert_eq!(utf16_slice_lossy("a😀b", 3), "a😀");
-    // JS code-unit order puts a surrogate pair before U+E000; Rust's
-    // byte order (code points) puts it after.
-    assert_eq!(utf16_cmp("\u{1F600}", "\u{E000}"), Ordering::Less);
-    assert_eq!("\u{1F600}".cmp("\u{E000}"), Ordering::Greater);
 }
 
 #[test]
@@ -87,5 +67,4 @@ fn iso_dates_match_javascript() {
     // JavaScript throws beyond this time.
     assert_eq!(iso_from_epoch_ms(8.64e15 + 1.0), "");
     assert_eq!(iso_from_epoch_ms(f64::NAN), "");
-    assert_eq!(iso_day(1_700_000_000_000.0), "2023-11-14");
 }

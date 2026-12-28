@@ -156,11 +156,6 @@ pub fn atr_series(highs: &[f64], lows: &[f64], closes: &[f64], period: usize) ->
     out
 }
 
-/// ATR as a single last value — the legend's read.
-pub fn atr_of(highs: &[f64], lows: &[f64], closes: &[f64], period: usize) -> Option<f64> {
-    last_of(&atr_series(highs, lows, closes, period))
-}
-
 /// Bollinger Bands: SMA(period) ± mult × population SD, bar-aligned.
 pub fn bollinger_series(closes: &[f64], period: usize, mult: f64) -> BollingerSeries {
     let mid = sma_series(closes, period);
@@ -287,23 +282,6 @@ pub fn tsi_series(closes: &[f64], long: usize, short: usize, signal: usize) -> T
         tsi,
         signal: signal_line,
     }
-}
-
-/// Warm-up nulls dropped: the dense series a consumer indexes from its first
-/// value.
-pub fn dense_series(series: &[Option<f64>]) -> Vec<f64> {
-    series.iter().filter_map(|v| *v).collect()
-}
-
-/// Bar-aligned with the warm-up kept as NaN: for consumers that compare
-/// numerically.
-pub fn nan_series(series: &[Option<f64>]) -> Vec<f64> {
-    series.iter().map(|v| v.unwrap_or(f64::NAN)).collect()
-}
-
-/// The last non-null value of a series, or `None`. What a legend prints.
-pub fn last_of(series: &[Option<f64>]) -> Option<f64> {
-    series.iter().rev().find_map(|v| *v)
 }
 
 /// VWAP per bar. With `anchor_time` it starts at the anchor, and earlier bars are `None`. Without
@@ -464,17 +442,6 @@ mod tests {
                     let anchor = input["anchorTime"].as_f64();
                     compare_series(&vwap_series(&candles, anchor), expected, name);
                 }
-                // Handled by the ta module.
-                "stc-is-a-real-oscillator"
-                | "dema-warmup-zero"
-                | "tema-warmup-zero"
-                | "zigzag-flat"
-                | "zigzag-turns"
-                | "supertrend-falling"
-                | "pivots"
-                | "pivots-daily"
-                | "dpo"
-                | "historical-volatility-hourly" => {}
                 other => panic!("unhandled fixture case {other}"),
             }
         }
@@ -510,7 +477,6 @@ mod tests {
         assert!(atr_series(&[1.0; 4], &[1.0; 4], &[1.0; 4], 4)
             .iter()
             .all(Option::is_none));
-        assert_eq!(atr_of(&[1.0; 4], &[1.0; 4], &[1.0; 4], 4), None);
         assert!(ema_from_series(&[Some(1.0), Some(2.0)], 3)
             .iter()
             .all(Option::is_none));
@@ -540,17 +506,6 @@ mod tests {
         let atr = atr_series(&[2.0], &[1.0], &[1.0; 20], 14);
         assert_eq!(atr.len(), 20);
         assert!(atr[14].is_some());
-    }
-
-    #[test]
-    fn series_helpers_round_trip() {
-        let series = vec![None, Some(1.0), None, Some(2.0)];
-        assert_eq!(dense_series(&series), vec![1.0, 2.0]);
-        assert_eq!(last_of(&series), Some(2.0));
-        assert_eq!(last_of(&[None, None]), None);
-        let nan = nan_series(&series);
-        assert!(nan[0].is_nan());
-        assert_eq!(nan[1], 1.0);
     }
 
     #[test]

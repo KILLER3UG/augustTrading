@@ -628,8 +628,8 @@ mod tests {
         assert!(read["hitRate"].is_number());
     }
 
-    const PAPER_CSV: &str =
-        include_str!("../../august-core/tests/fixtures/paper_csv.json");
+    const CSV_IMPORT: &str =
+        include_str!("../../august-core/tests/fixtures/csv_import.json");
 
     fn fixture_case(doc: &str, name: &str) -> Value {
         let doc: Value = serde_json::from_str(doc).unwrap();
@@ -667,7 +667,7 @@ mod tests {
     #[test]
     fn csv_import_matches_the_parity_fixture() {
         for name in ["csv-binance-two-rows", "csv-generic-quoted-notes", "csv-posside-wins"] {
-            let case = fixture_case(PAPER_CSV, name);
+            let case = fixture_case(CSV_IMPORT, name);
             let text = case["input"].as_str().unwrap().to_string();
             assert_eq!(
                 canonical(&quant_csv_import(text, None)),
@@ -679,7 +679,7 @@ mod tests {
 
     #[test]
     fn csv_import_moves_rows_the_journal_already_owns_into_duplicates() {
-        let case = fixture_case(PAPER_CSV, "csv-binance-two-rows");
+        let case = fixture_case(CSV_IMPORT, "csv-binance-two-rows");
         let text = case["input"].as_str().unwrap().to_string();
         let first = quant_csv_import(text.clone(), None);
         let ids: Vec<String> = first["rows"]

@@ -1,8 +1,6 @@
 //! JavaScript's own rules for numbers, texts and dates. Many files here have a TypeScript twin, and
 //! both must give the same result.
 
-use std::cmp::Ordering;
-
 use serde_json::Value;
 
 #[cfg(test)]
@@ -26,15 +24,6 @@ pub fn js_round(x: f64) -> f64 {
     }
 }
 
-/// `Math.min`: NaN if either side is NaN, where Rust's `f64::min` returns the other side.
-pub fn js_min(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else {
-        a.min(b)
-    }
-}
-
 /// `Math.max`: NaN if either side is NaN, and `0` is above `-0`.
 pub fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
@@ -46,11 +35,6 @@ pub fn js_max(a: f64, b: f64) -> f64 {
     } else {
         b
     }
-}
-
-/// `Number.isInteger`.
-pub fn js_is_integer(value: f64) -> bool {
-    value.is_finite() && value.trunc() == value
 }
 
 /// `String(number)`: plain digits in `[1e-6, 1e21)`, JavaScript's exponent form outside it.
@@ -125,94 +109,13 @@ pub fn js_to_fixed(value: f64, digits: usize) -> String {
     }
 }
 
-/// `slice`'s conversion of the budget: NaN and negatives are 0, fractions are cut.
-pub fn to_slice_index(value: f64) -> usize {
-    if value.is_nan() {
-        return 0;
-    }
-    let v = value.trunc();
-    if v <= 0.0 {
-        0
-    } else if v >= usize::MAX as f64 {
-        usize::MAX
-    } else {
-        v as usize
-    }
-}
-
 // ── texts ───────────────────────────────────────────────────────────────────
-
-/// JavaScript's whitespace: what `\s` and `trim` match. Unlike `char::is_whitespace` it has U+FEFF
-/// and lacks U+0085.
-pub fn is_js_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\u{0009}'
-            | '\u{000A}'
-            | '\u{000B}'
-            | '\u{000C}'
-            | '\u{000D}'
-            | '\u{0020}'
-            | '\u{00A0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200A}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202F}'
-            | '\u{205F}'
-            | '\u{3000}'
-            | '\u{FEFF}'
-    )
-}
-
-pub fn js_trim(s: &str) -> &str {
-    s.trim_matches(is_js_whitespace)
-}
-
-pub fn js_trim_end(s: &str) -> &str {
-    s.trim_end_matches(is_js_whitespace)
-}
-
-pub fn is_js_line_terminator(c: char) -> bool {
-    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
-}
-
-/// `s.replace(/\s+/g, ' ')`.
-pub fn collapse_js_whitespace(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut pending_space = false;
-    for c in s.chars() {
-        if is_js_whitespace(c) {
-            pending_space = true;
-        } else {
-            if pending_space {
-                out.push(' ');
-                pending_space = false;
-            }
-            out.push(c);
-        }
-    }
-    if pending_space {
-        out.push(' ');
-    }
-    out
-}
-
-/// `s.length`: UTF-16 code units, so a supplementary character counts 2.
-pub fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
 
 /// `s.slice(0, end)` in UTF-16 units. A cut inside a character gives U+FFFD, because a Rust
 /// `String` cannot hold half of one.
 pub fn utf16_slice_lossy(s: &str, end: usize) -> String {
     let units: Vec<u16> = s.encode_utf16().take(end).collect();
     String::from_utf16_lossy(&units)
-}
-
-/// JavaScript's `<` on strings: by UTF-16 unit, which differs from Rust's order above U+FFFF.
-pub fn utf16_cmp(a: &str, b: &str) -> Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
 }
 
 // ── dates ───────────────────────────────────────────────────────────────────
@@ -245,11 +148,6 @@ pub fn iso_from_epoch_ms(ms: f64) -> String {
     // A year outside 0-9999 is written with a sign and six digits.
     let year = if (0..=9999).contains(&year) { format!("{year:04}") } else { format!("{year:+07}") };
     format!("{year}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{milli:03}Z")
-}
-
-/// The day of `toISOString()`, such as `2026-05-01`.
-pub fn iso_day(ms: f64) -> String {
-    iso_from_epoch_ms(ms).split('T').next().unwrap_or_default().to_owned()
 }
 
 // ── JSON values ─────────────────────────────────────────────────────────────
