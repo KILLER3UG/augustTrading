@@ -216,7 +216,7 @@ test('rust parity: smc_structure.json', async () => {
     }
 });
 
-// ─── market_replay.json (crates/august-core/src/market.rs + replay.rs) ────
+// ─── market_replay.json (crates/august-core/src/market/ and replay/) ────
 
 test('rust parity: market_replay.json', () => {
     for (const c of cases('market_replay.json')) {

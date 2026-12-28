@@ -1,7 +1,7 @@
 /**
  * How far the price can move against an isolated position before it is liquidated. The trade maths, the trade card and
  * the paper account all use it, so a plan never calls a stop safe that the paper account would not reach.
- * Twin of `isolated_liquidation_move` in `crates/august-core/src/market.rs`: change both.
+ * Twin of `isolated_liquidation_move` in `crates/august-core/src/market/trade_math.rs`: change both.
  */
 
 /**

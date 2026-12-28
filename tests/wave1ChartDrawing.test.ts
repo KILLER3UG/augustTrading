@@ -1,21 +1,7 @@
 /**
- * wave1 — offline runtime coverage for the v1.6.4 Wave-1 changes:
- *
- *  1. chart-drawing persistence: `mark_trade_levels` shapes carry
- *     `persistAcrossTf` and stay visible on higher timeframes, while
- *     micro-drawings stay TF-scoped and are counted by the quiet pill helper;
- *  2. the zero/invalid-mark guard (no "Infinity%" receipts);
- *  3. the Chat surface's store-backed drawing executor writing into
- *     `drawingsControl('model', sid, symbol)`;
- *  4. the dead-tool grants (`scan_confluence`, `read_tool_output`);
- *  5. the deterministic `present_trade` math gate (computes, refuses
- *     inverted brackets, overrides model-stated figures);
- *  6. the `inspect_chart_image` offer predicate + registration;
- *  7. the hoisted `remember` Undo chip visible on the COLLAPSED row.
- *
- * ZERO network, ZERO model calls: every store is a localStorage shim and the
- * math inputs are stubbed. Tests share one process (--test-isolation=none),
- * so each block uses its own username/bucket.
+ * Drawing trade levels on the chart, from the desk and from Chat, and what is around it: the maths a trade card gets, which
+ * tools each surface has, and the Undo button of a saved memory. No network and no model. The tests share one process, so
+ * each block has its own session or profile.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,8 +39,7 @@ import type { ToolAction } from '../src/types/message';
 
 const LAST_BAR = Math.floor(Date.parse('2026-11-25T12:00:00.000Z') / 1000);
 
-// ─── 1. trade levels persist across timeframes ──────────────────────────────
-describe('wave1 · trade-level drawing persistence', () => {
+describe('trade-level drawing persistence', () => {
     const { drawings: levels } = drawingsFromLevelTool(
         { entry: 100, stopLoss: 98, takeProfits: [106, 108] },
         { drawnPrice: 100.5, symbol: 'BTCUSDT', interval: '15m' },
@@ -92,8 +77,7 @@ describe('wave1 · trade-level drawing persistence', () => {
     });
 });
 
-// ─── 2. zero/invalid mark guard ──────────────────────────────────────────────
-describe('wave1 · live-mark guard', () => {
+describe('live-mark guard', () => {
     const drawHline = (drawnPrice: number | null | undefined) => drawingFromChartTool(
         { kind: 'hline', prices: [101.5] },
         { lastBarTime: LAST_BAR, barSeconds: 900, drawnPrice, symbol: 'BTCUSDT', interval: '15m' },
@@ -127,8 +111,7 @@ describe('wave1 · live-mark guard', () => {
     });
 });
 
-// ─── 3. Chat-surface store-backed drawing executor ───────────────────────────
-describe('wave1 · chat-surface store-backed drawing', () => {
+describe('chat-surface store-backed drawing', () => {
     const SID = 's-wave1-chat';
     const ctx = { sessionId: SID, symbol: 'BTCUSDT', interval: '15m' };
 
@@ -195,8 +178,7 @@ describe('wave1 · chat-surface store-backed drawing', () => {
     });
 });
 
-// ─── 4. dead-tool grants ─────────────────────────────────────────────────────
-describe('wave1 · tool grants', () => {
+describe('tool grants', () => {
     it('scan_confluence is desk-granted and catalogue-loadable (not turn-1)', () => {
         assert.equal(DESK_TOOL_NAMES.includes('scan_confluence'), true);
         const loadable = loadableDeskToolNamesFor(true, DESK_TOOL_NAMES);
@@ -217,8 +199,7 @@ describe('wave1 · tool grants', () => {
     });
 });
 
-// ─── 5. deterministic present_trade math gate ────────────────────────────────
-describe('wave1 · present_trade deterministic math gate', () => {
+describe('present_trade deterministic math gate', () => {
     const mathDeps = {
         getAccount: async () => ({ equityUsd: 10_000, riskPercent: 1, leverage: 10 }),
         getFunding: async () => ({ rate: 0.0001, intervalHours: 8 }),
@@ -288,8 +269,7 @@ describe('wave1 · present_trade deterministic math gate', () => {
     });
 });
 
-// ─── 6. inspect_chart_image offer predicate + registration ──────────────────
-describe('wave1 · inspect_chart_image', () => {
+describe('inspect_chart_image', () => {
     it('offered only for vision-capable models with a wired capture', () => {
         assert.equal(shouldOfferChartImageTool('gpt-4o', true), true);
         assert.equal(shouldOfferChartImageTool('claude-sonnet-4', true), true);
@@ -304,8 +284,7 @@ describe('wave1 · inspect_chart_image', () => {
     });
 });
 
-// ─── 7. hoisted remember Undo chip ───────────────────────────────────────────
-describe('wave1 · hoisted memory undo chip', () => {
+describe('hoisted memory undo chip', () => {
     const actions: ToolAction[] = [{
         at: new Date().toISOString(), speaker: 'desk', tool: 'remember', ok: true,
         verb: 'saved', label: 'user/w1-undo-probe', review: 'Settings → Memory',
