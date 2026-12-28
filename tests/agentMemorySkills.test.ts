@@ -381,7 +381,7 @@ describe('2C — skill_manage, registered tools, probation gate and Curator', ()
             const { undoSkillMetaSnapshot } = await import('../src/services/learning/skills/skillStatus');
             const { promoteSkillToVerified } = await import('../src/services/learning/skills/skillTrust');
             const { getSkill } = await import('../src/services/learning/skills/skillFiles');
-            const { MIN_HOLDOUT_SAMPLE } = await import('../src/services/selfMod/harnessOptimization');
+            const { MIN_HOLDOUT_SAMPLE } = await import('../src/services/selfMod/promptRevision/types');
 
             // A changed skill is new and must prove itself again, so it loses its verified status. Run this before the
             // seeding below, which replaces the whole table.
@@ -645,7 +645,7 @@ describe('2E — SIM provenance and EfficientSkill post-verification pruning', (
             const U = 'sim-o150-provenance-probe';
             await withUser(U, async () => {
                 const { setPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
-                const { dismissHarnessRevision } = await import('../src/services/selfMod/harnessOptimization');
+                const { dismissPromptRevision } = await import('../src/services/selfMod/promptRevision/decisions');
                 const { rejectionFingerprint, listRejectedFingerprints } =
                     await import('../src/services/learning/rejectedFingerprints');
                 const proposal = {
@@ -654,7 +654,7 @@ describe('2E — SIM provenance and EfficientSkill post-verification pruning', (
                     evidence: [], createdAt: '2026-11-22T00:00:00.000Z', baseline: { hitRate: null, samples: 0 },
                 };
                 await setPreferenceObject(`harness_optimization_v1_${U}`, { lastPassAt: '2026-11-22T00:00:00.000Z', proposal });
-                const dismissed = await dismissHarnessRevision(U, {
+                const dismissed = await dismissPromptRevision(U, {
                     rationale: 'trader rejected the entry-slippage revision',
                     modelId: 'probe-model-9', recordedAt: '2026-11-22T01:00:00.000Z',
                 });
@@ -713,7 +713,7 @@ describe('2E — SIM provenance and EfficientSkill post-verification pruning', (
                 const { promoteSkillToVerified } = await import('../src/services/learning/skills/skillTrust');
                 const { getSkillMeta } = await import('../src/services/learning/skills/skillStatus');
                 const { missingPlaybookSections } = await import('../src/services/learning/skills/skillPlaybook');
-                const { MIN_HOLDOUT_SAMPLE } = await import('../src/services/selfMod/harnessOptimization');
+                const { MIN_HOLDOUT_SAMPLE } = await import('../src/services/selfMod/promptRevision/types');
                 await initMemoryFiles(U);
 
                 const distinct = Array.from({ length: 18 }, (_, i) =>

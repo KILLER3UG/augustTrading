@@ -9,7 +9,7 @@ import type { LoggedTrade } from '../types';
 import { runWeeklyReviewIfDue } from '../services/learning/periodReviews/weeklyReview';
 import { runMonthlyReportIfDue } from '../services/learning/periodReviews/monthlyReport';
 import { migrateSkillLibrary } from '../services/learning/skills/migrateSkills';
-import { runHarnessOptimizationPass } from '../services/selfMod/harnessOptimization';
+import { runPromptRevisionPass } from '../services/selfMod/promptRevision/pass';
 import { runMemoryOffloadIfDue } from '../services/learning/memoryOffload';
 import { runDeskLearningPass } from '../services/learning/deskReview/runDeskLearning';
 import { devLog } from '../utils/devLog';
@@ -66,7 +66,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         expireWindows();
 
         // Looks at the prompt improvement, if 24 hours have passed.
-        void runHarnessOptimizationPass(username, tradesRef.current)
+        void runPromptRevisionPass(username, tradesRef.current)
             .catch(e => console.warn('[HarnessOpt] boot pass failed:', e instanceof Error ? e.message : e));
 
         // Writes the summary of a session that ended while the app was closed, and adds new signal results to the notes
@@ -113,7 +113,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
                 .then(() => signals).then(m => m.settleRefusedSignals(username))
                 .catch(e => console.warn('[SignalSettle] sweep failed:', e instanceof Error ? e.message : e));
             // Proposes at most one improved prompt, as a card in the journal. Nothing changes without the trader.
-            void runHarnessOptimizationPass(username, log)
+            void runPromptRevisionPass(username, log)
                 .then(res => {
                     if (res?.proposal?.status === 'pending') {
                         devLog('[HarnessOpt] proposal staged:', res.proposal.kind, '— awaiting the trader in Journal');

@@ -11,11 +11,8 @@ import {
     stationaryBootstrapPValue,
     runSetupBaseRateTool,
 } from '../src/services/analysis/journalTools';
-import {
-    gradeParent,
-    MIN_HOLDOUT_SAMPLE,
-    type HarnessParent,
-} from '../src/services/selfMod/harnessOptimization';
+import { gradeVersion } from '../src/services/selfMod/promptRevision/measure';
+import { MIN_HOLDOUT_SAMPLE, type PromptVersion } from '../src/services/selfMod/promptRevision/types';
 import { compositeCandle } from '../src/services/market/swingStructureCore';
 import type { LoggedTrade } from '../src/types/trade';
 import type { Kline } from '../src/types/message';
@@ -284,8 +281,8 @@ describe('Wave C hardening — empirical MC receipt drift & O-150 holdout gate',
         assert.ok(gbmMd.includes('neutral initial drift'), `GBM fallback receipt must print neutral initial drift:\n${gbmMd}`);
     });
 
-    it('O-150 gradeParent refuses 6 overlapping fills (nEffective < 6) and grades 6 disjoint fills', () => {
-        const mkParent = (rawN: number, nEffective: number): HarnessParent => ({
+    it('O-150 gradeVersion refuses 6 overlapping fills (nEffective < 6) and grades 6 disjoint fills', () => {
+        const mkParent = (rawN: number, nEffective: number): PromptVersion => ({
             id: 'p1',
             promptId: 'analysis.risk_rules',
             text: 'rule',
@@ -306,12 +303,12 @@ describe('Wave C hardening — empirical MC receipt drift & O-150 holdout gate',
         });
 
         const overlapping = mkParent(6, 1);
-        gradeParent(overlapping);
+        gradeVersion(overlapping);
         assert.equal(overlapping.status, 'measuring');
         assert.equal(overlapping.deltaPp, null);
 
         const disjoint = mkParent(6, MIN_HOLDOUT_SAMPLE);
-        gradeParent(disjoint);
+        gradeVersion(disjoint);
         assert.equal(disjoint.status, 'graded');
         assert.equal(disjoint.deltaPp, Math.round((2 / 6 - 0.6) * 100));
     });

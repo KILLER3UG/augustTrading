@@ -17,7 +17,7 @@ import {
     syncFromTradeLog, syncRollingWindowFromTradeLog, syncConfidenceCalibrationFromTradeLog,
 } from '../src/services/backtesting/ModelPerformanceService';
 import { resolveSignal, SIGNAL_BAR_MS } from '../src/services/signals/signalResolver';
-import { kindsForSummary } from '../src/services/selfMod/harnessOptimization';
+import { mistakesOf } from '../src/services/selfMod/promptRevision/finishedTrades';
 import { learnedSchemaTraps } from '../src/services/learning/MarketSchemaService';
 import { shadowGate } from '../src/services/signals/emitSignal';
 import { calculateADX, calculateRegime } from '../src/services/analysis/TechnicalAnalysisService';
@@ -86,7 +86,7 @@ describe('B1 - simulated rows never reach live accuracy state', () => {
 });
 
 describe('B2 - signed MAE triggers the regime-trap detections', () => {
-    it('resolveSignal reports negative maeR and kindsForSummary indicts it', () => {
+    it('resolveSignal reports negative maeR and mistakesOf indicts it', () => {
         const t0 = 1700000000000;
         const bars = [
             { time: t0, open: 100, high: 100.2, low: 99.9, close: 100 },
@@ -103,7 +103,7 @@ describe('B2 - signed MAE triggers the regime-trap detections', () => {
         assert.ok(draft);
         assert.equal(draft.status, 'lost');
         assert.equal(draft.maeR, -1);
-        const kinds = kindsForSummary({
+        const kinds = mistakesOf({
             id: 'x', source: 'signal', coin: 'BTCUSDT', direction: 'long',
             sessionKey: '2026-11-29', at: t0, outcomeR: draft.outcomeR, won: false,
             regimeAtEntry: 'ranging', maeR: draft.maeR,

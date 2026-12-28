@@ -223,7 +223,7 @@ const SECTIONS: Record<string, Section> = {
         rows: async (user) => {
             const [risk, ai, strategy, settle, action, session, harness, rules, notes, forge, notebook, facts] = await Promise.all([
                 import('./riskChangeProposal'), import('./aiSettingProposal'), import('./strategyActivation'), import('./settlementCorrection'),
-                import('./tradeActionProposal'), import('./sessionPlan'), import('../selfMod/harnessOptimization'),
+                import('./tradeActionProposal'), import('./sessionPlan'), import('../selfMod/promptRevision/store'),
                 import('../learning/tradeRules/ruleProposals'), import('../learning/memoryAmendments'), import('../tools/toolForge'),
                 import('../learning/notebook/notebookState'), import('../learning/facts/readFacts'),
             ]);
@@ -234,7 +234,7 @@ const SECTIONS: Record<string, Section> = {
                 const fact = file && isFact ? facts.getProfileMemory(file.name.replace(/\.md$/i, ''), user) : undefined;
                 return file && (!isFact || (fact && !fact.sensitive)) ? file.name : 'a private or deleted note';
             };
-            const revision = (await harness.loadHarnessOptimizationState(user))?.proposal;
+            const revision = (await harness.loadPromptRevisions(user))?.proposal;
             return [
                 ...risk.openRiskChanges().map(p => ({ kind: 'risk change', ...p })),
                 ...ai.AI_SETTING_TARGETS.flatMap(t => ai.pendingAiSettingChange(t) ?? []).map(p => ({ kind: 'AI setting', ...p })),

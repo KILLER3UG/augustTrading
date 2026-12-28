@@ -15,7 +15,9 @@ const { settleDueSignals, settleRefusedSignals } = await import('../src/services
 const { __futuresRateLimitTestHooks } = await import('../src/services/analysis/marketData/binanceFetch');
 
 const { getPreferenceObject, setPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
-const { baselineHitRate, runHarnessOptimizationPass, summarizeResolutions } = await import('../src/services/selfMod/harnessOptimization');
+const { listFinishedTrades } = await import('../src/services/selfMod/promptRevision/finishedTrades');
+const { baselineHitRate } = await import('../src/services/selfMod/promptRevision/measure');
+const { runPromptRevisionPass } = await import('../src/services/selfMod/promptRevision/pass');
 
 const BAR = 5 * 60_000;
 const HOUR = 60 * 60_000;
@@ -115,7 +117,7 @@ describe('grading open signals', () => {
             lastPassAt: new Date(0).toISOString(),
             proposal: { id: 'p', status: 'approved', approvedAt: new Date(approvedAt).toISOString(), baseline: { hitRate: 0.5, samples: 10 } },
         });
-        await runHarnessOptimizationPass(USER);
+        await runPromptRevisionPass(USER);
         const state = await getPreferenceObject<{ proposal: { holdout: { fills: number } } }>(key);
         assert.equal(state?.proposal.holdout.fills, 1);
     });
@@ -152,11 +154,11 @@ describe('grading open signals', () => {
             resolution: { status: 'lost', at: gradedAt, exitAt: endedAt - BAR, outcomeR: -1.1, grossR: -1 },
         });
         const same = [loss('a', now - 5 * DAY, now - DAY), loss('b', now - 5 * DAY, now)];
-        const keys = summarizeResolutions([], same as never, now).map(s => s.sessionKey);
+        const keys = listFinishedTrades([], same as never, now).map(s => s.sessionKey);
         assert.equal(keys.length, 2);
         assert.equal(new Set(keys).size, 1);
         const old = [loss('c', now - 40 * DAY, now)];
-        assert.equal(summarizeResolutions([], old as never, now).length, 0);
+        assert.equal(listFinishedTrades([], old as never, now).length, 0);
         assert.equal(baselineHitRate(old as never, now).samples, 0);
     });
 });
