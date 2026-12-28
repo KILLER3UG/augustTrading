@@ -5,8 +5,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeLearningProfile } from '../src/services/learning/learningProfile/computeLearningProfile';
-import { createDefaultTradeAnalysis } from '../src/schemas/tradeAnalysis';
 import { TradeOutcome, type LoggedTrade } from '../src/types';
+import { emptyAnalysis } from './helpers/factories';
 
 const trade = (i: number, outcome: TradeOutcome): LoggedTrade => ({
     id: `t${i}`,
@@ -14,10 +14,10 @@ const trade = (i: number, outcome: TradeOutcome): LoggedTrade => ({
     outcome,
     marketRegime: 'trending',
     analysis: {
-        ...createDefaultTradeAnalysis(),
+        ...emptyAnalysis(),
         coinName: 'BTCUSDT',
         direction: 'Long',
-        marketConditions: { ...createDefaultTradeAnalysis().marketConditions, pattern: 'Bull flag' },
+        marketConditions: { ...emptyAnalysis().marketConditions, pattern: 'Bull flag' },
     },
 } as LoggedTrade);
 

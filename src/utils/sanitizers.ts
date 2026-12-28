@@ -46,50 +46,8 @@ export const sanitizeAIResponse = (text: string): string => {
   return cleaned;
 };
 
-export const sanitizeJSONString = (str: string): string => {
-  if (typeof str !== 'string') return '';
-  // Remove control characters (except newline, tab, carriage return) but preserve Unicode
-  // eslint-disable-next-line no-control-regex -- intentional control-char stripping
-  return str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
-};
-
-/** Removes HTML and control characters and keeps the markdown. */
-export const sanitizeAIResponseLight = (text: string): string => {
-  if (!text) return '';
-  if (typeof text !== 'string') {
-    try {
-      text = JSON.stringify(text, null, 2);
-    } catch {
-      return String(text);
-    }
-  }
-  let cleaned = text;
-  // Strip control characters (except newline/tab/CR)
-  // eslint-disable-next-line no-control-regex -- intentional control-char stripping
-  cleaned = cleaned.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
-  // Every chat answer goes through this.
-  cleaned = stripHtmlTags(cleaned);
-  return cleaned;
-};
-
-/** Cleans a price that a model wrote, such as "94500 (call)". */
-export const cleanPriceField = (val: unknown): string => {
-  if (!val) return '';
-  let str = String(val);
-
-  str = str.replace(/\([^)]*\)/g, '');
-
-  // Keeps the price: "[94500]" becomes "94500".
-  str = str.replace(/[\x5b\x5d]/g, '');
-
-  // Words about options, which don't belong to a crypto price.
-  const jargon = ['straddle', 'strangle', 'spread', 'condor', 'iron', 'call', 'put', 'option', 'breakeven', 'credit', 'debit', 'halves', 'profit'];
-  const regex = new RegExp(`\\b(${jargon.join('|')})\\b`, 'gi');
-  str = str.replace(regex, '');
-
-  str = str.replace(/\s+/g, ' ').trim();
-  // A minus at the start stays.
-  str = str.replace(/^[;,\x5b\s]+|[;,\x5b\x5d\-\s]+$/g, '');
-
-  return sanitizeJSONString(str);
-};
+/** Removes HTML and control characters and keeps the markdown. Every chat answer goes through this. */
+export const sanitizeAIResponseLight = (text: string): string =>
+  // Tabs and line breaks stay.
+  // eslint-disable-next-line no-control-regex -- control characters are what this removes
+  stripHtmlTags(text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ''));

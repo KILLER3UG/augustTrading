@@ -7,8 +7,7 @@ something that already exists.
 
 - `strict: true`; every function has a return type.
 - Interfaces for object shapes, unions for simple string constants.
-- zod schemas in `schemas/` for AI-boundary validation; lenient coercion and semantic fixups live in
-  `schemas/tradeAnalysis.ts`.
+- zod schemas in `schemas/` check what a model returns.
 - Import types from `types/`; do not redefine a common type locally.
 
 ## Imports
@@ -91,7 +90,7 @@ A comment tells the next reader something the code cannot. Most lines need none.
 
 - Never commit API keys. Keys are configured in-app and encrypted at rest on desktop via
   `safeStorage`.
-- Sanitize AI responses before rendering (`sanitizeAIResponse`, `sanitizeTradeAnalysis`).
+- Sanitize AI responses before rendering (`sanitizeAIResponse`).
 - Validate external data at the boundary with zod.
 - The renderer is privileged by its preload bridge: validate the sender frame on IPC handlers.
 

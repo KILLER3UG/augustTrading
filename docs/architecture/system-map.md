@@ -990,7 +990,7 @@ card that forgets it was clicked offers a second journal row.
 each key with Windows DPAPI on desktop (`crates/august-runtime/src/secrets.rs`) and fails closed to a not-ready
 provider when decryption fails; `shared/providerRequestPolicy.cjs` is the one host
 policy shared by the renderer and the dev proxy (the desktop's Rust port mirrors it). AI output is
-sanitized and zod-validated at the boundary (`schemas/tradeAnalysis.ts`), never
+sanitized and zod-validated at the boundary (`src/schemas/`), never
 rendered as raw provider JSON.
 
 **A write that cannot land is reported.** The notebook records quota vs error,

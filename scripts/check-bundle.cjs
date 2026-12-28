@@ -11,7 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const CEILING_KB = Number(process.env.BUNDLE_CEILING_KB || 380);
+const CEILING_KB = Number(process.env.BUNDLE_CEILING_KB || 310);
 const STALE_FLOOR_KB = Math.floor((CEILING_KB * 90) / 100);
 const assets = path.join(__dirname, '..', 'dist', 'assets');
 

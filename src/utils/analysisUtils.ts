@@ -1,14 +1,8 @@
 import { TradeAnalysis } from '../types';
-import { parseTradeAnalysis } from '../schemas/tradeAnalysis';
 import { plannedRiskReward } from './riskReward';
 import { probabilityToConfidence } from './confidenceLadder';
 import { parsePrice } from './parsePrice';
 export { parsePrice };
-
-export { cleanPriceField } from './sanitizers';
-
-/** Turns what the AI model wrote into a valid analysis. It never fails: unreadable input gives safe defaults. */
-export const sanitizeTradeAnalysis = (raw: unknown): TradeAnalysis => parseTradeAnalysis(raw);
 
 export const signalDirectionLabel = (direction?: string, confidence?: string): string => {
     if (confidence === 'Avoid' || direction === 'Neutral' || direction === 'Avoid') return 'No trade';
@@ -43,10 +37,6 @@ export const leveragedMovePercent = (
 };
 
 export const recalculateAnalysisMetrics = (analysis: TradeAnalysis, leverage: number): TradeAnalysis => {
-    if (!analysis) return sanitizeTradeAnalysis(null);
-
-    // A copy, not a new parse. Parsing would drop the fields that August added, such as the position size, and raise a
-    // confidence that was lowered on purpose.
     const newAnalysis = JSON.parse(JSON.stringify(analysis)) as TradeAnalysis;
     // An old saved row may miss a list. Then there is nothing to work out, but it must not fail.
     if (!Array.isArray(newAnalysis.entryPoints)) newAnalysis.entryPoints = [];
