@@ -224,7 +224,7 @@ const SECTIONS: Record<string, Section> = {
             const [risk, ai, strategy, settle, action, session, harness, rules, notes, forge, notebook, facts] = await Promise.all([
                 import('./riskChangeProposal'), import('./aiSettingProposal'), import('./strategyActivation'), import('./settlementCorrection'),
                 import('./tradeActionProposal'), import('./sessionPlan'), import('../selfMod/promptRevision/store'),
-                import('../learning/tradeRules/ruleProposals'), import('../learning/memoryAmendments'), import('../tools/toolForge'),
+                import('../learning/tradeRules/ruleProposals'), import('../learning/memoryAmendments'), import('../tools/forgedTools/forgedToolStore'),
                 import('../learning/notebook/notebookState'), import('../learning/facts/readFacts'),
             ]);
             const { files, folders } = notebook.getMemoryFiles();

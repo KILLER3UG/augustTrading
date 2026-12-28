@@ -2,7 +2,7 @@
 import type {
     ConfidenceCalibration, ConfidenceCalibrationStats, GranularCalibration, GranularCalibrationEntry, TradingSession,
 } from '../../types';
-import { getEffectiveSessions } from '../infrastructure/SessionService';
+import { getEffectiveSessions } from '../market/tradingSession';
 
 const MAX_AGE_MS = 90 * 24 * 3_600_000;
 /** With fewer trades than this, a win rate would be luck. */

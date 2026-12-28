@@ -1,4 +1,4 @@
-import { getSessionContext } from '../../../infrastructure/SessionService';
+import { getSessionContext } from '../../../market/tradingSession';
 import { calculateCorrelationRisk } from '../../CorrelationRiskService';
 import {
     estimateBookSlippage, fetchDeribitOptionsContext, fetchDerivativesData, fetchFundingRate, fetchFuturesOHLCV,

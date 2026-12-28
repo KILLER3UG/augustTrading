@@ -5,12 +5,10 @@
  * with no probability until it answers. Logging the trade waits for it, so nothing is recorded without
  * its limit.
  *
- * Do not use `quickGateCheck` here: it scores a failed fetch as 0%. "Measured low" and "could not
- * measure" must stay different.
+ * A failed fetch must never count as 0%: "measured low" and "could not measure" are different.
  */
 
-import { fetchGateInputData, runProgrammaticGate } from '../validation/GateKeeperService';
-import type { GateInput } from '../validation/GateKeeperService';
+import { fetchGateInput, type GateInput, runMarketGate } from '../validation/marketGate';
 import { planShapeWarnings, type ConfidenceLevel } from '../validation/planShape';
 import { plannedRiskRewardSigned } from '../../utils/riskReward';
 import type { LoggedTrade, ProposalGate } from '../../types';
@@ -166,12 +164,12 @@ export const runGateScan = async (
 ): Promise<ProposalGate> => {
     if (signal?.aborted) return unavailable('stopped before the gate ran', assessMinEdge(proposal, 1), assessPlanShape(proposal, 0));
     try {
-        const input = await withTimeout(fetchGateInputData(proposal.symbol, tradeHistory), GATE_FETCH_TIMEOUT_MS);
+        const input = await withTimeout(fetchGateInput(proposal.symbol, tradeHistory), GATE_FETCH_TIMEOUT_MS);
         // The fetch itself cannot be cancelled, so ignore its result after a Stop.
         if (signal?.aborted) return unavailable('stopped before the gate ran', assessMinEdge(proposal, 1), assessPlanShape(proposal, 0));
         if (!input) return unavailable('market data fetch returned nothing', assessMinEdge(proposal, 1), assessPlanShape(proposal, 0));
         const shape = assessPlanShape(proposal, atrForGate(input.indicators));
-        const out = runProgrammaticGate(input);
+        const out = runMarketGate(input);
         const minEdge = assessMinEdge(proposal, out.confidenceCap);
         const reason = out.pass
             ? `${(out.confidenceCap * 100).toFixed(0)}% cap — ${out.warnings.length > 0 ? out.warnings[0] : 'no penalties'}`

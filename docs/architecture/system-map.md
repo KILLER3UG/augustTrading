@@ -278,7 +278,7 @@ read is still a plan — the Full-analysis notice and the journal guard say so
 rather than silently treating the card as checked.
 
 **Stages 2, 5, 6, 7 and 8 of the old list are gone from the call path**: the gate
-scan (`GateKeeperService`) — the gate now runs inside `present_trade` (20a2); the
+scan (`marketGate.ts`) — the gate now runs inside `present_trade` (20a2); the
 analyst openings and the debate (`conductDebate` / `conductRealDebate`); the
 moderator pass; the finalizer (its file and suite are now DELETED); the
 pipeline-side Monte Carlo and backtest. The engine FILES are now deleted too: stage 19's second tranche removed
@@ -369,7 +369,7 @@ before the next entry, no longer exist.
 flowchart LR
     T["desk tool emit_signal"] --> V["emitSignal.emitSignal — bracket, expiry, evidence, tape hash"]
     V --> L["signalLedger — signal_ledger_v1:&lt;user&gt;, append-only, 150 signals / 200 KiB, in backups"]
-    V -. shadow, never blocks .-> G1["programmatic gate — GateKeeperService"]
+    V -. shadow, never blocks .-> G1["programmatic gate — marketGate"]
     V -. shadow, never blocks .-> G2["evidence check — tool-like refs must be real desk tools"]
     L --> S["settleSignals.settleDueSignals — bounded pass"]
     S --> O["OKX 5m closed candles (primary)"]
@@ -896,7 +896,7 @@ The loop is bounded on every axis:
   `readToolArtifact`. The UI payload copy is separate
   (`saveToolPayload`, `src/services/trade/toolPayloadStore.ts › saveToolPayload`; `readToolPayload`, `src/services/trade/toolPayloadStore.ts › readToolPayload`).
 
-Forged tools are human-gated: `validateProposal` (`src/services/tools/toolForge.ts › validateProposal`),
+Forged tools are human-gated: `validateProposal` (`src/services/tools/forgedTools/proposalRules.ts › validateProposal`),
 `approveForgedTool` and `executeForgedTool` never run a
 candidate before approval. The chart actions (`draw_on_chart`,
 `mark_trade_levels`, `clear_chart_drawings`) are offered only when the caller owns

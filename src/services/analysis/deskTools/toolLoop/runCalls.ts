@@ -1,6 +1,6 @@
 import { dataUnavailable, findArtifactIdIn, findClipIn } from '../../../../utils/harnessMarks';
 import { CACHEABLE_TOOLS, isBlockedInPlanMode, toolLabel, UNTRUSTED_RESULT_TOOLS } from '../../../../utils/toolKinds';
-import { executeForgedTool } from '../../../tools/toolForge';
+import { executeForgedTool } from '../../../tools/forgedTools/callForgedTool';
 import { stampAutoRepairBudgetOnRejection } from '../../toolArgCoercionCore';
 import { checkTurnIdempotency, recordTurnIdempotency } from '../../turnIdempotencyCore';
 import { digestToolResult } from '../digest';

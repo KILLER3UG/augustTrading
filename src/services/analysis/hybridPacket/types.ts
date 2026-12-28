@@ -4,7 +4,7 @@ import type { HtfPhaseRead } from '../../../utils/htfPhase';
 import type { DetectedPattern } from '../../../utils/patternDetection';
 import type { MtfPremiumDiscount } from '../../market/structure/rangePosition';
 import type { SmcStructureRead } from '../../market/structure/structureRead';
-import type { SessionContext } from '../../infrastructure/SessionService';
+import type { SessionContext } from '../../market/tradingSession';
 import type { CandlePatternScan } from '../candlePatterns/scanCandlePatterns';
 import type { DerivativesData, LiquidationData, MarketData, OrderBookData } from '../MarketDataService';
 import type { NumericChartData } from '../NumericChartService';
