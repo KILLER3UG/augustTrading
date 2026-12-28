@@ -3241,7 +3241,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
             && /data-testid="session-chip"/.test(sessionChip)
             && /SESSION_CHIP_LABEL\[sessionContext\.currentSession\]/.test(sessionChip)
             && !/Live<\/span>/.test(sessionChip)
-            && /SessionChip/.test(read('src/components/trade/TradeChatPanel.tsx')),
+            && /SessionChip/.test(read('src/components/trade/chatPanel/MarketReadRow.tsx')),
         'the mock bar has one live dot; the pill says WHICH session is live — a generic Live answers nothing');
     ok('a FAILED save still speaks — the account row now, the bar is gone',
         /data-testid="header-save-failed"/.test(chrome),

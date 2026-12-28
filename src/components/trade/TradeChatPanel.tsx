@@ -9,40 +9,35 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useChatAttachments, type SendOptions } from '../../hooks/useChatAttachments';
+import { useChatAttachments } from '../../hooks/useChatAttachments';
 import { useQueuedFollowUp } from '../../hooks/useQueuedFollowUp';
 import { useSessionGuardVerdict } from '../../hooks/useSessionGuard';
 import { saveBot, type AgentBot } from '../../services/agents/agentRoster';
-import { setAgentChartSink, wasOpenedByAgent } from '../../services/infrastructure/agentChartSink';
+import { wasOpenedByAgent } from '../../services/infrastructure/agentChartSink';
 import type { ReasoningEffort } from '../../services/providers/reasoningControls';
 import { deleteSessionDrawings } from '../../services/trade/chartDrawings';
 import * as chatStore from '../../services/trade/chatStore';
-import type { LiveEntry } from '../../services/trade/chatStore';
-import { entriesForSession } from '../../services/trade/chatThread';
-import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
-import type { MessageLevelLines } from '../../services/trade/keyLevels';
-import { holdDockSend } from '../../services/trade/queuedFollowUp';
-import { liveMarkForSymbol } from '../../services/trade/symbolMark';
 import { isWorkspaceOpening } from '../../services/trade/workspaceOpening';
 import type { ChartInterval } from '../../utils/chartIntervals';
-import { isLocalSlash, slashTemplateOf } from '../../utils/composerRefs';
-import { computeChatModelFallback, seatConfig } from '../../utils/providerUtils';
 import { formatQuotedSelection } from '../../utils/selectionQuoteCore';
 import NewBotDialog from '../chat/NewBotDialog';
 import JumpToLatestFab from '../shared/JumpToLatestFab';
 import ModelPicker from '../shared/ModelPicker';
-import SessionChip from '../shared/SessionChip';
-import BiasChips from './BiasChips';
 import ChatPanelHeader from './chatPanel/ChatPanelHeader';
 import type { TradeChatPanelProps } from './chatPanel/chatPanelProps';
 import ChatPanelWelcome from './chatPanel/ChatPanelWelcome';
-import { runSlashCommand, undoCompact } from './chatPanel/slashCommands';
+import MarketReadRow from './chatPanel/MarketReadRow';
+import { undoCompact } from './chatPanel/slashCommands';
+import { useChartLink } from './chatPanel/useChartLink';
+import { useChatModel } from './chatPanel/useChatModel';
+import { useChatRows } from './chatPanel/useChatRows';
 import { useContextRing } from './chatPanel/useContextRing';
 import { useHarnessWakes } from './chatPanel/useHarnessWakes';
 import { useComposerEvents, useDeskRequests } from './chatPanel/usePanelEvents';
 import { useQuickChoice } from './chatPanel/useQuickChoice';
 import { useSeatPrompt } from './chatPanel/useSeatPrompt';
 import { useTranscriptFollow } from './chatPanel/useTranscriptFollow';
+import { useTurnRunner } from './chatPanel/useTurnRunner';
 import ChatComposer from './panels/ChatComposer';
 import ChatTranscriptList from './panels/ChatTranscriptList';
 import PanelSeatEditor from './panels/PanelSeatEditor';
@@ -53,27 +48,17 @@ import TurnPlanPill, { useClearTurnPlanOnSettle } from './TurnPlanPill';
 export { __clearProposalStateForTests } from '../../services/trade/proposalDisposition';
 
 const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
-    memoryEnabled: globalMemoryEnabled, strategiesEnabled, symbol, symbols, onChangeSymbol, interval, onChangeInterval, providers, selectedChatModel, onSelectChatModel,
+    memoryEnabled: globalMemoryEnabled, strategiesEnabled, layoutMode = 'desk', paneVisible = true, leadingChrome,
+    symbol, symbols, onChangeSymbol, interval, onChangeInterval,
+    providers, selectedChatModel, onSelectChatModel, onRefreshModels,
     chartLevels, chartDrawings, modelDrawings, addModelDrawings, clearModelDrawings, clearAllDrawings,
-    onCaptureChart, getChartSnapshot, bots = [], trades = [], onRunAnalysis, onAnalysisError, onStopRun, getAnalysisMessage, onLogProposedTrade, onRejectProposedTrade, onUndoApproval, onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange, onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange, onPlanPresented,
-    onChatLevelsChange,
-    renderGroupSurface, groups = [],
-    registerScrollToMessage,
-    onToggleCollapsed, expanded, onToggleExpanded,
-    onNewGroup, botThreadRows, conversationRows, activeConversationId, onNewChat, onBotTurnCommit,
-    onSoloTurnCommit,
-    onSyncConversation,
-    onParkConversationRows,
-    onToggleWatch, pinnedMessageIds, onToggleUtilityRail, utilityRailOpen,
-    onConfirmSettlementCorrection, onDismissSettlementCorrection, onVoidSettlementCorrection,
-    onConfirmTradeAction, onDismissTradeAction,
-    onConfirmStrategyActivation, onDismissStrategyActivation, onRevertStrategyActivation,
-    onConfirmSessionPlan, onDismissSessionPlan, onRevertSessionPlan,
-    onConfirmRuleProposal, onDismissRuleProposal, onRevertRuleProposal,
-    layoutMode = 'desk',
-    paneVisible = true,
-    onRefreshModels,
-    leadingChrome,
+    onCaptureChart, getChartSnapshot, onChatLevelsChange, onPlanPresented,
+    trades = [], onRunAnalysis, onAnalysisError, onStopRun, getAnalysisMessage, pinnedMessageIds,
+    bots = [], groups = [], renderGroupSurface, onNewGroup, onNewChat,
+    botThreadRows, conversationRows, activeConversationId,
+    onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onParkConversationRows, registerScrollToMessage,
+    onToggleCollapsed, expanded, onToggleExpanded, onToggleUtilityRail, utilityRailOpen,
+    ...cardActions
 }) => {
     // Chats live in the store, so an answer keeps streaming while this panel is unmounted.
     const snap = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot, chatStore.getSnapshot);
@@ -90,8 +75,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     const [showAttachMenu, setShowAttachMenu] = useState(false);
     const [showNewBot, setShowNewBot] = useState(false);
     const [panelPickerFor, setPanelPickerFor] = useState<string | null>(null);
-    /** The levels card that last drew on the chart. Only that card may clear the lines. */
-    const chatLevelsOwnerRef = useRef<string | null>(null);
 
     const activeSession = sessions.find(s => s.id === activeId) ?? sessions[0];
     const isPanel = activeSession.kind === 'panel';
@@ -106,54 +89,15 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
 
     const boundBot = activeSession.botId ? bots.find(b => b.id === activeSession.botId) : undefined;
 
-    // A bot's chat, and a chat opened from the Chat page, belong to App's `messages`. This panel shows those
-    // rows plus the answer still streaming, merged by `entriesForSession`, which the runner uses for the
-    // model's history too. Other chats are undefined here and keep their own rows.
-    const canonicalRows = boundBot
-        ? botThreadRows
-        : (activeSession.conversationId && (!activeConversationId || activeSession.conversationId === activeConversationId)
-            ? conversationRows
-            : undefined);
-    const entries = useMemo<LiveEntry[]>(
-        () => entriesForSession(activeSession.entries, canonicalRows),
-        [activeSession.entries, canonicalRows],
-    );
-    /** True for an answer started on the Chat page too, so Stop shows and a second send is refused. */
-    const conversationBusy = !!activeSession.conversationId && !!snap.conversationRunning[activeSession.conversationId];
-    const busy = !!snap.running[activeId] || conversationBusy;
+    const { canonicalRows, entries, busy } = useChatRows(snap, activeSession, {
+        isBotChat: !!boundBot, botThreadRows, conversationRows, activeConversationId,
+    });
     // The plan checklist belongs to one answer.
     useClearTurnPlanOnSettle(activeId, busy);
 
-    /** The live price, read from the chart. With a symbol it answers for that coin only, or null: never the
-     *  price of the coin on screen. */
-    const getMarkForDist = useCallback((forSymbol?: string): number | null => {
-        const snap = getChartSnapshot?.() ?? null;
-        if (forSymbol) return liveMarkForSymbol(forSymbol, snap);
-        const m = snap?.markPrice ?? null;
-        return typeof m === 'number' && Number.isFinite(m) && m > 0 ? m : null;
-    }, [getChartSnapshot]);
+    const { getMark, showCardLevels } = useChartLink(getChartSnapshot, onChatLevelsChange);
 
-    /** Draws a card's levels on the chart. The newest card wins, and only it can clear them, so an older card
-     *  leaving the screen does not wipe its lines. */
-    const handleCardLevels = useCallback((payload: MessageLevelLines | null, ownerId?: string): void => {
-        if (payload) {
-            chatLevelsOwnerRef.current = ownerId ?? null;
-            onChatLevelsChange?.(payload);
-        } else if (!ownerId || chatLevelsOwnerRef.current === ownerId) {
-            chatLevelsOwnerRef.current = null;
-            onChatLevelsChange?.(null);
-        }
-    }, [onChatLevelsChange]);
-
-    // If the picked model is gone, the first ready provider answers and `modelIssue` says so.
-    const fallback = useMemo(() => computeChatModelFallback(providers, selectedChatModel), [providers, selectedChatModel]);
-    const provider = fallback.provider;
-    // Panels and bots have their own models, so a stale pick here is not their problem.
-    const threadBot = activeSession?.botId ? bots?.find(b => b.id === activeSession.botId) : undefined;
-    const botIssue = threadBot && !seatConfig(providers, threadBot.providerId, threadBot.modelId)
-        ? `${threadBot.name} uses "${threadBot.modelId}", which is no longer configured.` : null;
-    const modelIssue = isPanel ? null : activeSession?.botId ? botIssue : fallback.issue;
-
+    const { provider, modelIssue, configForSeat } = useChatModel(providers, selectedChatModel, activeSession, boundBot);
     const { systemPromptFor, getIndexDeltaNote } = useSeatPrompt({ activeId, symbol, provider, trades, memoryEnabled, strategiesEnabled });
 
     /** What the model is told is on the chart: the trader's drawings and its own. */
@@ -162,74 +106,16 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         [chartDrawings, modelDrawings],
     );
 
-    const configForSeat = useCallback((providerId: string, modelId: string) => seatConfig(providers, providerId, modelId), [providers]);
-
-    // The runner is built before `send`, so it reaches it through this ref.
-    const slashSendRef = useRef<((raw: string, retryOf?: string, opts?: SendOptions) => Promise<void>) | null>(null);
-    const sendQueued = useCallback((raw: string, opts?: SendOptions): Promise<void> | void => slashSendRef.current?.(raw, undefined, opts), []);
-    const runner = useMemo(() => createChatTurnRunner({
-        symbol,
-        interval,
-        memoryEnabled,
-        effort,
-        selectedChatModel,
-        chartLevels,
-        allDrawings,
-        trades,
-        getChartSnapshot,
-        captureChartPng: onCaptureChart,
-        provider,
-        configForSeat,
-        systemPromptFor,
-        getIndexDeltaNote,
-        bots,
-        activeId,
-        draft,
-        sessions,
-        botThreadRows,
-        conversationRows,
-        activeConversationId,
-        attachments,
-        attachedImages,
-        clearAttachments,
-        setDraft,
-        setContextAt,
-        addModelDrawings,
-        clearModelDrawings,
-        clearAllDrawings,
-        onPlanPresented,
-        onBotTurnCommit,
-        onSoloTurnCommit,
-        onSyncConversation,
-        onParkConversationRows,
-        onRunAnalysis,
-        onAnalysisError,
-        sendQueued,
-    }), [symbol, interval, memoryEnabled, effort, selectedChatModel, chartLevels, allDrawings, trades, getChartSnapshot, onCaptureChart, provider, configForSeat, systemPromptFor, getIndexDeltaNote, bots, activeId, draft, sessions, botThreadRows, conversationRows, activeConversationId, attachments, attachedImages, clearAttachments, setDraft, setContextAt, addModelDrawings, clearModelDrawings, clearAllDrawings, onPlanPresented, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onParkConversationRows, onRunAnalysis, onAnalysisError, sendQueued]);
-    const { send: runnerSend, runFullAnalysis, runHarnessTurn } = runner;
-    // Lets an outside agent draw, watch and show plan cards in the chat on screen.
-    useEffect(() => setAgentChartSink({ run: runner.runAgentChartTool, getChartSnapshot, symbol, interval, chat: activeId, conversationId: activeConversationId }), [runner, getChartSnapshot, symbol, interval, activeId, activeConversationId]);
-    const send = React.useCallback(async (raw: string, retryOf?: string, opts?: SendOptions): Promise<void> => {
-        const waiting = holdDockSend(raw, attachments, () => slashSendRef.current?.(raw, retryOf, { ...opts, held: attachments }));
-        if (waiting) { if (!retryOf && provider) { setDraft(''); if (!isLocalSlash(raw)) clearAttachments(); } return waiting; }
-        const template = slashTemplateOf(raw);
-        if (!template) return runnerSend(raw, retryOf, opts);
-        return runSlashCommand(template, raw, {
-            symbol,
-            interval,
-            session: activeSession,
-            entries,
-            canonicalRows,
-            provider,
-            effort,
-            modelDrawings,
-            getChartSnapshot,
-            systemPrompt: () => systemPromptFor(boundBot),
-            clearDraft: () => { if (!opts?.held) setDraft(''); },
-            send: text => runnerSend(text, retryOf, opts),
-        });
-    }, [runnerSend, getChartSnapshot, symbol, interval, activeSession, systemPromptFor, boundBot, entries, canonicalRows, provider, effort, modelDrawings, attachments, clearAttachments]);
-    slashSendRef.current = send;
+    const systemPrompt = useCallback((): string => systemPromptFor(boundBot), [systemPromptFor, boundBot]);
+    const { send, runFullAnalysis, runHarnessTurn } = useTurnRunner({
+        symbol, interval, memoryEnabled, effort, selectedChatModel, provider, configForSeat,
+        chartLevels, allDrawings, trades, getChartSnapshot, captureChartPng: onCaptureChart,
+        systemPromptFor, getIndexDeltaNote, bots, activeId, sessions,
+        botThreadRows, conversationRows, activeConversationId,
+        draft, setDraft, attachments, attachedImages, clearAttachments, setContextAt,
+        addModelDrawings, clearModelDrawings, clearAllDrawings, onPlanPresented,
+        onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onParkConversationRows, onRunAnalysis, onAnalysisError,
+    }, { session: activeSession, entries, canonicalRows, modelDrawings, systemPrompt });
 
     const composerRef = useRef<HTMLTextAreaElement | null>(null);
     /** Saved as the app's default and on this chat, so returning to the chat picks it again. */
@@ -325,7 +211,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
 
     useComposerEvents({ send, setDraft, addAttachment, composerRef, symbol, interval, paneVisible });
 
-    const systemPrompt = useCallback((): string => systemPromptFor(boundBot), [systemPromptFor, boundBot]);
     const contextRing = useContextRing(entries, busy, provider, systemPrompt);
 
     const composerNode = (
@@ -449,16 +334,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             {activeSession.kind !== 'group' && (
             <>
             {/* The market read. Hidden on the Chat page, which has no chart. */}
-            {layoutMode !== 'chat' && (
-            <div className="flex min-w-0 items-center" data-testid="bias-row">
-                <div className="min-w-0 flex-1">
-                    <BiasChips symbol={symbol} interval={interval as ChartInterval} />
-                </div>
-                <div className="shrink-0 pr-2">
-                    <SessionChip />
-                </div>
-            </div>
-            )}
+            {!isChatFocus && <MarketReadRow symbol={symbol} interval={interval as ChartInterval} />}
             {/* The bottom padding is for the jump button, so it never covers a line. */}
             <div className="relative flex min-h-0 flex-1 flex-col pb-10">
             <div ref={setScrollerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar"
@@ -486,6 +362,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                 )}
                 {scrollEl && transcriptMounted && (
                     <ChatTranscriptList
+                        {...cardActions}
                         key={activeId}
                         layoutMode={layoutMode}
                         entries={entries}
@@ -501,36 +378,12 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                         symbol={symbol}
                         interval={interval}
                         onChangeSymbol={onChangeSymbol}
-                        getMark={getMarkForDist}
-                        onChatLevels={handleCardLevels}
-                        onToggleWatch={onToggleWatch}
+                        getMark={getMark}
+                        onChatLevels={showCardLevels}
                         pinnedMessageIds={pinnedMessageIds}
                         sessionId={activeId}
-                        onLogProposedTrade={onLogProposedTrade}
-                        onRejectProposedTrade={onRejectProposedTrade}
-                        onUndoApproval={onUndoApproval}
-                        onConfirmRiskChange={onConfirmRiskChange}
-                        onDismissRiskChange={onDismissRiskChange}
-                        onRevertRiskChange={onRevertRiskChange}
-                        onConfirmAiSettingChange={onConfirmAiSettingChange}
-                        onDismissAiSettingChange={onDismissAiSettingChange}
-                        onRevertAiSettingChange={onRevertAiSettingChange}
                         trades={trades}
                         sessionGuard={sessionGuard}
-                        onConfirmSettlementCorrection={onConfirmSettlementCorrection}
-                        onDismissSettlementCorrection={onDismissSettlementCorrection}
-                        onVoidSettlementCorrection={onVoidSettlementCorrection}
-                        onConfirmTradeAction={onConfirmTradeAction}
-                        onDismissTradeAction={onDismissTradeAction}
-                        onConfirmStrategyActivation={onConfirmStrategyActivation}
-                        onDismissStrategyActivation={onDismissStrategyActivation}
-                        onRevertStrategyActivation={onRevertStrategyActivation}
-                        onConfirmSessionPlan={onConfirmSessionPlan}
-                        onDismissSessionPlan={onDismissSessionPlan}
-                        onRevertSessionPlan={onRevertSessionPlan}
-                        onConfirmRuleProposal={onConfirmRuleProposal}
-                        onDismissRuleProposal={onDismissRuleProposal}
-                        onRevertRuleProposal={onRevertRuleProposal}
                         planMode={activePlanMode}
                         onUnlockPlanMode={handleUnlockPlanMode}
                         onUndoCompact={undoCompact}

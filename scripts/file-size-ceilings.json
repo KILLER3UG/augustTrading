@@ -4,6 +4,5 @@
   "src/components/learn/MemoryFilesManager.tsx": 723,
   "src/components/settings/SettingsMenu.tsx": 916,
   "src/components/skills/SkillLibrary.tsx": 852,
-  "src/components/trade/TradeChatPanel.tsx": 572,
   "src/services/analysis/marketTools.ts": 2169
 }

@@ -81,7 +81,7 @@ flowchart TD
 ```
 
 The dock's system prompt is assembled by `systemPromptFor`
-([`src/components/trade/TradeChatPanel.tsx` › `TradeChatPanel`](../../src/components/trade/TradeChatPanel.tsx)) from
+([`src/components/trade/chatPanel/useSeatPrompt.ts` › `useSeatPrompt`](../../src/components/trade/chatPanel/useSeatPrompt.ts)) from
 `TRADE_CHAT_SYSTEM_PROMPT` + skills index + strategies + profile memory + persona.
 The Agents surface's prompt is its own now (stage 20s): `chatSurfaceSystemPrompt`
 ([`src/services/trade/chatSurface/surfacePrompt.ts` › `surfacePromptWith`](../../src/services/trade/chatSurface/surfacePrompt.ts))
@@ -152,7 +152,7 @@ duplicate or hide it.
   CONVERSATION id as well as its session id, `cancelKey`
   (`src/hooks/analysisPipeline/useConversationRuns.ts › useConversationRuns`) falls back to that registry when it owns
   no pipeline run, and the dock folds `snap.conversationRunning` into its
-  busy flag (`src/components/trade/TradeChatPanel.tsx › TradeChatPanel`) so the composer never
+  busy flag (`src/components/trade/chatPanel/useChatRows.ts › useChatRows`) so the composer never
   offers Send over an answer that is arriving.
 
 
@@ -674,7 +674,7 @@ where the spec and the code disagreed):
   whole section on an explicit `enabled: false`. Both seat homes call that one
   function — the Agents surface through
   `surfacePromptWith src/services/trade/chatSurface/surfacePrompt.ts › surfacePromptWith` and the dock through
-  `strategiesForPrompt src/components/trade/TradeChatPanel.tsx › TradeChatPanel` — so the switch
+  `strategiesForPrompt src/components/trade/chatPanel/useSeatPrompt.ts › strategiesForPrompt` — so the switch
   cannot be honoured by one surface and missed by the other. It used to be
   honoured by neither: the books function had no caller at all, the flag was read
   only by its own "On — enabled books are used" label, and the dock's prompt
@@ -1147,7 +1147,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   the `skill_view` version, carried per agent session as the loop carries it per round. Memory
   tools obey the global memory switch. Writes land on the autonomy ledger as `agent`.
 - **The live chart, under full.** Drawings, watches and plan cards (`AGENT_CHART_TOOLS`) run in
-  the desk panel: `TradeChatPanel` registers its runner's `runAgentChartTool` with
+  the desk panel: `useTurnRunner` registers the runner's `runAgentChartTool` with
   `agentChartSink`, which adds a row naming the agent and calls `executePanelTool`. With no desk
   open, the call says so. An agent may clear only model shapes, never the trader's. Market reads
   get the panel's chart snapshot, so `get_chart_view` returns the canvas on screen, and
@@ -1270,7 +1270,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 16 | solo → runSeatTurn | `src/services/trade/chatTurn/soloTurn.ts › runSoloTurn` (definition `runSeatTurn src/services/trade/chatTurn/seatTurn.ts › runSeatTurn`) |
 | 17 | runSeatTurn → the ONE turn executor | `runToolTurn src/services/trade/toolTurn.ts › runToolTurn` → `streamChatWithDeskTools src/services/trade/toolTurn.ts › runToolTurn` → `DeskToolsService` → `streamChatRequest` |
 | 18 | panel → per-seat + mailbox | `runSeatTurn src/services/trade/chatTurn/seatTurn.ts › runSeatTurn` · `createPanelMailbox src/services/trade/chatTurn/panelRoom.ts › runPanelRoom` · `planPanelTurn src/services/trade/chatTurn/panelRoom.ts › runPanelRoom` |
-| 19 | systemPromptFor → prompt | `TRADE_CHAT_SYSTEM_PROMPT` + skills + strategies + profile + persona `systemPromptFor src/components/trade/TradeChatPanel.tsx › TradeChatPanel` = the blocks below, assembled at `TRADE_CHAT_SYSTEM_PROMPT src/components/trade/TradeChatPanel.tsx › TradeChatPanel` |
+| 19 | systemPromptFor → prompt | `TRADE_CHAT_SYSTEM_PROMPT` + skills + strategies + profile + persona `systemPromptFor src/components/trade/chatPanel/useSeatPrompt.ts › useSeatPrompt` = the blocks below, assembled at `TRADE_CHAT_SYSTEM_PROMPT src/components/trade/TradeChatPanel.tsx › TradeChatPanel` |
 | 20 | every dock turn → chatStore | `mutate src/services/trade/liveChats/changes.ts › mutate` · `beginRun src/services/trade/liveChats/runs.ts › beginRun` |
 | 21 | handleSendMessage → what answers | the fork is gone (19): a bot thread streams `src/hooks/analysisPipeline/streamAnswer.ts › streamBot`, anything else runs the tool turn `src/hooks/analysisPipeline/streamAnswer.ts › streamDesk`; `src/hooks/analysisPipeline/answerer.ts › pickAnswerer` decides; the ensemble flag and the roster it fed are gone (2026-10-19) |
 | 22 | the casual arms | a bot thread → `streamChatAnswer src/hooks/analysisPipeline/streamAnswer.ts › streamBot` (plain transport); the desk → `runChatSurfaceTurn src/services/trade/chatSurfaceTurn.ts › runChatSurfaceTurn` → arrow 17. Tier on both via `resolveComposerEffort`; a Full-analysis send also sets `requireTools` |
