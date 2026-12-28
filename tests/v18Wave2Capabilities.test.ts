@@ -51,11 +51,8 @@ import {
     MODEL_READINESS_BENCHMARK_CASES,
     type BenchmarkCaseResponse,
 } from '../src/services/providers/modelReadinessBenchmarkCore';
-import {
-    catalogEntriesToConfigFields,
-    mergeChosenModels,
-    parseModelOverrides,
-} from '../src/services/providers/modelCatalogCore';
+import { mergeChosenModels } from '../src/services/providers/catalog/editCatalog';
+import { catalogEntriesToConfigFields, parseModelOverrides } from '../src/services/providers/catalog/modelSettings';
 import type { ModelCatalogEntry } from '../src/types/provider';
 import type { TrainingCaptureRecord } from '../src/services/learning/trainingData/captureRecord';
 import { setCaptureEnabled } from '../src/services/learning/trainingData/captureStore';

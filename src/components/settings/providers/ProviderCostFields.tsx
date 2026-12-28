@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { catalogEntriesToConfigFields } from '../../../services/providers/modelCatalogCore';
+import { catalogEntriesToConfigFields } from '../../../services/providers/catalog/modelSettings';
 import { resolveContextWindow } from '../../../utils/contextWindow';
 import { ChevronDown, ChevronRight } from '../../shared/Icons';
 import { inputCls } from './fields';

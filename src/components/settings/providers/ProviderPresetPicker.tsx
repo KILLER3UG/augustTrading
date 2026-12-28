@@ -1,5 +1,5 @@
 import React from 'react';
-import { PROVIDER_PRESETS, type ProviderPresetDef } from '../../../services/providers/modelCatalogCore';
+import { PROVIDER_PRESETS, type ProviderPresetDef } from '../../../services/providers/catalog/presets';
 import { rovingKeyDown } from '../../shared/rovingKeys';
 import type { AddTab } from './providerDraft';
 

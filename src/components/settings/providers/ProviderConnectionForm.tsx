@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { findProviderPreset } from '../../../services/providers/modelCatalogCore';
+import { findProviderPreset } from '../../../services/providers/catalog/presets';
 import { API_FORMAT_LABELS, type ApiFormat, type ProviderRetryPolicy } from '../../../types/provider';
 import { toneClass } from '../../../utils/runStatus';
 import { Eye, EyeOff } from '../../shared/Icons';

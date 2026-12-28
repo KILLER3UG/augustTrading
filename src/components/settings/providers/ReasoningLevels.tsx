@@ -1,5 +1,5 @@
 import React from 'react';
-import { DEFAULT_REASONING_LEVELS } from '../../../services/providers/modelCatalogCore';
+import { DEFAULT_REASONING_LEVELS } from '../../../services/providers/catalog/presets';
 import type { ModelCatalogEntry, ModelReasoningLevel } from '../../../types/provider';
 import { TONE } from '../../../utils/runStatus';
 import { CloseIcon, PlusIcon } from '../../shared/Icons';

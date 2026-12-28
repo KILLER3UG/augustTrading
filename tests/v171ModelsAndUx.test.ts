@@ -14,19 +14,11 @@ const { storage: storageShim } = installStorageShim({
 installWindowShim({ localStorage: storageShim });
 
 import type { ProviderConfig } from '../src/types/provider';
-import {
-    PROVIDER_PRESETS,
-    catalogEntriesToConfigFields,
-    entriesFromProviderConfig,
-    filterCatalogModalItems,
-    mergeChosenModels,
-    normalizeFetchedCatalog,
-    redactProviderConfigsForView,
-    reorderCatalogEntries,
-    retryAttemptsForPolicy,
-    sanitizeProviderId,
-    toggleInputModality,
-} from '../src/services/providers/modelCatalogCore';
+import { filterCatalogModalItems, mergeChosenModels, reorderCatalogEntries, toggleInputModality } from '../src/services/providers/catalog/editCatalog';
+import { catalogEntriesToConfigFields, entriesFromProviderConfig } from '../src/services/providers/catalog/modelSettings';
+import { PROVIDER_PRESETS } from '../src/services/providers/catalog/presets';
+import { redactProviderConfigsForView, retryAttemptsForPolicy, sanitizeProviderId } from '../src/services/providers/catalog/providerFields';
+import { normalizeFetchedCatalog } from '../src/services/providers/catalog/readCatalog';
 import { resolveContextWindow } from '../src/utils/contextWindow';
 import { isVisionModel } from '../src/utils/modelUtils';
 import { shouldOfferChartImageTool } from '../src/services/analysis/deskTools/turnTools';
@@ -50,7 +42,7 @@ import {
 } from '../src/utils/harnessSettings';
 import { readConversationPins, toggleConversationPin } from '../src/services/trade/conversationPins';
 
-describe('modelCatalogCore — normalization, non-destructive merge, filter & redaction', () => {
+describe('model catalog — normalization, non-destructive merge, filter & redaction', () => {
     it('normalizes OpenRouter, OpenAI, Ollama, Anthropic, and Gemini /models payloads', () => {
         const openRouter = normalizeFetchedCatalog('chat_completions', {
             data: [

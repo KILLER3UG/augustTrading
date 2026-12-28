@@ -1,9 +1,9 @@
 /** The provider being added or changed, before it is saved. Pure functions. */
 
-import {
-    catalogEntriesToConfigFields, entriesFromProviderConfig, findProviderPreset, mergeChosenModels, PROVIDER_PRESETS,
-    reorderCatalogEntries, sanitizeProviderId, type ProviderPresetDef,
-} from '../../../services/providers/modelCatalogCore';
+import { mergeChosenModels, reorderCatalogEntries } from '../../../services/providers/catalog/editCatalog';
+import { catalogEntriesToConfigFields, entriesFromProviderConfig } from '../../../services/providers/catalog/modelSettings';
+import { findProviderPreset, PROVIDER_PRESETS, type ProviderPresetDef } from '../../../services/providers/catalog/presets';
+import { sanitizeProviderId } from '../../../services/providers/catalog/providerFields';
 import type { ApiFormat, ModelCatalogEntry, ProviderConfig, ProviderRetryPolicy } from '../../../types/provider';
 import { resolveProviderDisplayName } from '../../../utils/providerUtils';
 

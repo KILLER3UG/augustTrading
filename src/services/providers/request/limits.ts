@@ -3,7 +3,7 @@
 import type { ProviderConfig } from '../../../types/provider';
 import { claudeOutputCeiling } from '../../../../shared/claudeRequestPolicy.cjs';
 import { PROVIDER_REQUEST_TIMEOUT_MS, PROVIDER_STREAM_TIMEOUT_MS } from '../../../../shared/providerRequestPolicy.cjs';
-import { resolveModelOverride } from '../modelCatalogCore';
+import { resolveModelOverride } from '../catalog/modelSettings';
 import type { ChatRequestOptions } from './types';
 
 export const REQUEST_TIMEOUT_MS = PROVIDER_REQUEST_TIMEOUT_MS;

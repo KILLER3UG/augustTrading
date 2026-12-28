@@ -4,7 +4,7 @@
  */
 import { isLocalBaseUrl } from '../../../shared/providerRequestPolicy.cjs';
 import { discoverProviderModelCatalog } from '../infrastructure/ProviderConfigService';
-import { PROVIDER_PRESETS, type ProviderPresetDef } from './modelCatalogCore';
+import { PROVIDER_PRESETS, type ProviderPresetDef } from './catalog/presets';
 import type { ProviderConfig } from '../../types/provider';
 
 /** The keyless presets on a local address: what "find local servers" probes. */
