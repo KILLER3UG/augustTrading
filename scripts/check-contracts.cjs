@@ -3421,7 +3421,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         && /keydown/.test(read('src/hooks/useCommandBar.ts')));
     ok('chart switch: the picker and the desk tool use the ONE session writer',
         /chatStore\.setActiveSymbol\(next\)/.test(trade)
-        && /export const setActiveSymbol/.test(read('src/services/trade/chatStore.ts'))
+        && /export const setActiveSymbol/.test(read('src/services/trade/liveChats/activeChat.ts'))
         && /setActiveSymbol\(next\)/.test(readDeskSources()));
 })();
 
@@ -8530,10 +8530,11 @@ const checkPass2Fixes = () => {
         /reprimeCuratedMemorySnapshotForSession\s*=/.test(curated)
         && /primeCuratedMemorySnapshot\(username\)/.test(curated));
 
-    const store = read('src/services/trade/chatStore.ts');
-    const reprimeCalls = (store.match(/reprimeSnapshotForNewSession\(\)/g) || []).length;
+    const store = read('src/services/trade/liveChats/openAndClose.ts');
+    // `open` is the only place that sets the active chat, and it refreshes the memory.
+    const setters = (store.match(/state\.activeId = /g) || []).length;
     ok('pass2: New Chat, session switch and conversation bind ALL re-prime the snapshot',
-        reprimeCalls >= 5 && /import\('\.\.\/learning\/curatedMemory\/promptSnapshot'\)/.test(store));
+        setters === 1 && /state\.activeId = id;\s*refreshMemoryForPrompt\(\);/.test(store) && /import\('\.\.\/\.\.\/learning\/curatedMemory\/promptSnapshot'\)/.test(store));
 
     const search = read('src/services/trade/sessionSearchTool.ts');
     ok('pass2: session_search reads both homes and tags each hit by surface',
@@ -8746,9 +8747,9 @@ const checkPass4Fixes = () => {
         && /await migrateLegacyNotebookToCuratedMemory\(username\);/.test(boot)
         && /await curatedReady;/.test(boot)
         && /deferred maintenance failed/.test(boot));
-    const store = read('src/services/trade/chatStore.ts');
+    const store = read('src/services/trade/liveChats/streaming.ts');
     ok('pass4: streaming publishes are coalesced to one frame flush',
-        /flushEphemeralFor\(id\)/.test(store) && /requestAnimationFrame\(\(\) => flushEphemeralFor\(id\)\)/.test(store));
+        /onNextFrame\(\(\) => flushEphemeral\(id\)\)/.test(store) && /requestAnimationFrame\(run\)/.test(store));
     const paperTab = read('src/components/settings/tabs/PaperTab.tsx');
     ok('pass4: a quarantined corrupt paper account is surfaced in Settings → Paper',
         /getPaperCorruptionWarning/.test(paperTab)

@@ -241,7 +241,7 @@ describe('Wave 2 Power Layer', () => {
         chatStore.__resetForTests();
         const sid = chatStore.getActiveId();
         assert.equal(chatStore.getPlanMode(sid), false);
-        chatStore.togglePlanMode(sid);
+        chatStore.setPlanMode(true, sid);
         assert.equal(chatStore.getPlanMode(sid), true);
         assert.equal(chatStore.getSnapshot().planMode[sid], true);
         chatStore.setPlanMode(false, sid);

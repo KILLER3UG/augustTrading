@@ -880,7 +880,7 @@ per-minute weight). One that read under 80% of the coins says its result is unkn
 a printed reason per point, never a probability or a trade plan. `switch_chart_symbol`
 is the workflow's one actuation: it checks the coin against the live USDT-perp
 universe and writes the shared session through `setActiveSymbol`
-(`src/services/trade/chatStore.ts › setActiveSymbol`), the same writer the symbol
+(`src/services/trade/liveChats/activeChat.ts › setActiveSymbol`), the same writer the symbol
 picker uses (`src/components/trade/TradeView.tsx › TradeView`). Both tools sit in
 `INITIAL_DESK_TOOL_NAMES`, so shortlist → switch costs no `load_tools` round.
 
@@ -1269,7 +1269,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 17 | runSeatTurn → the ONE turn executor | `runToolTurn src/services/trade/toolTurn.ts › runToolTurn` → `streamChatWithDeskTools src/services/trade/toolTurn.ts › runToolTurn` → `DeskToolsService` → `streamChatRequest` |
 | 18 | panel → per-seat + mailbox | `runSeatTurn src/services/trade/chatTurnRunner.ts › createChatTurnRunner` · `createPanelMailbox src/services/trade/chatTurnRunner.ts › createChatTurnRunner` · `planPanelTurn src/services/trade/chatTurnRunner.ts › createChatTurnRunner` |
 | 19 | systemPromptFor → prompt | `TRADE_CHAT_SYSTEM_PROMPT` + skills + strategies + profile + persona `systemPromptFor src/components/trade/TradeChatPanel.tsx › TradeChatPanel` = the blocks below, assembled at `TRADE_CHAT_SYSTEM_PROMPT src/components/trade/TradeChatPanel.tsx › TradeChatPanel` |
-| 20 | every dock turn → chatStore | `mutate src/services/trade/chatStore.ts › mutate` · `beginRun src/services/trade/chatStore.ts › beginRun` |
+| 20 | every dock turn → chatStore | `mutate src/services/trade/liveChats/changes.ts › mutate` · `beginRun src/services/trade/liveChats/runs.ts › beginRun` |
 | 21 | handleSendMessage → what answers | the fork is gone (19): a bot thread streams `src/hooks/analysisPipeline/streamAnswer.ts › streamBot`, anything else runs the tool turn `src/hooks/analysisPipeline/streamAnswer.ts › streamDesk`; `src/hooks/analysisPipeline/answerer.ts › pickAnswerer` decides; the ensemble flag and the roster it fed are gone (2026-10-19) |
 | 22 | the casual arms | a bot thread → `streamChatAnswer src/hooks/analysisPipeline/streamAnswer.ts › streamBot` (plain transport); the desk → `runChatSurfaceTurn src/services/trade/chatSurfaceTurn.ts › runChatSurfaceTurn` → arrow 17. Tier on both via `resolveComposerEffort`; a Full-analysis send also sets `requireTools` |
 | 23 | casual frames → Message.text | `src/hooks/analysisPipeline/answerRow.ts › withStreamedText`; flush precedes the settle write `src/hooks/analysisPipeline/answerRow.ts › finishedRow` |

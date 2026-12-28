@@ -17,7 +17,6 @@
   "src/services/infrastructure/SqliteService.ts": 677,
   "src/services/infrastructure/dbService.ts": 547,
   "src/services/tools/toolForge.ts": 482,
-  "src/services/trade/chatStore.ts": 779,
   "src/services/trade/chatTurnRunner.ts": 553,
   "src/services/validation/GateKeeperService.ts": 499,
   "src/utils/toolKinds.ts": 686
