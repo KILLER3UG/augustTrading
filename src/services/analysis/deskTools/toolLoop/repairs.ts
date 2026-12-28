@@ -1,6 +1,6 @@
 import { harnessTurn } from '../../../../utils/harnessMarks';
 import type { ChatMessage, ChatTurnResult } from '../../../providers/GenericProviderService';
-import { pruneHistoryImages } from '../../../providers/contextCompact';
+import { pruneHistoryImages } from '../../../providers/shortenChat/historyImages';
 import { stepEffortDown, type ReasoningEffort } from '../../../providers/reasoningControls';
 import { looksTruncatedToolCall, malformedToolCallReason } from '../parsers';
 import { classifyStepRecovery } from '../stepRecoveryCore';

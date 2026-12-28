@@ -1,6 +1,6 @@
 import type { ProviderConfig } from '../../../types/provider';
 import { DEFAULT_OUTPUT_RESERVE_TOKENS, measuredContextWindow, outputTokenBudget } from '../../../utils/contextWindow';
-import { compactForWire } from '../../providers/contextCompact';
+import { compactForWire } from '../../providers/shortenChat/compactMessages';
 import type { ChatMessage } from '../../providers/GenericProviderService';
 
 /** A reply can't be shorter than this and still be useful. */

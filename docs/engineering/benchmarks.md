@@ -161,7 +161,7 @@ runs have a baseline.
     line. Its 16 lines went mostly to trader quotes and "You answered" acknowledgements, so only
     about 5 turns of decisions fit.
   - *Fixed the same day:* decision calls now get the lines first
-    (`src/services/providers/contextCompact.ts` › `selectDigestLines`), written as `key=value`
+    (`src/services/providers/shortenChat/droppedTurns.ts` › `selectDigestLines`), written as `key=value`
     (`compactCallArgs`).
   - *After:* **+32%** of decisions kept, at **9%** of the ceiling. Verdict: **KEEP** (O-155).
   - The cost is now the digest's own tokens. The old after-token difference went negative,

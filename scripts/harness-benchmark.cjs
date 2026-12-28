@@ -21,7 +21,7 @@
  *   lanes     The retest and sweep findings as fixed long ENTRIES, graded by
  *             the signal resolver beside the ledger's SMA20 baseline lane
  *             (candidateLanes, O-163): fills, hit rate, net R per fill.
- *   digest    The dropped-turn digest (contextCompact) on vs off over
+ *   digest    The dropped-turn digest (shortenChat) on vs off over
  *             synthetic long conversations: decisions that survive, and cost.
  *
  * TWO CASE STREAMS. The default stream is a STAND-IN: a momentum call every
@@ -328,7 +328,7 @@ const runDigest = (m, seed, report) => {
     const rows = [];
     for (const turns of [24, 48]) {
         const conv = m.hb.syntheticConversation(turns, seed + turns);
-        const before = m.cc.estimateMessagesTokens(conv.messages);
+        const before = m.mt.estimateMessagesTokens(conv.messages);
         for (const frac of [0.35, 0.15, 0.08]) {
             const ceilingTokens = Math.round(before * frac);
             const out = {};
@@ -340,7 +340,7 @@ const runDigest = (m, seed, report) => {
                 const original = carrier ? conv.messages.find(x => x.role === 'user' && typeof x.content === 'string' && carrier.content.endsWith(x.content)) : null;
                 const digestText = carrier ? carrier.content.slice(0, carrier.content.length - (original ? original.content.length : 0)) : '';
                 out[digest ? 'on' : 'off'] = {
-                    digestTokens: digestText ? m.cc.estimateMessagesTokens([{ role: 'user', content: digestText }]) : 0,
+                    digestTokens: digestText ? m.mt.estimateMessagesTokens([{ role: 'user', content: digestText }]) : 0,
                     survival: m.hb.factSurvival(r.messages, conv.facts),
                     after: r.afterTokens,
                     dropped: r.actions.filter(a => a.kind === 'turn-drop').length,
@@ -378,7 +378,8 @@ const main = async () => {
         `export * as gc from './src/services/learning/caseBook/gradedCases';`,
         `export * as hb from './src/services/learning/harnessBenchCore';`,
         `export * as tc from './src/services/trade/triggerCore';`,
-        `export * as cc from './src/services/providers/contextCompact';`,
+        `export * as cc from './src/services/providers/shortenChat/compactMessages';`,
+        `export * as mt from './src/services/providers/shortenChat/messageTokens';`,
         `export * as bl from './src/services/signals/baselineLane';`,
         `export * as cl from './src/services/signals/candidateLanes';`,
         `export * as ac from './src/services/learning/caseBook/mergeCaseArchive';`,

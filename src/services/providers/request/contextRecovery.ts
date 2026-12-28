@@ -1,6 +1,6 @@
 import type { ProviderConfig } from '../../../types/provider';
 import { contextLengthLimitFromError, recordMeasuredContextWindow } from '../../../utils/contextWindow';
-import { compactForWire } from '../contextCompact';
+import { compactForWire } from '../shortenChat/compactMessages';
 import type { ChatMessage, ChatRequestOptions } from './types';
 
 /** The chat doesn't fit even after it was shortened, so another try would fail the same way. */

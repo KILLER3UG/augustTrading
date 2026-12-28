@@ -9,7 +9,7 @@ import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
 const hb = await import('../src/services/learning/harnessBenchCore');
 const fu = await import('../src/services/learning/featureUsage');
 const ur = await import('../src/services/learning/usageReport');
-const cc = await import('../src/services/providers/contextCompact');
+const cc = { ...await import('../src/services/providers/shortenChat/compactMessages'), ...await import('../src/services/providers/shortenChat/messageTokens') };
 
 const H = 3_600_000;
 const DAY = 24 * H;
