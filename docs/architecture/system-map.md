@@ -377,7 +377,7 @@ flowchart LR
     O --> R["signalResolver.resolveSignal — stop-first on an unknowable bar, costs in R, no lookahead"]
     B --> R
     R --> L2["resolve event appended — never rewritten"]
-    L --> UI["Journal → Signals — SignalFeed + SignalCard"]
+    L --> UI["Journal → Signals — SignalFeed + SignalTableRow"]
 ```
 
 The resolver's rules are the honesty contract: a bar counts only if it OPENED at or after the

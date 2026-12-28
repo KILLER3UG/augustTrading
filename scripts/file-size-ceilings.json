@@ -1,7 +1,5 @@
 {
   "src/App.tsx": 876,
-  "src/components/journal/SignalFeed.tsx": 546,
-  "src/components/journal/TrackedPostMortem.tsx": 534,
   "src/components/journal/TradeLog.tsx": 853,
   "src/components/learn/MemoryFilesManager.tsx": 723,
   "src/components/settings/SettingsMenu.tsx": 916,
