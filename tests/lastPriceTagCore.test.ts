@@ -35,10 +35,12 @@ test('a price the chart cannot place drops the tag instead of leaving it behind'
 
 // The tag must be placed before any early return, or it would follow a pan but not the price.
 test('the last-price effect places the tag before any early return, and a resize places it too', () => {
-    const chart = readFileSync(new URL('../src/components/trade/TradingChart.tsx', import.meta.url), 'utf8');
-    const effect = chart.slice(chart.indexOf('// The dotted last-price line'));
+    const read = (name: string): string => readFileSync(new URL(`../src/components/trade/chart/hooks/${name}`, import.meta.url), 'utf8');
+    const lines = read('useLevelLines.ts');
+    const effect = lines.slice(lines.indexOf('/** The dotted last-price line'));
     const sync = effect.indexOf('syncLastTag();');
     assert.ok(sync > 0 && sync < effect.indexOf('applyOptions(opts); return;'));
-    assert.match(chart, /const handler = \(\): void => \{ scheduleRepaint\(\); syncLastTag\(\); \};/);
-    assert.match(chart, /new ResizeObserver\(handler\)/);
+    const overlay = read('useOverlayPaint.ts');
+    assert.match(overlay, /const handler = \(\): void => \{ scheduleRepaint\(\); syncLastTag\(\); \};/);
+    assert.match(overlay, /new ResizeObserver\(handler\)/);
 });

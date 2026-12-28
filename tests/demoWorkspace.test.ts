@@ -72,6 +72,7 @@ test('sample candles stay a labelled picture in the demo build', () => {
     assert.match(view, /not market data/);
     const frame = readFileSync('src/components/trade/chart/PlotFrame.tsx', 'utf8');
     assert.match(frame, /VITE_DEMO_WORKSPACE === '1' \? React\.lazy\(\(\) => import\('\.\.\/DemoSampleChart'\)\) : null/);
-    const chart = readFileSync('src/components/trade/TradingChart.tsx', 'utf8');
+    const chart = ['TradingChart.tsx', 'chart/hooks/useChartCandles.ts']
+        .map(f => readFileSync(`src/components/trade/${f}`, 'utf8')).join('\n');
     assert.doesNotMatch(chart, /demoCandles/, 'the real chart must never hold a sample candle');
 });

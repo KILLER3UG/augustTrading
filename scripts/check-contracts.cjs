@@ -3255,7 +3255,8 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     const trade = read('src/components/trade/workspace/TickerBar.tsx') + read('src/components/trade/workspace/ChartFooter.tsx')
         + read('src/components/trade/TradeView.tsx');
     const composer = read('src/components/trade/panels/ChatComposer.tsx') + read('src/components/trade/composer/AttachMenu.tsx');
-    const chart = read('src/components/trade/TradingChart.tsx');
+    const chart = read('src/components/trade/TradingChart.tsx')
+        + read('src/components/trade/chart/hooks/useChartInstance.ts');
     const chrome = read('src/components/shell/shellChrome.tsx');
     const app = read('src/App.tsx');
 
@@ -6393,7 +6394,8 @@ const runCaptureChecks = async () => {
 
 // ─── 47. one drawing store: the chart cannot fall back to the legacy bucket ─
 (() => {
-    const chartSrc = fs.readFileSync(path.join(ROOT, 'src/components/trade/TradingChart.tsx'), 'utf8');
+    const chartSrc = ['TradingChart.tsx', 'chart/chartProps.ts', 'chart/hooks/useDrawings.ts']
+        .map(f => readSource(`src/components/trade/${f}`)).join('\n');
     const tradeSrc = fs.readFileSync(path.join(ROOT, 'src/components/trade/TradeView.tsx'), 'utf8');
     ok('drawings: the chart never reads or writes the legacy per-symbol bucket (779cb746 was two live buckets)',
         !chartSrc.includes('loadDrawings(') && !chartSrc.includes('saveDrawings('));
