@@ -78,7 +78,8 @@ export const shorten = (original: readonly ChatMessage[], limits: ShortenLimits)
         total += now - tokens[index];
         tokens[index] = now;
     };
-    const mayTouch = (index: number): boolean => index < messages.length - limits.keepLast && index < limits.protectFrom;
+    let { protectFrom } = limits;
+    const mayTouch = (index: number): boolean => index < messages.length - limits.keepLast && index < protectFrom;
     /** Returns the characters saved, 0 when it isn't worth it. */
     const shortenAt = (index: number, keep: number): number => {
         const message = messages[index];
@@ -124,6 +125,8 @@ export const shorten = (original: readonly ChatMessage[], limits: ShortenLimits)
         const dropped = messages.splice(start, count);
         const droppedTokens = tokens.splice(start, count).reduce((a, b) => a + b, 0);
         total -= droppedTokens;
+        // The current turn has moved up with the rest.
+        protectFrom -= count;
         const toolNames = dropped.filter(m => m.role === 'tool' && m.name).map(m => m.name!);
         actions.push({
             kind: 'turn-drop', index: start, ...(toolNames.length === 1 ? { name: toolNames[0] } : {}), kept: 0, total: droppedTokens,
