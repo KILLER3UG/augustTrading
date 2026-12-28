@@ -268,13 +268,10 @@ describe('6 — compaction caches per-message estimates and unchanged inputs', (
         }));
         const first = cc.compactMessages({ messages, ceilingTokens: 1_000_000 });
         assert.equal(first.changed, false);
-        const t0 = performance.now();
         const second = cc.compactMessages({ messages, ceilingTokens: 1_000_000 });
-        const elapsed = performance.now() - t0;
+        // Shortening always makes a new object, so the same object proves that the saved result was used. There is no
+        // time limit here: a busy computer would fail it.
         assert.strictEqual(second, first,
             'an unchanged transcript must return the SAME cached result object');
-        // The same object above already proves that nothing was scanned again. The time is only a rough limit, because
-        // a busy computer or a GC pause adds to it.
-        assert.ok(elapsed < 50, `fast path took ${elapsed.toFixed(3)}ms`);
     });
 });
