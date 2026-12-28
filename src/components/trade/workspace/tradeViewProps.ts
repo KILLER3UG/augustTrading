@@ -6,7 +6,6 @@ import type { AgentBot } from '../../../services/agents/agentRoster';
 import type { SoloTurnRow } from '../../../services/trade/chatTurnMirror';
 import type { LoggedTrade, Message, TradeAnalysis } from '../../../types';
 import type { ProviderConfig, ReasoningEffort, RefreshModelsFn } from '../../../types/provider';
-import type { TradeMode } from './tradeMode';
 
 export interface TradeViewProps {
     /** The memory switch in Settings. */
@@ -52,11 +51,7 @@ export interface TradeViewProps {
     /** Gives App a function that scrolls to a message. */
     registerScrollToMessage?: (fn: ((messageId: string) => boolean) | null) => void;
     onRefreshModels?: RefreshModelsFn;
-    /** Asks for a pane on a small window. A new `n` makes it count again. */
-    modeRequest?: { mode: TradeMode; n: number };
     activeUsername?: string;
-    /** Tells App which pane is showing. */
-    onTradeModeChange?: (mode: TradeMode) => void;
     /** Opens the pinned signals. */
     onOpenWatchList?: () => void;
     watchOpenCount?: number;

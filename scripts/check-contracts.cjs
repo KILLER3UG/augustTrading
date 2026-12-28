@@ -3121,7 +3121,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('approvals: the rail row and both coach hops are removed, not orphaned',
         !/shell-approvals/.test(read('src/components/shell/ShellRail.tsx'))
         && !/onOpenCoach/.test(read('src/components/trade/TradeView.tsx'))
-        && !/onOpenCoach/.test(read('src/App.tsx')));
+        && !/onOpenCoach/.test(read('src/components/shell/app/MainPage.tsx')));
     ok('amend_memory: the tool writes DIRECTLY (applyAmendmentNow) — no approval gate to remove',
         /applyAmendmentNow/.test(readDeskSources())
         && /no human approval gate on memory writes/.test(read('src/services/learning/memoryAmendments.ts')));
@@ -3134,7 +3134,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 // or a shared default quietly put one screen behind two entries.
 (() => {
     const read = readSource;
-    const app = read('src/App.tsx');
+    const app = read('src/App.tsx') + read('src/components/shell/app/NavigationColumn.tsx');
     const dockPanel = read('src/components/trade/TradeChatPanel.tsx') + read('src/components/trade/chatPanel/ChatPanelHeader.tsx');
 
     // The mock's shell is an icon RAIL plus a conversation COLUMN: the rail
@@ -3185,7 +3185,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // The chord lives with the command bar (O-105 split it out of App); its
     // New Chat command reaches App's startDeskChat through the ref App fills.
     ok('shell: Ctrl/Cmd+K starts a new chat, as its row promises',
-        /startDeskChatRef\.current = \(\) => startDeskChat\(\);/.test(read('src/App.tsx'))
+        /startDeskChatRef\.current = \(\) => startDeskChat\(\);/.test(read('src/components/shell/app/useDesk.ts'))
             && /keydown/.test(read('src/hooks/useCommandBar.ts'))
             && /e\.key !== 'k'/.test(read('src/hooks/useCommandBar.ts'))
             && /case 'new-chat':\s*startDeskChatRef\.current\(\);/.test(read('src/hooks/useCommandBar.ts')),
@@ -3230,7 +3230,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     const chart = read('src/components/trade/TradingChart.tsx')
         + read('src/components/trade/chart/hooks/useChartInstance.ts');
     const chrome = read('src/components/shell/shellChrome.tsx');
-    const app = read('src/App.tsx');
+    const app = read('src/components/shell/app/NavigationColumn.tsx') + read('src/components/shell/app/AppWindows.tsx');
 
     // Ruling 1.3.1 removed the content bar entirely: the dock header names the
     // thread, the bias row carries the session chip. The pins moved to where
