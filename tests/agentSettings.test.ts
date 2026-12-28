@@ -157,7 +157,7 @@ test('a guard limit the trader never set can be proposed: its "now" is the prese
 test('app, harness, journal, prompt and model settings reach the stores Settings reads', async () => {
     const { report } = await update({
         'analysis.hybridIntelligence': true, 'analysis.responseEffort': 'fast', 'paper.maxCorrelatedHeatPct': 5, 'journal.summaryCharLimit': 1200,
-        'journal.rule.BTCUSDT': 'always', 'models.p1.selectedModel': 'm2', 'prompt.analysis.master': 'My own prompt', 'analysis.marketVenue': 'okx',
+        'journal.rule.BTCUSDT': 'always', 'models.p1.selectedModel': 'm2', 'prompt.analysis.risk_rules': 'My own prompt', 'analysis.marketVenue': 'okx',
         'instructions.custom': [{ title: 'Style', content: 'long' }, { title: 'New', content: 'x', isActive: false }],
     });
     assert.equal(report?.failed, undefined, JSON.stringify(report));
@@ -171,7 +171,7 @@ test('app, harness, journal, prompt and model settings reach the stores Settings
     assert.equal(general[0].id, 'keep', 'an instruction keeps its id by title');
     const { settings } = await read({ section: 'journal' });
     assert.equal(settings.journal.find((s: { key: string }) => s.key === 'journal.rule.BTCUSDT').value, 'always');
-    assert.equal((await read({ key: 'prompt.analysis.master' })).value, 'My own prompt');
+    assert.equal((await read({ key: 'prompt.analysis.risk_rules' })).value, 'My own prompt');
 });
 
 test('before the profile loads, an app setting is refused, not lost', async () => {

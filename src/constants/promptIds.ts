@@ -3,10 +3,7 @@
  * the app that loads first. `check-contracts.cjs` makes sure both have the same ids.
  */
 export const PROMPT_REGISTRY_IDS: readonly string[] = [
-    'analysis.master',
-    'analysis.compact',
     'analysis.risk_rules',
-    'analysis.memory_enforcement',
     'strategy.summarize_pdf',
     'notebook.chat_note',
     'strategy.ocr_page',
