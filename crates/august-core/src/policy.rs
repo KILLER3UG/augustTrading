@@ -33,8 +33,8 @@ pub use self::provider_url::{
 };
 pub use self::reasoning::{
     classify_reasoning_gateway, extract_reasoning_fields, extract_reasoning_payload,
-    merge_reasoning_parts, request_reasoning_side_channel, split_chat_content_payload,
-    ChatContentPayload, ReasoningGateway,
+    is_thinking_part, merge_reasoning_parts, request_reasoning_side_channel,
+    split_chat_content_payload, ChatContentPayload, ReasoningGateway,
 };
 pub use self::temperature::{
     effective_temperature, EffectiveTemperature, TemperatureInput, ANTHROPIC_DEFAULT_TEMPERATURE,

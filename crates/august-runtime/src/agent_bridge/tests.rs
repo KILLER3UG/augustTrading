@@ -223,7 +223,7 @@ async fn concurrent_start_and_stop_never_leaks_a_listener() {
         let port = base.saturating_add(offset);
         async move { (port, is_listening(port).await) }
     });
-    let listening: Vec<u16> = futures::future::join_all(probes)
+    let listening: Vec<u16> = futures_util::future::join_all(probes)
         .await
         .into_iter()
         .filter_map(|(port, open)| open.then_some(port))
@@ -244,7 +244,7 @@ async fn concurrent_start_and_stop_never_leaks_a_listener() {
         let port = base.saturating_add(offset);
         async move { (port, is_listening(port).await) }
     });
-    for (port, open) in futures::future::join_all(after_probes).await {
+    for (port, open) in futures_util::future::join_all(after_probes).await {
         assert!(!open, "port {port} still accepting after stop");
     }
 }
