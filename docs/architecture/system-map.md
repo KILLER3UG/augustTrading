@@ -67,13 +67,13 @@ flowchart TD
     BOT --> TR["streamQuickResponse — GenericAnalysisService.ts (bots stay chat-only)"]
     AN --> HSM["handleSendMessage — src/hooks/useAnalysisPipeline.ts"]
     FA --> HSM
-    HSM --> D3{"the debate branch is GONE (19): a send answers through the tool turn src/hooks/useAnalysisPipeline.ts. the ensemble mode and the seat roster it fed were deleted by owner ruling (2026-10-19); the scheduler's own arm was deleted on 2026-10-24"}
+    HSM --> D3{"the debate branch is GONE (19): a send answers through the tool turn src/hooks/analysisPipeline/streamAnswer.ts. the ensemble mode and the seat roster it fed were deleted by owner ruling (2026-10-19); the scheduler's own arm was deleted on 2026-10-24"}
     D3 -->|true| ENS["ensemble branch — section C (ENGINE DELETED; the branch answers with ONE tool turn and no longer refuses over seats)"]
-    D3 -->|false: the desk else-arm src/hooks/useAnalysisPipeline.ts| SPLIT{"a bot thread? "}
+    D3 -->|false: streamAnswer src/hooks/analysisPipeline/streamAnswer.ts| SPLIT{"a bot thread? "}
     SPLIT -->|yes| TR
     SPLIT -->|no — the desk, with its tools| CST["runChatSurfaceTurn — src/services/trade/chatSurfaceTurn.ts, tools from CHAT_SURFACE_TOOLS , prompt chatSurfaceSystemPrompt "]
     CST --> TT
-    TR --> LW["live writer — applyCasualStreamUpdate src/hooks/analysisPipeline/streamThrottlers.ts, peel per frame; flush BEFORE the settle write useAnalysisPipeline.ts"]
+    TR --> LW["live writer — withStreamedText src/hooks/analysisPipeline/answerRow.ts, peel per frame; flush (src/hooks/analysisPipeline/streamAnswer.ts) BEFORE the settle write finishedRow"]
     CST --> LW
     ENS --> MERGE
     LW --> MERGE["entriesForSession — src/services/trade/chatThread.ts, parameter literally named canonical "]
@@ -149,8 +149,8 @@ duplicate or hide it.
   and makes it active — a session that never had a thread used to keep its
   transcript entirely to itself.
 - Either way the composer never lies about busy. The dock registers its controller under the
-  CONVERSATION id as well as its session id, `cancelRunAt`
-  (`src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline`) falls back to that registry when it owns
+  CONVERSATION id as well as its session id, `cancelKey`
+  (`src/hooks/analysisPipeline/useConversationRuns.ts › useConversationRuns`) falls back to that registry when it owns
   no pipeline run, and the dock folds `snap.conversationRunning` into its
   busy flag (`src/components/trade/TradeChatPanel.tsx › TradeChatPanel`) so the composer never
   offers Send over an answer that is arriving.
@@ -226,7 +226,7 @@ Stage 19 deleted the debate from this path. What one send actually does now:
 
 ```mermaid
 flowchart LR
-    S1["1 preset packet only — options.presetHybridData src/hooks/useAnalysisPipeline.ts; a seat pulls the tape on demand through its desk tools"] --> S3["3 prompt assembly assemblePipelineMemoryContext src/hooks/useAnalysisPipeline.ts"]
+    S1["1 fresh packet only — reusableMarketData src/hooks/analysisPipeline/deskContext.ts; a seat pulls the tape on demand through its desk tools"] --> S3["3 prompt assembly buildDeskContext src/hooks/analysisPipeline/deskContext.ts"]
     S3 --> S4["4 one turn: runChatSurfaceTurn src/services/trade/chatSurfaceTurn.ts → executeDeskTool"]
     S4 -->|a seat calls| PT["present_trade → runPresentTrade → plan + gate stamp"]
     PT --> JR["journal row — logTradeWithFeedback useTradeLogging.ts"]
@@ -286,7 +286,7 @@ pipeline-side Monte Carlo and backtest. The engine FILES are now deleted too: st
 `provisionalVerdict`, `analysisResultProcessor`, `CompletionNotifications` and
 22 more, with their suites — 26 production files gone. The three reachable modules
 that still imported debate helpers were cut by INLINING the slice each one used
-(`streamThrottlers` keeps only `throttledCasualStream`; the watch follow-up groups
+(the watch follow-up groups
 round-1 turns itself; `monthlyReport` computes the log-odds mean itself), so no
 displayed number changed. the ensemble flag and the seat roster it fed are gone (owner ruling, 2026-10-19); the
 mode fork they switched was already deleted, so there is no switch left to describe, and `Message.debateTurns` stays as a read-only
@@ -302,21 +302,11 @@ re-pointed in 20b-B and 20r rather than left reading a field nothing writes.
 
 **The residue is closed, not restated.** With Hybrid Intelligence on, a human send
 does not fetch real-time data — the seat calls `get_market_packet` when it needs
-the tape. The only packet this path still accepts is one an upstream capture already
-fetched (`presetHybridData src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline`), and it reaches the
-prompt through `freshHybridData` into
-`assemblePipelineMemoryContext src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline`. The dead
-`hybridDataInjection` string — built, then read only by a `devLog` — went with the
-scheduled run that was its only producer. It is
-never handed to the turn, because the analyst and moderator prompts it used to ride
-are the files stage 19 deleted. The packet object does still have one consumer:
-`src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline` passes it into
-`assemblePipelineMemoryContext` (the packet argument `freshHybridData` at `src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline`),
-which is where the learning coin and the notebook
-slice come from, so dropping the fetch is NOT a byte-preserving cleanup — that is
-why it is an owner decision rather than something I removed silently. The loading
-state at `src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline` still flips for a send whose result
-only the coin picker reads. Separately, there is NO prompt A/B lane anymore: the
+the tape. The only packet this path uses is the one from the last result capture, and only
+for the same coin and at most 60 seconds old (`src/hooks/analysisPipeline/deskContext.ts › reusableMarketData`).
+It goes into `assemblePipelineMemoryContext` (`src/hooks/analysisPipeline/memoryContext.ts › assemblePipelineMemoryContext`),
+where its regime helps to choose the notebook slice. It is never handed to the turn.
+Separately, there is NO prompt A/B lane anymore: the
 dial recorded a per-run label (`'live' | 'control'`) without changing what any
 turn was sent — no prompt on the path that answers the trader ever resolved an
 override — so the two lanes were byte-identical runs wearing different stamps
@@ -459,7 +449,7 @@ flowchart LR
     W2 --> RS
     W3 --> RS
     RS --> D1["dock: LiveEntry.reasoning chatTurnRunner.ts"]
-    RS --> D2["pipeline: Message.thoughtProcesses useAnalysisPipeline.ts"]
+    RS --> D2["pipeline: Message.thoughtProcesses answerRow.ts"]
     D1 --> E["ephemeral — rendered on the row, not stored"]
     D2 --> E
 ```
@@ -1280,9 +1270,9 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 18 | panel → per-seat + mailbox | `runSeatTurn src/services/trade/chatTurnRunner.ts › createChatTurnRunner` · `createPanelMailbox src/services/trade/chatTurnRunner.ts › createChatTurnRunner` · `planPanelTurn src/services/trade/chatTurnRunner.ts › createChatTurnRunner` |
 | 19 | systemPromptFor → prompt | `TRADE_CHAT_SYSTEM_PROMPT` + skills + strategies + profile + persona `systemPromptFor src/components/trade/TradeChatPanel.tsx › TradeChatPanel` = the blocks below, assembled at `TRADE_CHAT_SYSTEM_PROMPT src/components/trade/TradeChatPanel.tsx › TradeChatPanel` |
 | 20 | every dock turn → chatStore | `mutate src/services/trade/chatStore.ts › mutate` · `beginRun src/services/trade/chatStore.ts › beginRun` |
-| 21 | handleSendMessage → what answers | the fork is gone (19): a bot thread streams `useBotThread src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline`, anything else runs the tool turn `src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline`; the ensemble flag and the roster it fed are gone (2026-10-19) |
-| 22 | the casual arms | a bot thread → `streamQuickResponse src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline` (plain transport); the desk → `runChatSurfaceTurn src/services/trade/chatSurfaceTurn.ts › runChatSurfaceTurn` → arrow 17. Tier on both via `resolveComposerEffort`; a Full-analysis send also sets `requireTools` |
-| 23 | casual frames → Message.text | `applyCasualStreamUpdate src/hooks/analysisPipeline/streamThrottlers.ts › applyCasualStreamUpdate`; flush precedes the settle write useAnalysisPipeline.ts |
+| 21 | handleSendMessage → what answers | the fork is gone (19): a bot thread streams `src/hooks/analysisPipeline/streamAnswer.ts › streamBot`, anything else runs the tool turn `src/hooks/analysisPipeline/streamAnswer.ts › streamDesk`; `src/hooks/analysisPipeline/answerer.ts › pickAnswerer` decides; the ensemble flag and the roster it fed are gone (2026-10-19) |
+| 22 | the casual arms | a bot thread → `streamQuickResponse src/hooks/analysisPipeline/streamAnswer.ts › streamBot` (plain transport); the desk → `runChatSurfaceTurn src/services/trade/chatSurfaceTurn.ts › runChatSurfaceTurn` → arrow 17. Tier on both via `resolveComposerEffort`; a Full-analysis send also sets `requireTools` |
+| 23 | casual frames → Message.text | `src/hooks/analysisPipeline/answerRow.ts › withStreamedText`; flush precedes the settle write `src/hooks/analysisPipeline/answerRow.ts › finishedRow` |
 | 24 | ensemble → the stages that survive | see C — five of the old eight are gone from the call path, and no stage is named in the code, so no line number is claimed |
 | 25 | desk tools → what a caller can reach | `executeDeskTool src/services/analysis/deskTools/internal.ts › goalArrayArg` (its allow-list is enforced at execution, not only at offer time) |
 | 26 | panel tools → chart echo | `executePanelTool src/services/trade/chatTurnRunner.ts › createChatTurnRunner` is what echoes the result back into the panel |
@@ -1310,7 +1300,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 49 | ~~a schedule's failure → the row and the toast~~ | DELETED with the feature. The rule it carried still binds anything unattended: a run that called nothing must not settle as a clean answer |
 | 50 | a journal row gets its scalp/swing class | `withDetectedTradeType` (`services/analysis/ScalpDetectionService.ts`) is called where a row is built (`src/services/tracking/journalRow.ts › buildPendingRow`, `buildSettledRow`, `buildEntryNotHitRow`) — label-only, so no `validityDurationMinutes` appears and the autopilot expiry window never widens. The filter reads it at `src/components/journal/TradeLog.tsx › TradeLogContent` |
 | 51 | a run records its measured cost | `recordToolTurnUsage src/utils/sessionUsage.ts › recordToolTurnUsage` is called by both turn owners — desk arm chatSurfaceTurn.ts, dock seats chatTurnRunner.ts — from the usage the wire reported per request. Learning → Session Usage reads that ledger; stage 19 left it with a reader and no writer. usageCalls distinguishes a zero-cost run from a provider that sent no usage frame |
-| 52 | a finished analysis says so | `notify()` (`services/infrastructure/notify.ts`) fires when a Full-analysis send settles un-stopped (`notify src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline`). Before stage 19 this came from the verdict finalizer; the old channel name CompletionNotifications was a native-only copy of the same thing, and its FILE is gone with stage 19's tranche — the only surviving mention is a comment in `services/infrastructure/notify.ts` — so the app speaks through one notifier |
+| 52 | a finished analysis says so | `notify()` (`services/infrastructure/notify.ts`) fires when a Full-analysis send settles un-stopped (`src/hooks/analysisPipeline/answerQuestion.ts › announce`). Before stage 19 this came from the verdict finalizer; the old channel name CompletionNotifications was a native-only copy of the same thing, and its FILE is gone with stage 19's tranche — the only surviving mention is a comment in `services/infrastructure/notify.ts` — so the app speaks through one notifier |
 | 53 | the chart gets its Entry/Stop/Target lines | `latestChartVerdict(messages)` `latestChartVerdict src/services/trade/chartData.ts › latestChartVerdict` is what App hands `TradeView` as `verdict` — the newest row carrying `Message.proposal` (what `present_trade` stamps; `proposal src/services/trade/chatSurfaceTurn.ts › runChatSurfaceTurn`), with `Message.analysis` as the fallback for pre-debate history. Red-proved: the old selector keyed on `ensembleProgress` / >1 `modelsUsed` / `debateTurns` and returned null for every tool-turn row. render-probe PASSED on 2026-10-18 after this change (zero pageerrors, every row rendered), but the probe asserts no canvas overlay levels, so the drawn Entry/Stop/Target line is still un-asserted by any gate |
 | 54 | request → context window | `resolveContextWindow src/utils/contextWindow.ts › resolveContextWindow` resolves user → measured → model → assumed; `outputTokenBudget src/utils/contextWindow.ts › outputTokenBudget` and `promptTokenCeiling src/utils/contextWindow.ts › promptTokenCeiling` size the two halves of one request |
 | 55 | array → compaction | `compactForWire src/services/providers/contextCompact.ts › compactForWire` → `compactMessages src/services/providers/contextCompact.ts › compactMessages`; oldest payloads, then prose, then whole rounds; `tool_calls` stay paired and the last user turn is pinned |
