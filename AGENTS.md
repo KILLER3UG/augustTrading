@@ -128,7 +128,7 @@ docs/                             the reading path and the plan (see docs/README
 ## Traps
 
 1. **No hardcoded providers or models.** Providers are configured at runtime, stored in
-   Preferences, and every call goes through `GenericProviderService`/`GenericAnalysisService`.
+   Preferences, and every call goes through `GenericProviderService`.
 2. **One source per concern.** Before implementing a status colour, an R:R, a model menu, a
    disclosure, a modal, a jump control, a prompt layer or a memory budget, check
    [conventions](docs/engineering/conventions.md). A second implementation is how the numbers drift.

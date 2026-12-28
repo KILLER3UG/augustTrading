@@ -34,7 +34,7 @@ export const PROMPT_REGISTRY: PromptRegistryEntry[] = [
         id: 'analysis.master',
         name: 'Master Analysis Prompt',
         description: 'Standard-mode system prompt: desk-trader scan (structure, liquidity, volume, session, playbooks if they fit). Prose output follows the findings — no section template.',
-        usage: ['Standard-mode analysis (analyzeTradingView)'],
+        usage: ['Standard-mode analysis'],
         fallback: MASTER_ANALYSIS_PROMPT,
     },
     {

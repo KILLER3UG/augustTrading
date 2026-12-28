@@ -64,7 +64,7 @@ flowchart TD
     SO --> TT["runToolTurn — src/services/trade/toolTurn.ts"]
     PN --> TT
     TT --> SCDT["streamChatWithDeskTools — src/services/trade/toolTurn.ts → DeskToolsService"]
-    BOT --> TR["streamQuickResponse — GenericAnalysisService.ts (bots stay chat-only)"]
+    BOT --> TR["streamChatAnswer — chatAnswer.ts (bots stay chat-only)"]
     AN --> HSM["handleSendMessage — src/hooks/useAnalysisPipeline.ts"]
     FA --> HSM
     HSM --> D3{"the debate branch is GONE (19): a send answers through the tool turn src/hooks/analysisPipeline/streamAnswer.ts. the ensemble mode and the seat roster it fed were deleted by owner ruling (2026-10-19); the scheduler's own arm was deleted on 2026-10-24"}
@@ -320,7 +320,7 @@ all: stamping a fingerprint that did not shape the answer is worse than
 stamping nothing. What is still open, and registered: **no live turn path
 resolves an override at all.** The `getPrompt` call sites are the background learners
 (settlement reflection, post-mortem diagnosis, the notebook writer, the strategy
-summariser, the PDF OCR reader) and `analyzeTradingView`, whose only wrapper has no caller — and the
+summariser, the PDF OCR reader) — and the
 desk turn that answers this surface calls none, so the pair currently differs in
 what it RECORDS, not in what
 it SENDS. Wiring it changes the bytes a trader's model sees; deleting the dial
@@ -407,7 +407,7 @@ outcomes into a *tentative skill*, with its own injection cap and auto-demotion 
 
 ```mermaid
 flowchart TD
-    GR["useAgentGroups.ts → groupRounds → streamQuickResponse"] --> GV["GroupChatView"]
+    GR["useAgentGroups.ts → groupRounds → streamChatAnswer"] --> GV["GroupChatView"]
 ```
 
 **The scheduled-automation feature is deleted (owner request, 2026-10-24).** Out
@@ -440,7 +440,7 @@ own agents after it; nothing is seeded.
 
 ```mermaid
 flowchart LR
-    GA["GenericAnalysisService — one of the two provider clients; the per-provider services are gone"] --> GP["GenericProviderService — 4 formats types/provider.ts, dispatch"]
+    GA["chatAnswer.ts, tradeSummaries.ts — plain answers and texts about trades"] --> GP["GenericProviderService — 4 formats types/provider.ts, dispatch"]
     GP --> PO["shared/*.cjs — thinking, effort, temperature, tool shape, host rules, one redirect walker"]
     GP --> W1["renderer fetch"]
     GP --> W2["dev proxy /__provider_proxy → vite.config.ts"]
@@ -558,8 +558,8 @@ Three derived memories sit beside the notebook:
 - **Profile memory** — `syncProfileMemory` copies the saved profile into the
   `profile` folder, and `buildProfileMemoryIndex` (`src/services/learning/facts/factIndex.ts › buildProfileMemoryIndex`) renders
   the index injected into a turn.
-- **Global memory** — `buildGlobalMemoryIndex` (`src/utils/memoryUtils.ts › buildGlobalMemoryIndex`) renders
-  `familyPerformance`, `userPreferences` and `globalCorrections`. The frozen
+- **Global memory** — `buildGlobalMemoryIndexSync` (`src/services/learning/sharedMemory/readMemories.ts › buildGlobalMemoryIndexSync`)
+  renders the list of shared memories. The frozen
   insight fields are gone; the distilled facts they carried live in the
   notebook and reach the prompt through its own index.
 - **Similar past trades** — `findSimilarTrades` (`src/services/learning/pastTrades/similarTrades.ts › findSimilarTrades`)
@@ -1271,13 +1271,13 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 19 | systemPromptFor → prompt | `TRADE_CHAT_SYSTEM_PROMPT` + skills + strategies + profile + persona `systemPromptFor src/components/trade/TradeChatPanel.tsx › TradeChatPanel` = the blocks below, assembled at `TRADE_CHAT_SYSTEM_PROMPT src/components/trade/TradeChatPanel.tsx › TradeChatPanel` |
 | 20 | every dock turn → chatStore | `mutate src/services/trade/chatStore.ts › mutate` · `beginRun src/services/trade/chatStore.ts › beginRun` |
 | 21 | handleSendMessage → what answers | the fork is gone (19): a bot thread streams `src/hooks/analysisPipeline/streamAnswer.ts › streamBot`, anything else runs the tool turn `src/hooks/analysisPipeline/streamAnswer.ts › streamDesk`; `src/hooks/analysisPipeline/answerer.ts › pickAnswerer` decides; the ensemble flag and the roster it fed are gone (2026-10-19) |
-| 22 | the casual arms | a bot thread → `streamQuickResponse src/hooks/analysisPipeline/streamAnswer.ts › streamBot` (plain transport); the desk → `runChatSurfaceTurn src/services/trade/chatSurfaceTurn.ts › runChatSurfaceTurn` → arrow 17. Tier on both via `resolveComposerEffort`; a Full-analysis send also sets `requireTools` |
+| 22 | the casual arms | a bot thread → `streamChatAnswer src/hooks/analysisPipeline/streamAnswer.ts › streamBot` (plain transport); the desk → `runChatSurfaceTurn src/services/trade/chatSurfaceTurn.ts › runChatSurfaceTurn` → arrow 17. Tier on both via `resolveComposerEffort`; a Full-analysis send also sets `requireTools` |
 | 23 | casual frames → Message.text | `src/hooks/analysisPipeline/answerRow.ts › withStreamedText`; flush precedes the settle write `src/hooks/analysisPipeline/answerRow.ts › finishedRow` |
 | 24 | ensemble → the stages that survive | see C — five of the old eight are gone from the call path, and no stage is named in the code, so no line number is claimed |
 | 25 | desk tools → what a caller can reach | `executeDeskTool src/services/analysis/deskTools/internal.ts › goalArrayArg` (its allow-list is enforced at execution, not only at offer time) |
 | 26 | panel tools → chart echo | `executePanelTool src/services/trade/chatTurnRunner.ts › createChatTurnRunner` is what echoes the result back into the panel |
 | 27 | ~~automation tick → runAutomation~~ | DELETED (2026-10-24, owner request): the surface, the scheduler, the ration, the breaker and the bot-scoped routine executor are gone — see E |
-| 29 | rooms → groupRounds | `useAgentGroups src/hooks/useAgentGroups.ts › useAgentGroups` → `streamQuickResponse src/services/providers/GenericAnalysisService.ts › streamQuickResponse` |
+| 29 | rooms → groupRounds | `useAgentGroups src/hooks/useAgentGroups.ts › useAgentGroups` → `streamChatAnswer src/services/providers/chatAnswer.ts › streamChatAnswer` |
 | 30 | model or trader → skill document | `skill_index` / `skill_write` in `executeDeskTool src/services/analysis/DeskToolsService.ts › executeDeskTool` → `writeSkillFile src/services/learning/skills/writeSkill.ts › writeSkillFile`; a create scans the library first and a near-duplicate is refused — see G.3 |
 | 31 | skill document → next prompt | `rankedMatchedSkills src/services/learning/recall/matchSkills.ts › rankedMatchedSkills` / `getSkill src/services/learning/skills/skillFiles.ts › getSkill` for the skill named in a message — closes into 24's stage 3 |
 | 32 | logged trade → memory + autopilot | `useTradeLogging src/hooks/useTradeLogging.ts › useTradeLogging` writes the journal row and the memory note → MemoryService; proposedTrade leaves outcome PENDING so the autopilot watches it |

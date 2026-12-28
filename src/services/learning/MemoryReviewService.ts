@@ -6,7 +6,7 @@
  */
 
 import { ProviderConfig } from '../../types/provider';
-import { getQuickResponse } from '../providers/GenericAnalysisService';
+import { askModel } from '../providers/chatAnswer';
 import { sanitizeAIResponse } from '../../utils/sanitizers';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 import { NOTEBOOK_REVIEW_COOLDOWN_MS, notebookReviewDue, type NotebookReviewState } from '../../utils/notebookReviewGate';
@@ -59,10 +59,9 @@ export const runNotebookReview = async (
         if (!notebookReviewDue(prior, signature, now, REVIEW_COOLDOWN_MS)) return false;
         // Saved before the call, so many changes in one minute do not each start a review.
         await setPreferenceObject(stateKey, { at: now, signature });
-        const raw = await getQuickResponse(
+        const raw = await askModel(
             config,
             `CURRENT NOTEBOOK:\n${index}\n\nWrite suggestions.md for this trader.`,
-            [],
             REVIEW_SYSTEM,
         );
         const body = sanitizeAIResponse(raw || '').trim();

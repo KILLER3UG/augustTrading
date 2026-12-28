@@ -1,134 +1,32 @@
-/**
- * Zod schemas for secondary AI boundaries: global memory synthesis,
- * LLM rule extraction, and strategy search results.
- * Lenient by design — malformed items are dropped, not fatal.
- */
+/** Checks the reflection that a model writes about a closed trade. */
 
 import { z } from 'zod';
-import type { LearningRule } from '../types';
+import { isRecord } from '../utils/isRecord';
 
-// =============================================================================
-// GLOBAL MEMORY (updateGlobalMemory — previously zero validation)
-// =============================================================================
-
-
-
-
-
-// =============================================================================
-// LLM RULE EXTRACTION
-// =============================================================================
-
-
-
-
-/** Parse an array of raw extracted rules, dropping malformed items. */
-
-// Re-export for consumers that construct LearningRule objects from these.
-export type { LearningRule };
-
-// =============================================================================
-// STRATEGY SEARCH RESULTS
-// =============================================================================
-
-const StrategySearchResultSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().default(''),
-  rationale: z.string().optional(),
-  backtestData: z.string().optional(),
-  pitfalls: z.string().optional(),
-  implementationSteps: z.array(z.string()).optional(),
-});
-
-type ValidatedStrategySearchResult = z.infer<typeof StrategySearchResultSchema>;
-
-/**
- * Parse strategy search output: accepts a bare array or a wrapped
- * `{ results | strategies: [...] }` object, dropping malformed items.
- */
-export const parseStrategySearchResults = (raw: unknown): ValidatedStrategySearchResult[] => {
-  let items: unknown = raw;
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const obj = raw as Record<string, unknown>;
-    items = obj.results || obj.strategies || [];
-  }
-  if (!Array.isArray(items)) return [];
-  const results: ValidatedStrategySearchResult[] = [];
-  for (const item of items) {
-    const result = StrategySearchResultSchema.safeParse(item);
-    if (result.success) results.push(result.data);
-  }
-  return results;
-};
-
-/**
- * The one trigger-length bar, declared HERE because `services/learning/
- * skillClauseBar.ts` imports its types from this file — a constant the other
- * way round would close the edge schemas → services that `utils/` is explicitly
- * forbidden to make.
- *
- * Until now the schema accepted 8 characters and `validateIfThen` rejected
- * under 12, so a chat or verdict craft of 8–11 characters parsed clean, was
- * queued as a draft, and then died in a gate the proposer had already been
- * told it passed. One number, both checks.
- */
+/** The same as in `validateIfThen`, or a rule that passes here would be refused later. */
 const CLAUSE_MIN_LENGTH = 12;
 
-// =============================================================================
-// SETTLEMENT REFLECTION (E-57 §1) — the post-mortem the harness writes at
-// settlement, and the ONLY thing that has ever written `trade.postMortem`.
-// =============================================================================
+/** Cut and not refused: one long sentence is no reason to lose the reflection. */
+const text = (min: number, max: number) =>
+  z.preprocess(value => (typeof value === 'string' ? value.slice(0, max) : value), z.string().min(min));
 
 /**
- * Four fields, because four is what the two notebook readers actually parse,
- * and no more:
- *  - `extractLessonFromPostMortem` (services/learning/notebook/postMortemLesson.ts)
- *    needs a `Lesson:` line whose capture is at least 10 characters;
- *  - `parseLessonClauses` (utils/lessonClause.ts) needs both sides of the
- *    clause and slices each at 240 — so the caps here ARE the reader's caps.
- *    A boundary wider than the reader would promise a clause the reader then
- *    truncates, which is the drift this repo keeps finding.
- *
- * Sliced rather than rejected past the cap: a boundary that throws away a
- * whole reflection because one sentence ran long teaches the loop nothing. The MIN is
- * the load-bearing edge — a field too short to be a claim is a malformed
- * answer, and a malformed answer writes nothing.
+ * The fields that the notebook reads, with its limits: `extractLessonFromPostMortem` needs a lesson of 10 characters,
+ * and `parseLessonClauses` keeps 240 of each side of the rule.
  */
-const sliced = (max: number) => (v: unknown) => (typeof v === 'string' ? v.slice(0, max) : v);
-
 const SettlementReflectionSchema = z.object({
-  whatHappened: z.preprocess(sliced(1200), z.string().min(20)),
-  lesson: z.preprocess(sliced(400), z.string().min(10)),
-  when: z.preprocess(sliced(240), z.string().min(CLAUSE_MIN_LENGTH)),
-  action: z.preprocess(sliced(240), z.string().min(CLAUSE_MIN_LENGTH)),
-  // The honest "no transferable lesson here" answer. Optional so a model that
-  // simply answers the four fields still parses; when it is set the caller
-  // writes NOTHING, because a gap in the notebook is true and a invented lesson
-  // is not.
-  noLesson: z.preprocess(
-    (v) => (v === true || v === 'true' || v === 'yes' ? true : v),
-    z.boolean().optional().catch(undefined),
-  ),
+  whatHappened: text(20, 1200),
+  lesson: text(10, 400),
+  when: text(CLAUSE_MIN_LENGTH, 240),
+  action: text(CLAUSE_MIN_LENGTH, 240),
 });
 
 export type SettlementReflection = z.infer<typeof SettlementReflectionSchema>;
 
-/** null on anything malformed, and on a declined reflection. */
+/** Null when it isn't readable, and when the model says that there is no lesson (`{"noLesson": true}`). */
 export const parseSettlementReflection = (raw: unknown): SettlementReflection | null => {
-  const obj = raw && typeof raw === 'object' && !Array.isArray(raw)
-    ? (raw as Record<string, unknown>).reflection ?? raw
-    : raw;
-  // The prompt's own decline shape is `{"noLesson": true}` ALONE. Detect it
-  // BEFORE the field schema, or the required lesson fields fail first and the
-  // model's honest "nothing to teach here" is misreported as a malformed
-  // answer. Same outcome (write nothing), but the parser should honor the
-  // contract it hands the model.
-  if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
-    const flag = (obj as Record<string, unknown>).noLesson;
-    if (flag === true || flag === 'true' || flag === 'yes') return null;
-  }
-  const result = SettlementReflectionSchema.safeParse(obj);
-  if (!result.success) return null;
-  return result.data.noLesson ? null : result.data;
+  const reflection = isRecord(raw) ? raw.reflection ?? raw : raw;
+  if (isRecord(reflection) && [true, 'true', 'yes'].includes(reflection.noLesson as boolean)) return null;
+  const result = SettlementReflectionSchema.safeParse(reflection);
+  return result.success ? result.data : null;
 };
-

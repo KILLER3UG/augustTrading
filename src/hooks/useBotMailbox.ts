@@ -11,7 +11,7 @@ import { settleMessageRow } from '../utils/rowSettlement';
 import type { ProviderConfig } from '../types/provider';
 import type { Message } from '../types';
 import { MessageRole } from '../types/enums';
-import { streamQuickResponse } from '../services/providers/GenericAnalysisService';
+import { streamChatAnswer } from '../services/providers/chatAnswer';
 import { fetchMarketPrompt } from '../services/analysis/hybridPacket/roomPrompt';
 import {
     readBotSystemMarkdown,
@@ -191,12 +191,12 @@ export const useBotMailbox = ({
                 isStreaming: true,
             });
         const replyStartedAt = Date.now();
-            const raw = await streamQuickResponse(
+            const raw = await streamChatAnswer(
                 { ...provider, selectedModel: bot.modelId },
                 prompt,
                 history,
                 system,
-                controller.signal,
+                { signal: controller.signal },
             );
             // The full answer; messages to other bots are removed afterwards. `runId` is the id under which the bot's
             // memory was noted, so a trade from this answer can be traced back.

@@ -4,7 +4,7 @@
  * It runs the same tool loop as the chart dock (`toolTurn`). What differs is the row: the dock writes a
  * `chatStore` entry, and this writes a `Message`, which the Journal and the learning loop also read.
  *
- * Bots do not come through here. A bot's chat uses `streamQuickResponse`, with its own persona and
+ * Bots do not come through here. A bot's chat uses `streamChatAnswer`, with its own persona and
  * memory. The parts of a turn are in `chatSurface/`.
  */
 

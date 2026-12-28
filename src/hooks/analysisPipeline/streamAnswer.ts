@@ -46,17 +46,19 @@ type Paint = (text: string, thinking: string) => void;
 const streamBot = async (request: AnswerRequest, bot: ActiveBot, paint: Paint): Promise<Answer> => {
     let text = '';
     let thinking = '';
-    const { streamQuickResponse } = await import('../../services/providers/GenericAnalysisService');
-    const full = await streamQuickResponse(
+    const { streamChatAnswer } = await import('../../services/providers/chatAnswer');
+    const full = await streamChatAnswer(
         request.answerer.config,
         request.prompt,
         threadForProvider(request.history, bot.providerId, bot.modelId, bot.id),
         bot.systemPrompt,
-        request.signal,
-        delta => { thinking += delta; paint(text, thinking); },
-        delta => { text += delta; paint(text, thinking); },
-        request.options.reasoningEffort,
-        () => { text = ''; paint(text, thinking); },
+        {
+            signal: request.signal,
+            effort: request.options.reasoningEffort,
+            onReasoning: delta => { thinking += delta; paint(text, thinking); },
+            onText: delta => { text += delta; paint(text, thinking); },
+            onReset: () => { text = ''; paint(text, thinking); },
+        },
     );
     const split = splitThinkingFromOutput(thinking, full);
     return { text: split.output, raw: split.output || full, thinking: split.thinking, turn: null };

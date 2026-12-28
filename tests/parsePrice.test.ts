@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 
 import { applySemanticFixups, parseTradeAnalysis } from '../src/schemas/tradeAnalysis';
-import { extractStructuredPlanFromProse } from '../src/services/providers/GenericAnalysisService';
 import { evaluateProcessQuality } from '../src/services/learning/tradeRules/quadrant';
 import { runPassMiningSweep } from '../src/services/learning/passMining';
 import { TradeOutcome } from '../src/types/enums';
-import { parsePrice } from '../src/utils/parsePrice';
+import { parsePrice, readPrice } from '../src/utils/parsePrice';
 import { describeWatchTick } from '../src/utils/watchTicks';
 
 const kept = new Map<string, string>();
@@ -85,17 +84,9 @@ test('the price is found in every wording at every size', () => {
     assert.deepEqual(wrong, []);
 });
 
-test('a plan written as prose keeps the zone and skips the timeframe', () => {
-    const plan = extractStructuredPlanFromProse('Direction: Long\nEntry Zone: $93,800 to $94,200 (4H demand, 62% fib)\nStop Loss: 4H close below 83,000\nTP1: 98,500 (2R)\nTP2:\n$101,000');
-    assert.deepEqual(plan.entryPoints, ['93,800 to $94,200']);
-    assert.equal(parsePrice(plan.entryPoints?.[0] ?? ''), 94000);
-    assert.equal(plan.stopLoss, '83,000');
-    assert.deepEqual(plan.takeProfit, ['98,500', '101,000']);
-});
-
-test('the words kept from a prose plan read back as the same price', () => {
+test('the words kept from a zone read back as the same price', () => {
     for (const zone of ['between $93,800 and $94,200', '**$93,800** – **$94,200**', '~$93,800 - ~$94,200', '93,800 / 94,200', '93,800 → 94,200', '93,800 up to 94,200', '93,800 − 94,200', '94,200, 93,800', '93,800 and 94,200', '`93,800` - `94,200`', '1. $94,000', '94,000 (4H demand)']) {
-        const entry = extractStructuredPlanFromProse(`Entry Zone: ${zone}`).entryPoints?.[0] ?? '';
+        const entry = readPrice(zone)?.text ?? '';
         assert.equal(parsePrice(entry), 94000, `${zone} kept "${entry}"`);
     }
 });
