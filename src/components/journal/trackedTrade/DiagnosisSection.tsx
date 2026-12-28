@@ -52,7 +52,7 @@ export const DiagnosisSection: React.FC<{ record: TrackedRecord }> = ({
                     {diagnosis.tentative && !diagnosis.refusal && (
                         <span
                             className="rounded-full border border-zinc-400/30 px-2 py-0.5 text-ui-2xs text-zinc-300"
-                            title="A tentative skill is context only until 3 independent outcomes on the same setup"
+                            title="The record has gaps, or the model saw the outcome differently than the tape"
                         >
                             Tentative · context only
                         </span>

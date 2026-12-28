@@ -7,6 +7,7 @@ import type {
     SameCandleResolution,
     TrackedStatus,
 } from '../types/tracking';
+import { priceDecimals } from './formatters';
 
 export const TRACKED_STATUS_WORD: Record<TrackedStatus, string> = {
     pending_entry: 'waiting for entry',
@@ -55,4 +56,4 @@ export const excursionR = (n: number | null): string => {
 };
 
 export const trackedPrice = (n: number): string =>
-    n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    n.toLocaleString(undefined, { maximumFractionDigits: priceDecimals(n) });
