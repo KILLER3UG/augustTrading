@@ -3,7 +3,9 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
-## Unreleased
+## v1.14.0 — 2026-12-28
+
+Range: `v1.13.1..main`. Live watch on paper trades, a profile for each agent, agents managing settings, a real positions bar, and many corrected numbers.
 
 ### Added
 
@@ -40,6 +42,26 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
   browser, instead of tags parsed out of the answer.
 - **Room to think:** Claude's thinking counts against the output limit, so short limits are raised for these models. A
   model's own output limit in Settings still wins. The connection test no longer cuts them off before they answer.
+- **A partial take-profit counts as a win:** when a paper trade hits a target and the rest stays open, it now counts at
+  once in the win rate, the strategy scores, the win and loss counts and the exports, with the profit it banked after
+  costs. It reads "Win so far" or carries a **Partial** tag. When the rest closes, the net of all parts decides, so a
+  banked profit that the rest gives back ends as a loss. A part closed at a loss counts the same way.
+- **Real trades on Binance and OKX are logged once:** a Binance position is now one trade with its net result after fees
+  and funding, not one trade per exit. An OKX position synced after a partial close and again after the full close is
+  updated instead of added twice. Rows that were already added twice are joined on the next **Test & sync**.
+- **Learning reads one paper trade as one trade:** the trade autopsy counted every exit as its own trade, so a winner
+  whose last part was stopped out was read as a win and a loss. Lessons still wait until the whole trade is closed.
+- **Backups are complete:** restoring one also brings back August's memory, skill statuses and the pause.
+- **Learning keeps what it saved:** trade review lessons survive a restart, deleted memories stay deleted, and a trade archive or memory list that cannot be read is no longer overwritten. Recorded turns for "Improve future August models" now save in the desktop app.
+- **Backtests:** every minute is checked for a stop or target when the candles change size.
+- **MACD on cheap coins** keeps its digits, so it counts in the analysis. The Journal shows the full price of cheap coins.
+- **Sloped channels** are drawn through the points you placed.
+- **Codex settings:** connecting no longer fails on a settings file with accents in a multi-line text.
+
+### Changed
+
+- Two capture switches in Settings that did nothing are gone.
+- The code was reorganised into smaller files with clearer comments. It is meant to behave as before, apart from the changes listed here.
 
 ## v1.13.1 — 2026-12-26
 
@@ -50,18 +72,6 @@ Range: `v1.13.0..main`. Trade Log entry/exit indicator snapshots with win/loss p
 - **Automatic background update fetch & download (desktop):** August now checks GitHub Releases automatically 10 seconds after launch and every 30 minutes while running, verifies and downloads new signed updates in the background, and lights up **Update vX.Y.Z · Restart** in the title bar so you only need to click **Restart**.
 - **Entry & exit indicator snapshots + win/loss pattern attribution:** captures zero-lookahead closed-candle technical, volume/orderflow, multi-timeframe, and derivatives indicators at entry (`decision.indicatorsAtEntry`) and exit (`outcome.indicatorsAtExit`), computes entry→exit shifts (`indicatorDeltas`), derives deterministic win/loss pattern tags (`patternTags` + `whyWonOrLost`), displays a monochrome Entry → Exit comparison table in **Trade Log** and **Journal → Records**, and exports them in JSONL, CSV, and Markdown.
 - **Safer Binance Futures orders & leftover stop cleanup:** arms the Binance stop-loss *before* sending the entry order, verifies stop status (`confirmed` / `unconfirmed` / `missing`) on the receipt, refuses a Binance entry without a stop-loss, and automatically sweeps August-tagged leftover stop/target orders on close and on **Test & sync**.
-
-### Fixes
-
-- **A partial take-profit counts as a win:** when a paper trade hits a target and the rest stays open, it now counts at
-  once in the win rate, the strategy scores, the win and loss counts and the exports, with the profit it banked after
-  costs. It reads "Win so far" or carries a **Partial** tag. When the rest closes, the net of all parts decides, so a
-  banked profit that the rest gives back ends as a loss. A part closed at a loss counts the same way.
-- **Real trades on Binance and OKX are logged once:** a Binance position is now one trade with its net result after fees
-  and funding, not one trade per exit. An OKX position synced after a partial close and again after the full close is
-  updated instead of added twice. Rows that were already added twice are joined on the next **Test & sync**.
-- **Learning reads one paper trade as one trade:** the trade autopsy counted every exit as its own trade, so a winner
-  whose last part was stopped out was read as a win and a loss. Lessons still wait until the whole trade is closed.
 
 ### Performance & Reliability
 
