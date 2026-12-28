@@ -1,21 +1,9 @@
 /**
- * Context-window resolution + compaction-trigger contracts (2026-11-23).
- *
- * Pins the fix for the live-tested compaction thrash: with
- * `Kilocode · Ernie 5.5 Flash Preview Free` (a 1M-context gateway model whose
- * catalog reported a small window), the tool loop compacted the CURRENT
- * turn's freshly fetched tool results at ~14k estimated tokens — every round —
- * and the seat re-fetched what it had just been handed.
- *
- * Three guarantees, all offline (no network, no provider):
- *  1. The effective window is 1,000,000 for default / unknown / Kilocode /
- *     Ernie models; only a user override or a provider-ENFORCED (rejection-
- *     stated) limit shrinks it — a catalog-published window never does.
- *  2. Auto-compaction fires at 90% of the window (900,000 tokens on 1M) —
- *     never at 14k / 50k / 200k / 850k.
- *  3. The ACTIVE turn's tool outputs survive: older completed turns compact
- *     first; the live turn is trimmed only as an emergency last resort when
- *     the single turn itself crosses the ceiling.
+ * How large a model's context is, and when a chat is shortened:
+ * 1. 1,000,000 tokens for unknown, Kilocode and Ernie models. Only the trader's setting or a limit the provider
+ *    enforces makes it smaller, never one from a catalog.
+ * 2. A chat is shortened at 90% of that, not earlier.
+ * 3. The tool results of the current turn are the last to go. Older turns are shortened first.
  */
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,8 +24,6 @@ import {
     COMPACTION_TRIGGER_RATIO,
 } from '../src/utils/contextWindow';
 import { HARNESS_TURN_MARK } from '../src/utils/harnessMarks';
-
-// ─── Builders ───────────────────────────────────────────────────────────────
 
 /** Content whose estimate is ~`tokens` (lowercase letters = 4 chars/token, +4 framing). */
 const filler = (tokens: number): string => 'a'.repeat(Math.max(0, (tokens - 4) * 4));
@@ -79,8 +65,7 @@ const toolResultMsg = (id: string, name: string, tokens: number): ChatMessage =>
     content: `RESULT ${id} · ${filler(tokens)}`,
 });
 
-/** ONE active turn: the trader's question plus one round of the seven desk
- *  lookups (the exact multi-tool shape from the live thrash report). */
+/** One current turn: the trader's question and one round of seven lookups. */
 const multiToolTurn = (perResultTokens: number): ChatMessage[] => {
     const ids = TOOL_NAMES.map((_, i) => `call-${i}`);
     return [
@@ -100,8 +85,6 @@ const olderTurn = (tag: string, tokensEach: number): ChatMessage[] => [
 beforeEach(() => {
     resetMeasuredContextWindows();
 });
-
-// ─── 1. Window resolution ───────────────────────────────────────────────────
 
 describe('context window resolution — the 1M default holds', () => {
     it('defaults every unstated model to 1,000,000', () => {
@@ -135,8 +118,6 @@ describe('context window resolution — the 1M default holds', () => {
     });
 });
 
-// ─── 2. The 90% trigger ─────────────────────────────────────────────────────
-
 describe('compaction trigger — 90% of the effective window', () => {
     it('the ratio is 0.9 and the 1M ceiling is 900,000 tokens', () => {
         assert.equal(COMPACTION_TRIGGER_RATIO, 0.9);
@@ -150,16 +131,12 @@ describe('compaction trigger — 90% of the effective window', () => {
     });
 });
 
-// ─── 3. No compaction below the trigger ─────────────────────────────────────
-
 describe('no mid-turn compaction below 90% of 1M', () => {
     for (const target of [14_000, 50_000, 200_000, 850_000]) {
         it(`a ~${Math.round(target / 1000)}k-token multi-tool turn is NOT compacted`, () => {
             const messages = multiToolTurn(Math.floor((target - 400) / TOOL_NAMES.length));
             const before = estimateMessagesTokens(messages);
-            // The builder lands within a few percent of the target — and the
-            // point holds as long as it is far below the 900k ceiling and far
-            // above the old ~12k failure zone.
+            // The builder hits the target within a few percent, which is far from both limits here.
             assert.ok(before > target * 0.9 && before < target * 1.15, `built ~${before} tokens`);
             const result = compactForWire(kilocode(), messages);
             assert.equal(result.changed, false, `compacted at ${before} tokens — thrash regression`);
@@ -218,9 +195,7 @@ describe('crossing 900k compacts cleanly — older turns first, active turn prot
         // The trader's question survives verbatim.
         assert.ok(result.messages.some(m => m.role === 'user' && m.content === active[1].content),
             'the active question survives verbatim');
-        // OLDEST-first: the oldest completed turn is the one that lost bytes
-        // (its prose stubbed or its messages dropped), while a newer completed
-        // turn survives whole.
+        // The oldest finished turn is shortened first, and a newer one stays whole.
         const old0Assistant = result.messages.find(m => m.role === 'assistant'
             && typeof m.content === 'string' && m.content.startsWith('old0 answer'));
         assert.ok(!old0Assistant || (typeof old0Assistant.content === 'string' && old0Assistant.content.length < 2_000),
@@ -253,9 +228,8 @@ describe('emergency — a single turn over the ceiling trims its OWN oldest resu
             messages.push(result);
         }
         assert.ok(estimateMessagesTokens(messages) > 30_000);
-        // A small ENFORCED window forces the emergency path: the turn alone
-        // cannot fit (ceiling = min(90% of 40k, 40k − 4k out − 4k framing)
-        // = 31,808 < ~40k), but the protected tail does fit.
+        // With a small enforced window the turn alone doesn't fit: the limit is min(90% of 40k, 40k - 4k - 4k) =
+        // 31,808, below its 40k. The protected end does fit.
         recordMeasuredContextWindow('kilocode', KILOCODE_ERNIER, 40_000);
         const result = compactForWire(kilocode(), messages);
         assert.equal(result.changed, true);
@@ -278,8 +252,6 @@ describe('emergency — a single turn over the ceiling trims its OWN oldest resu
         assert.equal(direct.stillOver, 0);
     });
 });
-
-// ─── 6. Active-turn boundary ────────────────────────────────────────────────
 
 describe('activeTurnStartIndex', () => {
     it('starts at the newest TRADER message, skipping harness-authored user turns', () => {

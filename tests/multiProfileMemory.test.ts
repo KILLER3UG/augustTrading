@@ -226,8 +226,8 @@ describe('multi-profile directory & scoped/global memory', () => {
             sweepInvalidations: async () => {},
             submitOrder: async () => ({ ok: true }),
         });
-        // `codex` and `claude` both hold BTCUSDT while `ace` is active and empty:
-        // BTCUSDT is fetched ONCE and evaluated for BOTH inactive profiles!
+        // `codex` and `claude` both hold BTCUSDT while the active `ace` has nothing: it is fetched once and checked for
+        // both.
         assert.equal(liveFetchCount, 1);
         assert.deepEqual(tickedUsers, [
             { user: 'codex', sym: 'BTCUSDT' },
@@ -588,7 +588,8 @@ describe('multi-profile directory & scoped/global memory', () => {
             notes: { changes: [{ at: modAt, stopLoss: 471.5, takeProfits: [465] }] },
         });
         const modBars = [
-            // Before modify_sl_tp: huge wick above tightened SL 471.5 + huge unrealized DD on yesterday's dayKey — MUST BE IGNORED
+            // Before modify_sl_tp: a wick beyond the new stop of 471.5, and a large loss on yesterday's day key. Both
+            // must be ignored.
             { time: modOpen + 60_000, open: 470, high: 472.1, low: 469.5, close: 471.9, volume: 1000 },
             // After modify_sl_tp: stays safely inside [465, 471.5]
             { time: modAt + 60_000, open: 470, high: 470.4, low: 469.2, close: 469.8, volume: 1000 },

@@ -368,8 +368,7 @@ describe('richer Trade Log rows, thesis display, and price excursion tracking', 
             outcome: TradeOutcome.WIN,
             mistakeTags: ['early_entry' as const],
         };
-        // Authoritative incoming broker slice must upgrade missing highPrice/lowPrice
-        // while keeping user correction metadata and broker rMultiple intact.
+        // The broker's row must fill a missing highPrice or lowPrice, and keep the trader's corrections and rMultiple.
         const merged = mergePaperSettlements([staleSaved], [trailed], new Set());
         assert.equal(merged.length, 1);
         assert.equal(merged[0].rMultiple, 1.5);

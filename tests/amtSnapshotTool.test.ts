@@ -1,8 +1,6 @@
 /**
- * amtSnapshotTool.test.ts — the in-app AMT read, offline:
- *  - the Rust snapshot reaches the audit card unchanged; no runtime is a refusal
- *  - the journal streak and the closed candles reach the detector
- *  - end to end: a chat turn that calls the tool stores the snapshot as evidence
+ * The auction snapshot inside the app: Rust's answer reaches the card unchanged, a missing runtime is refused, the
+ * losing streak and the closed candles reach the detector, and a chat turn saves the snapshot as evidence.
  */
 
 import { after, before, beforeEach, describe, it } from 'node:test';
@@ -189,8 +187,8 @@ describe('a chat turn that reads the AMT snapshot', () => {
         });
         await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
-        // Binance answers from a fixture; only the local model server is really called. The market
-        // layer binds `fetch` when it loads, so replacing `globalThis.fetch` here would do nothing.
+        // Binance is a fixture; only the local model server is called. The market code takes `fetch` when it loads, so
+        // replacing globalThis.fetch here would do nothing.
         __futuresRateLimitTestHooks.setFetchImpl(async url => {
             if (!url.includes('/klines')) return new Response('{}', { status: 503 });
             klineReads += 1;
@@ -228,8 +226,7 @@ describe('a chat turn that reads the AMT snapshot', () => {
         });
         assert.equal(calls, 2, 'one tool round, then the answer');
         assert.equal(outcome.text, 'WATCH: step 2 has not confirmed.');
-        // The capture is fire-and-forget: wait for the record itself (a loaded runner takes
-        // longer than any fixed pause), and give an unwanted one time to show up.
+        // The record is saved in the background, so wait for it. Give an unwanted one time to appear.
         const captured = (): TrainingCaptureRecord[] =>
             (JSON.parse(desktopStore.get(TRAINING_CAPTURE_KEY) ?? 'null') as { records: TrainingCaptureRecord[] } | null)?.records ?? [];
         const deadline = Date.now() + (expectCapture ? 10_000 : 500);

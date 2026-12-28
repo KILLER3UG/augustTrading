@@ -1,8 +1,6 @@
 /**
- * v18StreamingMotion.test.ts — offline unit tests for pure streaming cores:
- *   - markdownBlocksCore (splitStableMarkdownBlocks, canRenderPlainStreamingProse, appendStreamChunk)
- *   - streamCoalescerCore (createDeltaCoalescer)
- *   - chatStore sidebar metadata isolation (subscribeSidebarMeta ignores streaming deltas)
+ * How an answer is drawn while it arrives: finished markdown blocks, plain text, collecting pieces per frame, and a
+ * sidebar that isn't redrawn for them.
  */
 
 import { describe, it, beforeEach } from 'node:test';
@@ -274,9 +272,7 @@ describe('streamCoalescerCore — createDeltaCoalescer', () => {
     });
 
     it('cancel() resets the pending snapshots so the next append never concatenates stale aborted text', () => {
-        // The abort-path regression: cancel() used to clear the DIRTY flags but
-        // leave pendingText/pendingReasoningFull holding the aborted turn, so
-        // the first append of the NEXT turn painted `aborted text + new delta`.
+        // cancel() must also clear the waiting text, or the next turn would start with the stopped one's.
         const batches: CoalescedDeltaBatch[] = [];
         const coalescer = createDeltaCoalescer({
             onFlush: b => batches.push(b),

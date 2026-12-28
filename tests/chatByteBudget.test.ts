@@ -1,7 +1,6 @@
 /**
- * O-96: the chat store is bounded in BYTES at write time, not only in counts.
- * Screenshots big enough to blow the browser budget are trimmed oldest-first;
- * every word of the transcript survives, and the newest screenshot stays.
+ * The saved chats have a limit in bytes, not only in number. The oldest pictures go first, every word stays, and so
+ * does the newest picture.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,7 +1,6 @@
 /**
- * Phase 2 — outbound MCP: pure config/name rules and the deferred/Plan-Mode/
- * fenced desk seam. The desktop host itself (stdio and Streamable HTTP) is
- * tested in Rust: crates/august-runtime/src/mcp.rs.
+ * MCP servers the trader adds: their settings and names, loading later, Plan Mode, and the fence around their answers.
+ * The connection itself is tested in crates/august-runtime/src/mcp.rs.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,8 +49,6 @@ describe('Phase 2 — pure MCP core', () => {
         assert.ok(!JSON.stringify(redacted).includes('secret'));
     });
 });
-
-
 
 describe('Phase 2 — the desk seam stays deferred and fenced', () => {
     it('Turn 1 carries 24 built-ins and zero mcp tools', () => {

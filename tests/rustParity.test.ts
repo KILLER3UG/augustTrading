@@ -1,35 +1,7 @@
 /**
- * The two-language parity gate: TypeScript is the oracle on BOTH sides.
- *
- * `scripts/export-rust-parity-fixtures.ts` writes
- * `crates/august-core/tests/fixtures/*.json` from the REAL TypeScript modules, and
- * the Rust ports assert against those files. That pins Rust to TS, but nothing
- * pinned TS to the same files: a TS module could drift (or a fixture could be
- * regenerated from a changed module and the Rust side updated) while the TS
- * suite stayed green. This suite replays every fixture case through the CURRENT
- * TS implementation and compares it with the fixture's own expected value,
- * using the comparison policy of the Rust test that owns the fixture:
- *
- *   fixture                Rust policy                         here
- *   risk_reward.json       assert_eq (exact)                   exact
- *   indicators.json        series 1e-9 * max(|want|, 1)        close (exact scalars)
- *   signals.json           assert_close 1e-9 * max(|want|, 1)  close, exact keys
- *   learning.json          1e-12 * max(|a|, |b|, 1)             learning
- *   market_replay.json     per-field assert_eq                  exact
- *   paper_csv.json         json_eq (exact numbers)             exact
- *   paper_execution.json   assert_num (exact, NaN-aware)       exact, NaN-aware
- *   outcome_engine.json    assert_num (exact, NaN-aware)       exact, NaN-aware
- *   memory_recall.json     assert_eq of the typed result        exact
- *   context_window.json    assert_eq (exact)                    exact
- *   tool_arg_coercion.json js_eq (bit numbers, key order free)   tagged exact
- *
- * The fixture stores some inputs only as a summary (`{ bars: 30 }`) or as a
- * partial override; those are rebuilt here exactly as the exporter built them
- * (and as the Rust test rebuilds them), so each case replays the same call on
- * the same deterministic tape.
- *
- * A case this file does not know how to replay FAILS on purpose: adding a case
- * to a fixture means adding its replay here.
+ * TypeScript and Rust must give the same numbers. `scripts/export-rust-parity-fixtures.ts` writes the fixtures from the
+ * TypeScript code and the Rust tests check against them. This checks today's TypeScript against the same files, each as
+ * exactly as the Rust test that uses it.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -125,10 +97,8 @@ const show = (v: unknown): string => {
 };
 
 /**
- * Deep compare with the Rust policies. Expected keys are always checked; with
- * `exactKeys` the actual object may not carry anything else (the Rust tests that
- * require equal key sets). An expected null accepts null, undefined or NaN -
- * the three TS spellings of "no value" that Rust reads as Option::None / NaN.
+ * Compare deeply. Every expected key is checked, and with `exactKeys` there may be no others. An expected null accepts
+ * null, undefined and NaN, which Rust all reads as "no value".
  */
 const compare = (got: unknown, want: unknown, path: string, mode: NumberMode = 'exact', exactKeys = true): void => {
     if (want === null) {
@@ -360,8 +330,8 @@ test('rust parity: signals.json', () => {
                     actual = sig.resolveSignal(i.signal as never, asArr(i.coarse) as never, asArr(i.drill) as never, asNum(i.now));
                     break;
                 case 'drill-waits-for-entry-minute':
-                    // The fixture records null from a wall clock earlier than the tape;
-                    // the emission instant is the deterministic equivalent (same as Rust).
+                    // Where the fixture says null, the exporter's clock was before the bars. Use the signal's own time
+                    // instead, as Rust does.
                     actual = sig.resolveSignal(i.signal as never, asArr(i.coarse) as never, asArr(i.drill) as never, T0);
                     break;
                 case 'won-long-excursion':
@@ -854,8 +824,8 @@ const tacEncode = (v: unknown): unknown => {
 };
 
 /**
- * js_eq in tool_arg_coercion.rs: object key order is ignored, array order is not,
- * and (on the tagged tree) numbers compare by value with 0 and -0 already tagged.
+ * As js_eq in tool_arg_coercion.rs: the order of keys doesn't matter, that of an array does. 0 and -0 are already
+ * tagged.
  */
 const tacEqual = (got: unknown, want: unknown, path: string): void => {
     if (Array.isArray(want)) {

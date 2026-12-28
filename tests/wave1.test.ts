@@ -1,16 +1,11 @@
 /**
- * wave1 — the six upgrades, each pinned by the contract the request named:
- *
- *  1. Steering: synthetic tool results pair EVERY unexecuted tool_call_id
- *     ("Skipped: user steered mid-turn") so strict providers never 400 a
- *     mid-turn injection.
- *  2. Adversary review: 13s timeout → UNAVAILABLE; VETO from the deterministic
- *     checks; the card override path.
- *  3. scan_confluence: caps (≤8 symbols, ≤3 tfs, ≤4 concurrency) + ranking.
- *  4. Trace inspector: CACHE WARM vs PREFIX CHANGED detection.
- *  5. Composer refs (@#D1, @4h, @skill:, @plan:) + slash templates + the
- *     /handoff checkpoint (deterministic, no model prose).
- *  6. Trajectory export: known_at_decision_time carries ZERO outcome fields.
+ * 1. A message during a turn: every tool call not yet run gets an answer, because strict providers refuse the request
+ *    otherwise.
+ * 2. The second opinion on a plan: a timeout counts as unavailable, and the code's own checks can refuse.
+ * 3. scan_confluence: its limits and ranking.
+ * 4. Whether the provider's cache was used.
+ * 5. References in the composer (@#D1, @4h, @skill:, @plan:), slash commands and /handoff.
+ * 6. In the export, known_at_decision_time holds nothing about the result.
  */
 
 import { describe, it } from 'node:test';
@@ -23,7 +18,6 @@ installStorageShim({ initial: [['last_active_user', 'Probe User']], session: tru
 installWindowShim({ animationFrame: true });
 installDocumentShim();
 
-// ── 1. Steering: pair-valid synthetic results ───────────────────────────────
 describe('steering — synthetic results pair every unexecuted tool_call_id', async () => {
     const { buildSteerSyntheticMessages } = await import('../src/services/trade/steeringProtocol');
 
@@ -67,7 +61,6 @@ describe('steering — synthetic results pair every unexecuted tool_call_id', as
     });
 });
 
-// ── 2. Adversary review ──────────────────────────────────────────────────────
 describe('adversary review — objective fallback, timeout honesty, VETO semantics', async () => {
     const { fallbackAdversaryVerdict } = await import('../src/services/trade/adversaryReview');
 
@@ -103,7 +96,6 @@ describe('adversary review — objective fallback, timeout honesty, VETO semanti
     });
 });
 
-// ── 3. scan_confluence caps + ranking ────────────────────────────────────────
 describe('scan_confluence — caps, bounded concurrency, ranking', async () => {
     const core = await import('../src/services/analysis/confluenceScanCore');
 
@@ -159,7 +151,6 @@ describe('scan_confluence — caps, bounded concurrency, ranking', async () => {
     });
 });
 
-// ── 4. Trace inspector: cache-warm detection ─────────────────────────────────
 describe('trace inspector — CACHE WARM vs PREFIX CHANGED', () => {
     it('identical prefixes report warm; a changed prefix reports the change', async () => {
         const chatStore = await import('../src/services/trade/chatStore');
@@ -249,7 +240,6 @@ describe('composer refs and slash templates', async () => {
     });
 });
 
-// ── 6. Trajectory export: zero leakage ───────────────────────────────────────
 describe('trajectory export — known_at_decision_time vs outcome, structurally', async () => {
     const { buildTrajectoryRecord } = await import('../src/services/learning/trainingData/signalTrajectories');
 

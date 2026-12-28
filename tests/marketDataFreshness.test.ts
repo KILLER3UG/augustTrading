@@ -1,8 +1,6 @@
 /**
- * marketDataFreshness.test.ts — candles are only as good as when they were asked for:
- *  - a host that replies with nothing has not answered
- *  - a cached copy is dropped once its newest bar has closed
- *  - re-saving a trade's outcome does not make it a new result
+ * How fresh candles are: an empty reply is no answer, a cached copy is dropped once its newest bar has closed, and
+ * saving a trade's result again doesn't make it a new result.
  */
 
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';

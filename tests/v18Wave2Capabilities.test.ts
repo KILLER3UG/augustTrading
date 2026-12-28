@@ -1,10 +1,6 @@
 /**
- * v18Wave2Capabilities.test.ts — 100% offline unit tests for Wave 2:
- *  - Wave 1 P2 regressions (live_tape drawing IDs + idempotency key coercion)
- *  - 5-check deterministic proposal conflict sensor + conditional adversary + boosted verifier effort
- *  - Episodic <failure_warnings> recall (declines + immediate stop-outs + regime/session tagging)
- *  - 6-case Model Readiness Benchmark grader + ModelOverride persistence across catalog merge
- *  - Verified trajectory JSONL filter, redaction, and backwards-compatible corpus export
+ * The five checks for conflicts in a plan, warnings from past failures, the readiness test of a model, and the export
+ * of verified cases without secrets.
  */
 
 import test from 'node:test';
@@ -75,8 +71,6 @@ import { TradeOutcome } from '../src/types/enums';
 import type { LoggedTrade } from '../src/types/trade';
 import type { SignalRow } from '../src/types/signal';
 import type { PaperSettledTrade } from '../src/services/paper/paperCore';
-
-// ── 1. Wave 1 P2 Regressions ────────────────────────────────────────────────
 
 test('P2: buildTurnIdempotencyKey canonicalizes snake_case vs camelCase and numeric-string drift', () => {
     clearTurnIdempotency();
@@ -344,8 +338,6 @@ test('Polish: filterDrawingsForSymbol scopes AI plan lines by active symbol and 
     assert.ok(onEth.every(d => d.symbol === 'ETHUSDT'));
 });
 
-// ── 3. Episodic <failure_warnings> Recall ───────────────────────────────────
-
 test('Memory: selectFailureEpisodes matches declines + immediate stop-outs, caps <= 2, ignores noise', () => {
     const res = selectFailureEpisodes({
         symbol: 'BTCUSDT',
@@ -472,8 +464,6 @@ test('Memory: recordDecline and recordTraderDecline persist regime and session m
     assert.equal(all[1].regime, 'chop');
 });
 
-// ── 4. 6-Case Model Readiness Benchmark & Persistence ───────────────────────
-
 test('Benchmark: grades all 6 cases cleanly (desk_ready / caution / unreliable) and persists across catalog merge', () => {
     assert.equal(MODEL_READINESS_BENCHMARK_CASES.length, 6);
 
@@ -538,8 +528,6 @@ test('Benchmark: grades all 6 cases cleanly (desk_ready / caution / unreliable) 
     assert.equal(merged[0].readinessBenchmark?.scorePct, 100);
     assert.equal(merged[0].readinessBenchmark?.checks.length, 6);
 });
-
-// ── 5. Verified Trajectory JSONL Export & Redaction ─────────────────────────
 
 test('Data: filterVerifiedTrajectories enforces grounding + outcome join + secret redaction', async () => {
     desktopStore.clear();

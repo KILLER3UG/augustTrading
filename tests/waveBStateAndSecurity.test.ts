@@ -1,13 +1,8 @@
 /**
- * Wave B regressions (offline: no network, no provider, no DNS).
- *
- * 1. Pin-aware session trimming: the dock's save path reads the canonical
- *    conversation pin store, maps it to session ids, and the trim keeps the
- *    pinned oldest sessions.
- * 2. The active-conversation pointer has ONE owner: the profile pointer wins;
- *    the legacy dock-session cache is read only when it cannot resolve.
- * 3. The DNS-rebinding SSRF guard: a public NAME must not resolve inward, while
- *    a literal local model server stays usable when the caller allows it.
+ * 1. Old chats are removed, but never pinned ones.
+ * 2. The profile says which chat is open. The older cache counts only when the profile can't.
+ * 3. A public name must not lead to an address inside the network. A local model server given by address still works
+ *    where that is allowed.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,9 +24,7 @@ test('pin-aware trimming keeps the oldest PINNED sessions and drops the oldest u
     const user = 'waveB-pin-user';
     restoreActiveUser(t);
     storage.setItem('last_active_user', user);
-    // Seed MORE than MAX_SESSIONS (12) directly in the store, oldest first:
-    // the two oldest carry pinned conversations. This is the shape a long-lived
-    // profile has, and the shape the live cap never produces.
+    // More chats than MAX_SESSIONS (12), with the two oldest pinned, as in a profile used for a long time.
     const seeded = Array.from({ length: 16 }, (_, i) => ({
         id: `s-${i}`,
         title: `thread ${i}`,
@@ -46,8 +39,7 @@ test('pin-aware trimming keeps the oldest PINNED sessions and drops the oldest u
     storage.setItem(`conversation_pins_v1:${user}`, JSON.stringify(['conv-0', 'conv-1']));
 
     const chatStore = await import('../src/services/trade/chatStore');
-    // Any active-session change schedules the debounced persist, which is the
-    // path that now passes the pin set into saveSessions.
+    // Changing the open chat starts the save, which must pass the pinned chats on.
     chatStore.setActiveId('s-10');
     await new Promise(resolve => setTimeout(resolve, 550));
 
@@ -123,8 +115,7 @@ test('assertSafeResolvedUrl rejects inward DNS answers and preserves local model
         if (hostname === 'empty.example') return [];
         return [{ address: '93.184.216.34' }];
     };
-    // A NAME resolving inward is refused even when literal loopback is allowed:
-    // the allowance is for the address the trader typed, not for a name.
+    // Allowing local addresses covers the address the trader typed, not a name that leads there.
     await assert.rejects(() => policy.assertSafeResolvedUrl('https://evil.example/v1', { lookup, allowLoopback: true }), /Blocked/);
     await assert.rejects(() => policy.assertSafeResolvedUrl('https://meta.example/v1', { lookup }), /Blocked/);
     await assert.rejects(() => policy.assertSafeResolvedUrl('https://mixed.example/v1', { lookup }), /Blocked/);

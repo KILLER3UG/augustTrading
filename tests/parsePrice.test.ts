@@ -71,8 +71,7 @@ test('a k is thousands', () => {
     reads({ '84.2k': 84200, '84.2k - 84.4k': 84300, '84.2 - 84.4k': 84300, '$84K': 84000 });
 });
 
-// Every wording against every size of price, because a rule that is right for
-// 84,200 can be wrong for a coin at 95 or at 0.0000068.
+// Every wording with every size of price, because a rule that is right for 84,200 can be wrong for 95 or 0.0000068.
 test('the price is found in every wording at every size', () => {
     const PRICES = ['84,200', '84200.5', '3210', '412.35', '150', '95', '14.25', '1.0850', '0.5234', '0.00000680'];
     const WORDINGS = [
@@ -143,8 +142,7 @@ test('a worded entry does not cost a trade its planned R:R', () => {
     assert.ok(!reasons.some((reason) => /R:R|risk/i.test(reason)), reasons.join(' | '));
 });
 
-// parseFloat reads "84,200" as 84. This sees a direct call only; the two files
-// that hid one behind a helper have a test of their own above.
+// parseFloat reads "84,200" as 84. This finds direct calls only; the test above covers the two files with a helper.
 test('no source file reads a plan level with its own parser', () => {
     const own = /\b(?:parseFloat|Number)\([^)\n]*?(?:analysis\??\.(?:entryPoints|stopLoss\b|takeProfit)|\btp\??\.price)/;
     const found = globSync('src/**/*.{ts,tsx}').filter((file) => own.test(readFileSync(file, 'utf8')));

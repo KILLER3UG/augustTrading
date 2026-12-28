@@ -1,15 +1,7 @@
 /**
- * A decision card reads ITS OWN coin's mark, never the viewed chart's.
- *
- * The trader's case (2026-12): a ZECUSDT short (entry 717, SL 723.8, TP
- * 710.13) rendered while the chart showed BTC. The card read BTC's 46,943.96
- * as "live mark" and printed "+6447% from entry", "Price breached SL", and a
- * plausibility notice put the target "98% below the live price". The
- * level-watch, which ticks only the viewed coin's plans, had the right ZEC mark.
- *
- * `services/trade/symbolMark` › `liveMarkForSymbol` is the one source: the
- * chart's mark only when the chart shows the symbol, else that symbol's fresh
- * stream frame, else null (an unverified check, never a borrowed price).
+ * A decision card uses its own coin's price, never that of the coin on the chart. `liveMarkForSymbol`
+ * (services/trade/symbolMark) gives the chart's price only when the chart shows that coin, else the coin's fresh live
+ * price, else null.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

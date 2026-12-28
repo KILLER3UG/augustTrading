@@ -1,18 +1,9 @@
 /**
- * wave2 — the Phase-1 invariants, pinned as unit contracts:
- *
- *  a. `present_trade` NEVER arms: the plan enters pending_review and the
- *     arm decision belongs to the adversary node (the sink's clearance
- *     callback), not to the minting call.
- *  b. Bi-temporal memory: an invalidated/superseded row is filtered from
- *     every model read but stays auditable on the row itself.
- *  c. The Risk Constitution is a harness setting (structurally unreachable
-     *  by autonomous memory writers) and is NOT baked into the prompt
- *     constant — it rides the frozen prefix as a separate injected block.
- *  d. Stage-1 microcompaction stubs stale bulky tool outputs (>2,000 chars,
- *     past the tail) while preserving `tool_call_id` pairing and structure.
- *  e. `resolveBackgroundSeat(user, role)` routes per role with fallback:
- *     role override → default background seat → first ready provider.
+ * a. `present_trade` never starts a watch. The plan waits for the second opinion.
+ * b. A replaced memory is hidden from the model but stays in the file.
+ * c. The risk rules are a setting that memory can't change, and a separate block of the prompt.
+ * d. Old tool results over 2,000 characters are shortened, and calls and results stay paired.
+ * e. A background role uses its own model, else the default one, else the first that is ready.
  */
 
 import { describe, it, before } from 'node:test';
@@ -30,13 +21,11 @@ describe('Wave 2 invariants', () => {
     before(async () => {
         const { initAutonomy } = await import('../src/services/trade/autonomySettings');
         await initAutonomy(USER);
-        // The notebook store hydrates HERE — before any memory write — the
-        // same boot read the app runs (see the Wave-1 gotcha).
+        // Load the notebook before anything is written to memory, as the app does when it starts.
         const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
         await initMemoryFiles(USER);
     });
 
-    // ── (a) pending_review does not arm ──────────────────────────────────────
     it('present_trade never calls armPlan — the plan enters pending_review', async () => {
         const { runPresentTrade } = await import('../src/services/trade/presentTradeTool');
         let armed = 0;
@@ -64,7 +53,6 @@ describe('Wave 2 invariants', () => {
         assert.match(result.content, /PENDING REVIEW/);
     });
 
-    // ── (b) bi-temporal rows filtered from model reads ───────────────────────
     it('an invalidated/superseded row is filtered from model reads but stays on the row', async () => {
         const pm = {
             ...await import('../src/services/learning/facts/factStore'),
@@ -125,19 +113,15 @@ describe('Wave 2 invariants', () => {
             'the index the model reads drops the invalidated row');
     });
 
-    // ── (c) Risk Constitution ────────────────────────────────────────────────
     it('the Risk Constitution roundtrips in harness settings — a store autonomous writers never import', async () => {
         const hs = await import('../src/utils/harnessSettings');
         hs.saveHarnessSettings({ ...hs.getHarnessSettings(), riskConstitution: 'Max 2 positions. No trades before red-folder news.' });
         assert.equal(hs.getHarnessSettings().riskConstitution, 'Max 2 positions. No trades before red-folder news.');
-        // The autonomous writers' store (learning/facts) never imports harnessSettings:
-        // the only harnessSettings import in the memory writer chain is sensitiveMemoryEnabled
-        // (a read), and nothing in learning/facts or trajectoryExport writes `harness_settings_v1`.
+        // The code that writes memory only reads harnessSettings, and nothing there writes `harness_settings_v1`.
         const { getPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
         const harnessRaw = await getPreferenceObject('harness_settings_v1');
         assert.ok(harnessRaw, 'harness settings exist');
-        // And the autonomy engine's own writers never touch this key: the ledger
-        // and settings keys are namespaced apart by construction.
+        // August's own work uses other keys and never this one.
         const pmMod = await import('../src/services/learning/facts/writeFacts');
         const src = 'x'; // source-level check is done below via the export surface
         void src;
@@ -154,13 +138,10 @@ describe('Wave 2 invariants', () => {
             'the constitution is injected by systemPromptFor, not baked into the constant');
     });
 
-    // ── (d) microcompaction preserves pairing ────────────────────────────────
     it('stage-1 microcompaction stubs >2,000-char stale tool outputs and preserves tool_call_id pairing', async () => {
         const cc = await import('../src/services/providers/contextCompact');
         const big = (label: string) => `${label} ${'x'.repeat(2600)}`;
-        // 7 messages: MIN_KEEP_MESSAGES=6 protects the LAST 6, so the first
-        // round's tool output (index 1) sits PAST the tail — exactly where
-        // stage-1 microcompaction works.
+        // 7 messages: the last 6 are protected (MIN_KEEP_MESSAGES), so the first tool result can be shortened.
         const msgs = [
             { role: 'user', content: 'old question' },
             { role: 'assistant', content: null, tool_calls: [{ id: 'c0', type: 'function' as const, function: { name: 'get_order_book', arguments: '{}' } }] },
@@ -198,9 +179,8 @@ describe('Wave 2 invariants', () => {
         assert.equal(small.microCompactCount, 0, 'small outputs are never stubbed');
     });
 
-    // ── (e) per-role seat routing ────────────────────────────────────────────
+    // (e) a model per role
 
-    // ── stale-news shadow guard ────────────────────────────────────────────
     it('isStaleShadowNews: a days-old deciding candle is stale; absent/invalid timestamps are fresh', async () => {
         const { isStaleShadowNews, SHADOW_STALE_NEWS_MS } = await import('../src/utils/outcomeSettlement');
         const now = Date.now();
@@ -227,16 +207,14 @@ describe('Wave 2 invariants', () => {
             stopLossPercentage: '-2', takeProfit: [{ percentage: '+6' }], confidence: 'High',
             leverage: '10',
         };
-        // Pre-init mark: the boot race — a resolution lands while init's disk
-        // read is still in flight. init's clear() must not wipe it.
+        // Marked before init. The read from disk is still running, and its clear() must not remove this.
         svc.reset();
         const firstToast = svc.markShadowNotified('msg-boot-race');
         assert.equal(firstToast, true, 'first shadow resolution toasts');
         await svc.init(USER); // init loads AFTER the mark
         svc.register('msg-boot-race', analysis, 10);
-        // Registration is suppressed (shadowNotified has the id) — a second
-        // shadow resolution would only toast via markShadowNotified, which
-        // now returns false.
+        // The registration is refused, because shadowNotified has the id. A second result would only ask
+        // markShadowNotified, which is false now.
         assert.equal(svc.markShadowNotified('msg-boot-race'), false,
             'the latch holds across init for a pre-init mark');
         // Persisted latch: a mark from LAST session (on disk) suppresses the
@@ -274,8 +252,7 @@ describe('Wave 2 invariants', () => {
         assert.equal(sentinel?.config.selectedModel, 'fast-model', 'sentinel routes to its override');
         const adversary = await resolveBackgroundSeat(USER, 'adversary');
         assert.equal(adversary?.config.selectedModel, 'frontier-model', 'adversary falls back to the default seat');
-        // A role pinned to '' (empty) falls back to the DEFAULT, not to the
-        // first-ready provider — the explicit pin clears the role override.
+        // A role set to '' uses the default, not the first provider that is ready.
         await setAutonomyRoleSeat('maintenance', '', USER);
         const maintenance = await resolveBackgroundSeat(USER, 'maintenance');
         assert.equal(maintenance?.config.id, 'prov-frontier', 'pinned-empty falls back to the default seat');

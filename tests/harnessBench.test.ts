@@ -1,9 +1,6 @@
 /**
- * The benchmarks' pure halves: harnessBenchCore (recall signal, the shadow
- * test over a stream, trigger replay, the digest) and featureUsage (the local
- * counters and the pre-declared keep / cut lines). These pins keep the
- * benchmarks honest: no look-ahead, the shipped decision code, and verdict
- * lines that cannot drift after a run.
+ * The calculations behind the benchmarks (harnessBenchCore and featureUsage): they never look ahead, they use the app's
+ * own decision code, and their limits can't move after a run.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

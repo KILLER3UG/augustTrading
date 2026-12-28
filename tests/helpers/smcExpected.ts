@@ -1,5 +1,4 @@
-/** The TypeScript structure read in the shape the Rust `read_smc` answers with.
- *  One mapping for the fixture exporter and the parity suite. */
+/** The TypeScript structure read in the shape of Rust's `read_smc`, for the fixture exporter and the parity test. */
 import type { Kline } from '../../src/types';
 
 type Smc = typeof import('../../src/utils/smcStructure');

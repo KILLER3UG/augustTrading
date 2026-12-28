@@ -1,8 +1,6 @@
 /**
- * Resolve a native `august-cli` / `august-mcp` binary for TS tests, falling
- * back to `cargo run` whenever no built binary is at least as new as the Rust
- * sources under `crates/` — so local edits to `crates/` can never silently pass
- * against a stale `target/release` binary.
+ * Find a built `august-cli` or `august-mcp`. Uses `cargo run` when none is as new as the sources in crates/, so an old
+ * binary can't make the tests pass.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

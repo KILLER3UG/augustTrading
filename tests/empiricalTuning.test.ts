@@ -1,15 +1,8 @@
 /**
- * empiricalTuning — the 2026-12-07 live-run corrections, pinned offline.
- *
- *  1. A recall hold needs an adopted desk rule OR a case bucket that clears
- *     the floor AND separates from the direction base rate. The shipped rule
- *     fired on 98% of stand-in decisions before this, for records that were
- *     within noise of the base rate.
- *  2. A close-confirmed price_cross must clear the level by a fraction of
- *     ATR(14); a grazing close is chop. No usable ATR falls back to the close
- *     rule exactly as before — never a fabricated distance.
- *
- * No provider, no network: every input is a literal.
+ * 1. Past cases stop a decision only with a rule the trader adopted, or with enough cases that differ from the base
+ *    rate.
+ * 2. A close counts as crossing a level only when it passes it by a part of ATR(14). Without an ATR, any close beyond
+ *    it counts.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,8 +24,7 @@ describe('evidence-gated recall hold', () => {
             if (previous !== null) localStorage.setItem('last_active_user', previous);
         });
         localStorage.setItem('last_active_user', user);
-        // A live adopted rule over every long case. No graded cases at all:
-        // the rule is the trader's own decision, not a statistical one.
+        // An adopted rule for every long and no graded cases: the trader's own decision, not a statistic.
         localStorage.setItem('desk_rules_v1:tuning-rule-user', JSON.stringify({
             v: 1,
             rules: [{

@@ -1,8 +1,6 @@
 /**
- * candidateLog — the scheduled candidate scan (O-51) records the head of the
- * ranking, grades each row on what price did in the named direction, and
- * reports whether the score has ever separated outcomes. Driven with injected
- * deps: no network, no clock.
+ * The scheduled scan for candidates saves the top of its ranking, grades each row by what the price did, and reports
+ * whether the score ever separated good from bad. No network and no clock.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

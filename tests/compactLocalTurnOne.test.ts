@@ -1,11 +1,6 @@
 /**
- * compactLocalTurnOne.test.ts — the compact_local Turn-1 SWAP and the two new
- * deterministic sensor checks (verified 1H traps, stale candle feed).
- *
- * Pins: compact_local offers the per-setup reads on Turn 1 without growing
- * the set; swapped-out tools stay loadable; MCP trap/news tools are promoted
- * ONLY when a connected server offers them; standard/reasoning keep the
- * default set. The trap rules carry the pre-registered thresholds.
+ * The smaller set of tools for local models: some are swapped, the number stays, and the others can still be loaded.
+ * MCP tools for traps and news are offered only when a server has them. Also the checks for 1H traps and old candles.
  */
 
 import test from 'node:test';

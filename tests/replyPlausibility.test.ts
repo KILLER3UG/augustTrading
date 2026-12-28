@@ -1,8 +1,6 @@
 /**
- * O-162: the prose plausibility check. A local model ran its tools and still
- * wrote "Buy short", a stop on the wrong side and a target 90% below price;
- * nothing on the row said so. The check flags that answer and stays silent on
- * a clean one, on levels for another coin, and on counts that are not prices.
+ * The check of prices in an answer: it reports "Buy short", a stop on the wrong side or a target 90% away, and stays
+ * silent for a good answer, for another coin's levels, and for numbers that aren't prices.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -57,8 +55,7 @@ test('a bare confidence number is flagged; with a ladder word it is not', () => 
 });
 
 test('a drawing id and a distance in points are not read as prices', () => {
-    // Both came from real answers on 2026-12-25, with BTC at 50,061: "stop 20 is
-    // 100% below" and "entry 5,250 is 89% below" the live price.
+    // Two false alarms from real answers with BTC at 50,061: "stop 20 is 100% below" and "entry 5,250 is 89% below".
     const id = 'The sentinel flagged my own stop line, #D20 at 50,200, being crossed from below.';
     const distance = 'Rejected (45k VWAP-fade short, entry 5,250 pts below price).';
     for (const answer of [id, distance]) {

@@ -33,8 +33,7 @@ test('a price the chart cannot place drops the tag instead of leaving it behind'
     assert.equal(nextLastPriceTag(prev, bar, Number.NaN), null);
 });
 
-// The defect this pins: the line's restyle path returned before the tag was
-// placed, so the tag followed pans but never a tick.
+// The tag must be placed before any early return, or it would follow a pan but not the price.
 test('the last-price effect places the tag before any early return, and a resize places it too', () => {
     const chart = readFileSync(new URL('../src/components/trade/TradingChart.tsx', import.meta.url), 'utf8');
     const effect = chart.slice(chart.indexOf('// The dotted last-price line'));

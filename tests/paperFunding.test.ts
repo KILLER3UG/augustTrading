@@ -1,6 +1,6 @@
 /**
- * The paper account pays the funding Binance settled: the coin's own times, rates
- * and marks, never a fixed 8-hour clock.
+ * The paper account pays the funding that Binance settled, with the coin's own times, rates and prices, not every 8
+ * hours.
  */
 import { beforeEach, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -110,8 +110,6 @@ it('a settlement already charged under the old 8-hour clock is not charged again
     account.positions[0].lastFundingSlotMs = hour0;
     assert.equal(charges(evaluatePaperTick(account, (await livePaperTick('DIAUSDT', now))!)), 0);
 });
-
-// ─── the broker's own paths, on a moved clock ───────────────────────────────
 
 const realNow = Date.now.bind(Date);
 const at = async (time: number, run: () => Promise<void>): Promise<void> => {

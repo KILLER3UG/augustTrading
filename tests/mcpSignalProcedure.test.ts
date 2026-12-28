@@ -1,11 +1,8 @@
 /**
- * The signal method outside agents get, pinned.
- *
- *   1. The native Rust server (`crates/august-cli` › `august-mcp`) answers
- *      prompts/list, prompts/get and the signal lines of its instructions with
- *      EXACTLY the text in `tests/fixtures/mcpPrompts.golden.json`.
- *   2. The shipped skill (`agentClient/skills/august-signal/SKILL.md`) walks the
- *      same tools in the same order, and ships wherever the client ships.
+ * The signal method that outside agents get:
+ * 1. `august-mcp` must answer with exactly the text in `tests/fixtures/mcpPrompts.golden.json`.
+ * 2. The shipped skill (`agentClient/skills/august-signal/SKILL.md`) must use the same tools in the same order, and
+ *    ship with the client.
  */
 
 import { describe, it } from 'node:test';

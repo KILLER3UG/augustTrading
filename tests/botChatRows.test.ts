@@ -1,7 +1,6 @@
 /**
- * A bot's chat shows each question and answer once, in order, and the bot reads
- * them once. (Seen in the running app, 2026-12-23: the panel's copy and the
- * conversation's copy had different ids, so both were shown.)
+ * A bot's chat shows each question and answer once and in order, and the bot reads them once. The panel's copy and the
+ * conversation's copy must have the same ids.
  */
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';

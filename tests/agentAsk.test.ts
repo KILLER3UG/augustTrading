@@ -1,4 +1,7 @@
-/** An outside agent asks a chosen chat, bot or new chat, and reads whole chats: the bridge, the turn runner and React for real, a pretend provider. */
+/**
+ * An outside agent asks in a chosen chat, bot or new chat, and reads whole chats. Real bridge, turn runner and React;
+ * the provider is a fake.
+ */
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { asked, busy, chat, chatStore, conversation, resetPanel, send, sleep, until, withPanel } from './helpers/chatPanel';

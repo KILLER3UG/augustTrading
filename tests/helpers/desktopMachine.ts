@@ -1,15 +1,8 @@
 /**
- * A desktop (Tauri) machine for the offline suites: the renderer's view of it.
- *
- * `window.electronAPI` is what `src/bridge/tauriBridge.ts` installs on the
- * desktop: `isElectron: true` selects dbService's file backend and `store`
- * selects storeBackend's file branch. The store here is in memory but enforces
- * the real key rule (`crates/august-runtime/src/store.rs` › `key_segments`:
- * plain `[A-Za-z0-9._-]` segments, bounded length), so an escaping bug fails a
- * test instead of silently dropping bytes on the desktop.
- *
- * Install it at the TOP of a test file (or child script), before any
- * production import that reads `window` or `localStorage` at module load.
+ * A desktop as the app sees it: `window.electronAPI`, as src/bridge/tauriBridge.ts installs it, with a store in memory.
+ * The store has the real rule for keys (`key_segments` in crates/august-runtime/src/store.rs), so a fault in escaping
+ * fails here.
+ * Install it before any production import.
  */
 import { createWindowShim, installStorageShim, type StorageShim } from './testEnvironment';
 

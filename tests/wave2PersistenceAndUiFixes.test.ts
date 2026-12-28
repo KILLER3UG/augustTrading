@@ -1,7 +1,6 @@
 /**
- * wave2PersistenceAndUiFixes - offline regressions for backup key coverage,
- * desktop session restore reconciliation, the palette gate leak, and the
- * null-dominance cache nit. No network, no provider keys.
+ * Which keys are in a backup, restoring the session on the desktop, the palette, and an empty result in the cache. No
+ * network.
  */
 
 import { describe, it } from 'node:test';
@@ -61,8 +60,7 @@ describe('C - desktop restore reconciliation', () => {
         const older = [{ id: 'legacy-older', entries: [] }];
         fileStore.set(fileKeyFor(key), JSON.stringify(newer));
         storageShim.setItem(key, JSON.stringify(older));
-        // test:fast runs every file in one process: another file may own the
-        // shared window shim, so install the desktop bridge for THIS assertion.
+        // The files share one process, so another may own `window`. Install the desktop bridge only for this check.
         const win = g.window as Record<string, unknown>;
         const previous = win.electronAPI;
         win.electronAPI = {

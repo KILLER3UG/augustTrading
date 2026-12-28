@@ -1,15 +1,6 @@
 /**
- * The IndexedDB slice `BackupService` uses on desktop and web: one database
- * (`AugustBackups`), one object store keyed by `id`, an index lookup by
- * `username`, and request objects that answer through `onsuccess`/`onerror`.
- *
- * That is all Settings → Data needs to run for real (`createBackup`,
- * `exportBackupToFile`, `importBackupFromText`, `restoreBackup`), so the suite
- * can drive the trader's actual restore instead of re-implementing its steps.
- *
- * Deliberately NARROW: any other database refuses to open, which every other
- * IndexedDB user in the app already treats as "not there". A generic fake would
- * change how those modules behave under test without anyone asking for it.
+ * The small part of IndexedDB that `BackupService` uses, so that tests can run the real backup and restore. It opens
+ * only `AugustBackups`. Everything else is refused, which the app treats as "not there".
  */
 
 interface FakeRequest<T> {

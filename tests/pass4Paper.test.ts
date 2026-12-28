@@ -1,10 +1,6 @@
 /**
- * Pass-4 paper broker audit pins (behavioural, zero network).
- *
- * Written BEFORE the fixes. Each case exercises real code paths and is
- * expected to FAIL against the pre-fix source. The service cases install a
- * localStorage shim exactly as paperBroker.test.ts does; every clock and
- * every frame is injected, so no test opens a socket.
+ * The paper broker: signed funding, liquidation, partial targets, position size, damaged files, the full ledger and
+ * live prices. Every clock and price is given, so no test opens a connection.
  */
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,8 +45,6 @@ beforeEach(() => {
     streams.resetPaperFrameCache?.();
     svc.resetPaperCorruptionWarning?.();
 });
-
-// ─── 1. signed funding + cash invariant ────────────────────────────────────
 
 describe('pass4 · item 1 — funding is signed and per-slot', () => {
     it('a SHORT that receives funding records a NEGATIVE fundingPaidUsd and cash = start + netPnl', () => {
@@ -97,8 +91,6 @@ describe('pass4 · item 1 — funding is signed and per-slot', () => {
     });
 });
 
-// ─── 2. liquidation exit price ──────────────────────────────────────────────
-
 describe('pass4 · item 2 — liquidation cannot realize 2x margin', () => {
     it('exits at liquidationPrice ± capped slippage even when the next mark gaps far through it', () => {
         const made = open({ leverage: 10 });
@@ -119,8 +111,6 @@ describe('pass4 · item 2 — liquidation cannot realize 2x margin', () => {
         assert.equal(s.exitPrice !== 50, true, 'the gapped mark must never be the settlement price');
     });
 });
-
-// ─── 3. nearest TP + partial exits ─────────────────────────────────────────
 
 describe('pass4 · item 3 — nearest TP fills first and scales out', () => {
     it('an unordered TP array fills the NEAREST target and leaves the rest open with closedQty', () => {
@@ -150,13 +140,10 @@ describe('pass4 · item 3 — nearest TP fills first and scales out', () => {
         assert.equal(third.settlements[0].exitPrice, 104, 'the final target closes the remainder');
         assert.equal(third.account.positions.length, 0, 'position closes after the last TP');
         const totalQty = [first, second, third].reduce((n, r) => n + r.settlements[0].qty, 0);
-        // Each slice is serialized at 6 decimals; three slices accumulate at
-        // most ~1.5e-6 of display rounding against the exact original qty.
+        // Each part is saved with 6 decimals, so three parts can differ from the original by about 1.5e-6.
         assert.ok(Math.abs(totalQty - pos.qty) < 1e-5, `scaled-out qty ${totalQty} must sum to ${pos.qty}`);
     });
 });
-
-// ─── 4. funding on a manual close ──────────────────────────────────────────
 
 describe('pass4 · item 4 — manual close accrues crossed funding before pricing', () => {
     it('a close at 09:00 settles the 08:00 slot even with no prior tick sweep', () => {
@@ -177,8 +164,6 @@ describe('pass4 · item 4 — manual close accrues crossed funding before pricin
             'wallet invariant still holds after a close-path accrual');
     });
 });
-
-// ─── 5. risk sizing with live marks ────────────────────────────────────────
 
 describe('pass4 · item 5 — risk sizing values held positions at live marks', () => {
     it('uses the marked equity of OTHER positions, not their entry price', () => {
@@ -215,8 +200,6 @@ describe('pass4 · item 5 — risk sizing values held positions at live marks', 
             `a held winner marked at 200 must enlarge the next size (${markedUp.account!.positions[1].qty} vs ${atEntry.account!.positions[1].qty})`);
     });
 });
-
-// ─── 6. corrupt persistence ────────────────────────────────────────────────
 
 describe('pass4 · item 6 — corrupt stored account is quarantined, validated, and warned', () => {
     const user = 'pass4-corrupt-probe';
@@ -268,8 +251,6 @@ describe('pass4 · item 6 — corrupt stored account is quarantined, validated, 
     });
 });
 
-// ─── 7. authoritative ledger is not capped ─────────────────────────────────
-
 describe('pass4 · item 7 — the closed ledger keeps every settlement', () => {
     it('the 251st settlement is not dropped', () => {
         const seed = Array.from({ length: 250 }, (_, i) => ({
@@ -294,8 +275,6 @@ describe('pass4 · item 7 — the closed ledger keeps every settlement', () => {
             'the authoritative ledger must grow past 250 — no silent cap');
     });
 });
-
-// ─── 8. live WS frames into the tick monitor ───────────────────────────────
 
 describe('pass4 · item 8 — fresh WS frames drive ticks with intra-window wicks', () => {
     it('a published kline wick reaches the tick even when last == mark', async () => {

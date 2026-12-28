@@ -5,9 +5,10 @@ import { readFileSync } from 'node:fs';
 const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
 const theme = css.slice(css.indexOf('@theme {'), css.indexOf("[data-theme='light']"));
 
-/** The value the dark theme declares, or a failure naming the token. A ramp
- *  that is missing does not error in the app: Tailwind falls back to its own
- *  defaults, and every grey and candle silently changes colour. */
+/**
+ * The value of a token in the dark theme. A missing one gives no error in the app: Tailwind uses its own default, and
+ * the colours change unnoticed.
+ */
 const token = (name: string): string => {
     const hit = new RegExp(`${name}:\\s*(#[0-9a-f]{6});`).exec(theme);
     assert.ok(hit, `${name} is not declared in the dark theme`);
@@ -59,8 +60,7 @@ test('the named surfaces and the zinc steps behind them agree', () => {
     assert.equal(token('--color-trade-up'), token('--color-emerald-500'));
 });
 
-// Owner ruling, 2026-12-22: "don't use green like a theme". A tint is easy to
-// let back in one hex digit at a time, so neutral is held exactly.
+// The owner wants no green tint in the theme, so greys must be exactly neutral.
 test('the ground and the ink carry no hue', () => {
     const inks = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map(n => `--color-zinc-${n}`);
     for (const name of [...SURFACES, ...inks, '--color-hairline', '--color-line', '--color-accent']) {

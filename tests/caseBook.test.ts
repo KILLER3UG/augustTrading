@@ -1,7 +1,4 @@
-/**
- * caseBook + declineGrading + the recall hold — the "record everything, grade
- * in code, recall before deciding" loop (steps 1 and 2 of the learning plan).
- */
+/** The case book: record every decision, grade it in code, and recall similar ones before deciding. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installStorageShim } from './helpers/testEnvironment';
@@ -150,13 +147,10 @@ test('the recall hold fires on an evidence-separated bucket, not on small or bas
     localStorage.setItem('last_active_user', user);
     const { recallHoldFor } = await import('../src/services/analysis/DeskToolsService');
     const { recordDecline, writeDeclineGrades } = await import('../src/services/trade/declineLog');
-    // The ARBUSDT/Asia bucket: 8 similar declines, 7 of them graded skip_cost
-    // (the skipped long WOULD have worked). A noisy 3-case bucket no longer
-    // clears RECALL_HOLD_MIN_CASES, and the base rate needs a wider book.
+    // ARBUSDT in the Asia session: 8 similar declines, 7 of them graded as a cost. Three cases are too few for a hold.
     const arbs = Array.from({ length: 8 }, (_, i) =>
         recordDecline({ symbol: 'ARBUSDT', direction: 'Long', reason: `skip ${i}`, session: 'Asia', source: 'desk' }, user)!.id);
-    // 20 unrelated long declines (another coin, another session) that all cost
-    // the skip — the direction base rate the bucket must separate FROM.
+    // 20 declines of other coins and sessions that all cost something. The hold must differ from this base rate.
     const others = Array.from({ length: 20 }, (_, i) =>
         recordDecline({ symbol: 'BTCUSDT', direction: 'Long', reason: `other ${i}`, session: 'NewYork', source: 'desk' }, user)!.id);
     type Grade = { at: number; kind: 'move'; verdict: 'skip_cost' | 'skip_right'; movePct: number };

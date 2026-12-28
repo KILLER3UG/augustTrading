@@ -1,9 +1,6 @@
 /**
- * wave3Compounding — offline tests for Wave 3 Step B1 & Step B3:
- *   - Execution Autopsy pure core (MFE giveback, immediate stop-out, revenge clusters, < 5 refusal)
- *   - `/dream` autopsy integration with fail-closed `rejectedFingerprints` & MEMORY.md cap enforcement
- *   - `weeklyReview` prompt injection & `backgroundReview` bounded autopsy emission
- *   - Silent legacy alias execution (`recall`, `skill_reader`) without Turn-1 schema offer
+ * The review of past trades: profit given back, quick stops and revenge trades, and none with fewer than 5. How it
+ * reaches the background reviews and the weekly one. Also old tool names, which still work but aren't offered.
  */
 
 import { describe, it } from 'node:test';

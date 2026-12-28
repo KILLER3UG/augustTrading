@@ -256,8 +256,8 @@ describe('comprehensive AI training data capture and zero-leakage JSONL export',
         assert.equal(asia.sessionUtc, 'asia');
         assert.equal(asia.riskPctOfEquity, 0.02);
 
-        // Resting limit order must not fabricate mark=limitPrice at placement,
-        // and must refresh fill-time session/hour/mark/equity when filled later.
+        // A resting limit must not take its own price as the mark. Session, hour, mark and equity are set when it
+        // fills.
         const limUser = 'training-limit-probe';
         await svc.__paperBrokerTestHooks.clear(limUser);
         const placed = await svc.submitPaperOrder({

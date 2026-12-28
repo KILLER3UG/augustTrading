@@ -1,10 +1,7 @@
 /**
- * bench:agents — the eval server only knows the past. scripts/eval-mcp.cjs is
- * driven over stdio exactly as a CLI harness drives it, against a fixture whose
- * fetcher returns bars AFTER T on every call (prices there are poisoned at
- * 1,000,000). Every request that names a later time is refused, no bar closing
- * after T reaches any tool, and the server's own fetch log never ends past T.
- * The runner's gate (scripts/agent-eval.cjs › gateVerdicts) is pinned beside it.
+ * In bench:agents, the server must know only the past. The fixture's prices after time T are all 1,000,000, so a leak
+ * would show. A request for a later time is refused, and no bar that closes after T is fetched. Also checks the
+ * runner's verdicts (scripts/agent-eval.cjs).
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

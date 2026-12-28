@@ -1,7 +1,6 @@
 /**
- * Agent access usage (O-158 follow-up): every bridge request is counted
- * locally, and `usageReport` judges the feature by lines declared before any
- * data existed — active days, and the share of requests refused.
+ * Every agent request is counted on this device. `usageReport` judges the feature by limits that were set before there
+ * was data: active days and the share of refused requests.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,13 +1,5 @@
-// Wave C hardening pins — the five strict-audit fixes:
-//   1. the >75% two-bar overlap trigger rule in compositeCandle,
-//   2. the empirical Monte Carlo's zero-drift barrier invariants (the
-//      block-start off-by-one fix) with exactly-centered tapes,
-//   3. the entry-significance refusal floor (nEffective < 10) and the
-//      sample-scaled block length,
-//   4. the ledger ruin's AR(1) rho + Triple-Penance drawdown fields,
-//   5. the 30-day realized-vol window for the Deribit VRP (pinned in
-//      waveCValidate via the realizedVolWindow assertion).
-// All deterministic (seeded); none touches the network.
+// Two bars that overlap by more than 75%, a simulation without drift, the refusal below 10 effective samples, ruin with
+// streaks, and 30 days for realized volatility. The random numbers have a seed.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { simulateFromCandles } from '../src/services/analysis/monteCarlo/candleResample';
@@ -30,8 +22,6 @@ import type { Kline } from '../src/types/message';
 
 const bar = (time: number, open: number, high: number, low: number, close: number): Kline =>
     ({ time, open, high, low, close, volume: 10 });
-
-// ─── Fix 1: the >75% two-bar overlap trigger rule ───────────────────────────
 
 describe('Wave C hardening — two-bar overlap trigger', () => {
     it('overlapRatio > 0.75 requires clearing BOTH bars', () => {
@@ -71,11 +61,7 @@ describe('Wave C hardening — two-bar overlap trigger', () => {
     });
 });
 
-// ─── Fix 2: empirical Monte Carlo zero-drift invariants ─────────────────────
-
-/** Zero-drift tape by construction: seeded Gaussian log returns with the
- *  sample mean subtracted, so the bootstrap replays NO drift at all and the
- *  barrier odds reduce to the pure first-passage ratios. */
+/** Prices without drift: random returns with their mean subtracted, so the odds depend only on the two distances. */
 const centeredTape = (bars: number, sigma: number, seed: number): Kline[] => {
     let a = seed >>> 0;
     const rnd = (): number => {
@@ -359,8 +345,7 @@ describe('Wave C hardening — ledger ruin AR(1) + triple penance', () => {
     });
 
     it('positive AR(1) serial correlation inflates Triple-Penance drawdown vs negative correlation', () => {
-        // Same marginal distribution (12 wins of +2R, 12 losses of -1R), opposite serial order:
-        // clustered streaks (ρ > 0) vs alternating outcomes (ρ < 0).
+        // The same 12 wins of +2R and 12 losses of -1R in another order: in streaks (ρ > 0) and alternating (ρ < 0).
         const clustered = [
             ...Array.from({ length: 12 }, () => 2),
             ...Array.from({ length: 12 }, () => -1),

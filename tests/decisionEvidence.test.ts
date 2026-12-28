@@ -1,12 +1,6 @@
 /**
- * decisionEvidence.test.ts — the EVIDENCE half of the training-corpus
- * recorder, offline.
- *
- * Pins: exact tool-name matching (bare and `mcp__<server>__<tool>`, never a
- * substring), JSON-object parsing with error/unavailable results refused, the
- * size ceiling refusing rather than clipping, recursive secret redaction that
- * keeps nulls null, last-wins dedupe per (kind, symbol), and the end-to-end
- * export through `filterVerifiedTrajectories`.
+ * The evidence saved for training: exact tool names, also with an `mcp__` prefix; errors refused; a result over the
+ * size limit refused, not cut; secrets removed at every depth; the last one wins per kind and coin; and the export.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

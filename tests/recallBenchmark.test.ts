@@ -1,7 +1,6 @@
 /**
- * recallBenchmarkCore — the pure half of `npm run bench:learning`. The pins that
- * make the benchmark honest: no look-ahead into the record, the SAME hold
- * threshold and text the desk ships, and revisions classified exactly.
+ * The calculations of `npm run bench:learning`: no look into the future, the same limit and text as the app, and exact
+ * counts of changed decisions.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,9 +37,7 @@ const mk = (i: number, opts: {
     outcome: (opts.netR ?? -1) > 0 ? 'won' : 'lost',
 });
 
-/** A base book that does NOT match the query's situation: another coin,
- *  another regime, another session — scored 0 on similarity, counted in the
- *  direction base rate. */
+/** Cases unlike the question: another coin, regime and session. They count only in the base rate of the direction. */
 const baseBook = (wins: number, total = 20) => Array.from({ length: total }, (_, i) => mk(100 + i, {
     symbol: 'ETHUSDT', regime: 'up', session: 'NewYork', netR: i < wins ? 1 : -1,
 }));
@@ -63,8 +60,8 @@ test('the hold needs the shipped floor AND a bucket that separates from the base
 });
 
 test('a large bucket indistinguishable from the base rate does NOT hold', () => {
-    // Six similar cases at 3/6; the base book runs 15/30 in the same direction.
-    // Wilson [0.19, 0.81] contains 0.5 → "not evidence either way", no hold.
+    // Six similar cases with 3 wins, and 15 of 30 in the same direction. The interval 0.19 to 0.81 contains 0.5, so
+    // there is no hold.
     const record = rb.recordAsOf([
         ...baseBook(15, 30),
         ...Array.from({ length: 6 }, (_, i) => mk(i, { netR: i < 3 ? 1 : -1 })),

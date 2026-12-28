@@ -1,9 +1,6 @@
 /**
- * wave42Ergonomics — offline unit tests for Wave 4.2 ergonomics:
- *   - Recursive redaction of API keys, bearer tokens, passwords, and secrets in diagnostic exports
- *   - Context-window usage ring clamping and 90% auto-compact token headroom
- *   - Long user prompt collapsibility thresholds and preview truncation
- *   - `autoFoldTools` & `sendWhileRunning` harnessSettings defaults, persistence, and snapshot stability
+ * Secrets removed from diagnostics at every depth, the ring that shows how full the context is, long messages that
+ * fold, and two settings with their defaults.
  */
 
 import { describe, it } from 'node:test';

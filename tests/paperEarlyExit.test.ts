@@ -68,9 +68,8 @@ test('partial early close (close_pct=50) banks pro-rata PnL, preserves fees/fund
     assert.ok(next.closedTrades[0].netPnlUsd > 0);
     assert.equal(next.closedTrades[0].notes?.closeReason, 'Profit fading before TP');
 
-    // Now close remaining 100% with plain manual close (no closeReason) and verify:
-    // (1) wallet conservation: cash = startingBalanceUsd + sum(netPnl)
-    // (2) remainder did NOT inherit the partial slice's closeReason/closedBy
+    // Close the rest by hand, without a closeReason. Cash must be the start balance plus every netPnl, and the rest
+    // must not take over the first part's closeReason or closedBy.
     const rest = placePaperOrder({
         account: next,
         input: { action: 'close', symbol: 'RIVERUSDT', position_id: pos.id, notes: { closedBy: 'trader' } },
@@ -203,8 +202,8 @@ test('completed-candle invalidation rule (e.g. 1h close below 1.2271) ignores fo
     assert.ok(hit);
     assert.match(hit.reason, /1h candle closed below 1\.2271/);
 
-    // End-to-end monitor sweep submits the early close once per candle bucket,
-    // retries on failed close, and clears candleInvalidation on partial close!
+    // The monitor sends the early close once per candle, tries again after a failure, and clears candleInvalidation
+    // after a partial close.
     const submitted: PaperOrderInput[] = [];
     const failedTry = await sweepCandleInvalidations(acct, {
         nowMs: T0 + 2 * HOUR,
@@ -270,7 +269,8 @@ test('submitPaperOrder permits break-even/trailing modify_sl_tp even when entry_
     assert.equal(opened.ok, true, opened.reason);
     const pos = (await getPaperAccount('early-user', T0)).positions[0];
 
-    // Move short SL to break-even while in profit (mark 48,800) WITH entry_price passed -> must NOT be vetoed by paperPlanGate!
+    // Move a short's stop to break-even while in profit (mark 48,800), with entry_price given. paperPlanGate must not
+    // refuse it.
     const moved = await submitPaperOrder({
         action: 'modify_sl_tp', symbol: 'BTCUSDT', position_id: pos.id, entry_price: pos.entryPrice, stop_loss: pos.entryPrice,
     }, {

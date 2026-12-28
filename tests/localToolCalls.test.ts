@@ -1,9 +1,6 @@
 /**
- * O-161: the tool-call shapes local models print. An LM Studio model (LFM3,
- * Qwen3-Coder template) emitted `<tool_call><function=…><parameter=…>` and the
- * desk bounced every call as "malformed" until the rounds ran out, then the
- * model answered from a guess. These are read as the calls they are, typed by
- * each tool's own schema; the named protocol is unchanged.
+ * Local models print tool calls in their own ways, such as `<tool_call><function=…><parameter=…>`. They must be read as
+ * calls, with each value in the type of the tool's schema.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

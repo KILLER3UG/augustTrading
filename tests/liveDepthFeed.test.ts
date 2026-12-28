@@ -1,8 +1,4 @@
-/**
- * The order book is pushed ten times a second. It may re-render the components that
- * draw it, and nothing else: as state in the feed hook it re-rendered the whole
- * trade screen, chart and chat included, on every push.
- */
+/** The order book arrives ten times a second. It may redraw only the parts that show it, not the whole trade screen. */
 import { after, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

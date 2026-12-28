@@ -1,16 +1,6 @@
 /**
- * minimalUiRedesign — offline unit tests for the four-phase minimal UI pass:
- *   1. shell + chat: the greeting, the starters, the sidebar day buckets, the
- *      turn-plan key resolution and the queued-slash routing;
- *   2. decision cards: the R:R split and labels, the derived risk/reward,
- *      the level tiles' hover → chart spotlight callback, the wait summary;
- *   3. chart: the plan-level spotlight lookup, the guide labels, the bar
- *      countdown roll-over, the picker keyboard cursor, the HELD banner parse;
- *   4. settings + journal + agent access: the controlled-section routing,
- *      the section whitelist, the lesson link rule, the weekly-review
- *      progress, and the per-client copy lines.
- * Zero network; pure functions only (a component is called as a function
- * only where it holds no hooks).
+ * The functions behind the plain interface: greeting, starters and day groups; the decision card's risk and reward; the
+ * chart's level labels and bar countdown; and settings, journal and agent access.
  */
 
 import { describe, it } from 'node:test';

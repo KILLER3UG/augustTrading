@@ -202,7 +202,8 @@ describe('Phase 3: Anonymized Replay Practice & StopLossOptimizer Extensions', (
     });
 
     it('regression checks: stop-first TP1 sweep, censored stop-out conservatism, and ambiguous MFE freeze', () => {
-        // 1. Ambiguous trade hitting both TP1 (mfeR=1.5) and stop (maeR=-1.2) MUST return -1.0R even under tp1_scale_50_be_trail
+        // A trade that reached both TP1 (mfeR 1.5) and the stop (maeR -1.2) counts as -1.0R, also with
+        // tp1_scale_50_be_trail.
         const makeStopOut = (i: number): UnifiedTrainingRecord => ({
             schemaVersion: 2,
             recordType: 'paper_trade',

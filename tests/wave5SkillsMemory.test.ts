@@ -1,11 +1,7 @@
 /**
- * wave5SkillsMemory — offline unit tests for Wave 5.1 Part A & Part B:
- *   - Direct `/<skill-slug>` slash invocation parsing (`parseSlashSkillInvocation`)
- *   - Condition-scoped skill routing (`skillRouting`: regimes/sessions/symbols/conditions, metadata.*, stale exclusion & zero preload)
- *   - Deterministic pre-turn memory recall (`turnRecall`: scoring, maxItems, sensitive/deleted filtering, empty safety)
- *   - Unified Turn-1 memory write contract (`memory`, `memory_add`, `memory_update` present on Turn 1 with <= 24 tools)
- *   - Automatic `skillSlug` attribution (`skill_view` / `initialViewedSkills` -> `present_trade`, `emit_signal`, `paper_order`)
- *   - `/dream` autopsy-to-skill `stale` demotion + fail-closed `rejectedFingerprints` guard
+ * Calling a skill with `/<name>`, choosing skills by market conditions, recalling memories before a turn, the memory
+ * tools offered at the start, the skill saved with a plan, signal or order, and skills marked as stale after bad
+ * trades.
  */
 
 import { describe, it } from 'node:test';

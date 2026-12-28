@@ -62,8 +62,8 @@ describe('zero-lookahead indicator snapshots', () => {
         const clean1h = makeSeries({ count: 80, barMs: BAR_1H, startPrice: 95, step: 0.6, endAsOfMs: asOfMs, buyerDominance: 0.7 });
         const clean4h = makeSeries({ count: 60, barMs: BAR_4H, startPrice: 80, step: 1.5, endAsOfMs: asOfMs, buyerDominance: 0.7 });
 
-        // Add one still-forming bar (started 5m before asOfMs, closes 10m AFTER asOfMs)
-        // plus 5 violent post-entry crash bars that would destroy RSI/MACD/EMA if leaked.
+        // Add a bar that closes 10 minutes after asOfMs and 5 bars of a crash. If they leaked in, RSI, MACD and EMA
+        // would be far off.
         const poisoned15m: Kline[] = [
             ...clean15m,
             { time: asOfMs - 5 * 60_000, open: 155, high: 156, low: 80, close: 82, volume: 90_000, takerBuyVolume: 5_000 },

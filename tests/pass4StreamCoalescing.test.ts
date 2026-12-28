@@ -1,13 +1,7 @@
 /**
- * Pass 4 — dock streaming coalescing, verified through the real store.
- *
- * A live SSE delta is an ephemeral publish: it must paint at most once per
- * animation frame, never re-arm the 400ms persistence debounce, and a
- * structural `mutate` must flush queued tokens before its own write.
- *
- * The suite shares one process (`--test-isolation=none`), so each test
- * installs and restores its own RAF shim inside a synchronous block — no
- * other file's async continuation can interleave with that window.
+ * While an answer arrives, the chat redraws at most once per frame and does not restart the 400 ms save timer. A change
+ * to the list writes the waiting text first. The files share one process, so each test swaps requestAnimationFrame
+ * inside one synchronous block.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

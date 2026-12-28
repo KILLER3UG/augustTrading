@@ -141,14 +141,12 @@ describe('paper trade planned R:R', () => {
         assert.equal(merged.length, 1);
         assert.equal(merged[0].analysis.rrRatio, 1.08);
 
-        // Even after a paper account reset (empty settlements), the saved row's
-        // own `paper` snapshot still backfills rrRatio cleanly.
+        // After a reset of the paper account, the saved row's own `paper` data still gives rrRatio.
         const mergedWithEmptyBroker = mergePaperSettlements([savedLegacyRow], []);
         assert.equal(mergedWithEmptyBroker.length, 1);
         assert.equal(mergedWithEmptyBroker[0].analysis.rrRatio, 1.08);
 
-        // Idempotent on second replay, returning the exact same reference so
-        // React skips re-renders and profile autosaves on no-op boots.
+        // A second pass returns the same object, so React draws nothing and the profile isn't saved again.
         const replayed = mergePaperSettlements(merged, [settlement]);
         assert.equal(replayed, merged);
         assert.equal(mergePaperSettlements(merged, []), merged);

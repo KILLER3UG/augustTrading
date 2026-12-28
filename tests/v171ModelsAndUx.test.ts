@@ -1,16 +1,6 @@
 /**
- * v171ModelsAndUx — 100% offline unit test suite for v1.7.1:
- *   1. `modelCatalogCore` (fetch-all catalog normalization across OpenRouter,
- *      OpenAI, Ollama, Anthropic, Gemini; non-destructive `mergeChosenModels`;
- *      `reorderCatalogEntries`; `filterCatalogModalItems`; modality guard;
- *      API-key redaction for `Open configuration`).
- *   2. Runtime per-model override wiring (`resolveContextWindow`, `isVisionModel`,
- *      `shouldOfferChartImageTool`, `buildReasoningPatch`, `resolveEffectiveMaxTokens`,
- *      `retryAttemptsForPolicy`, `resolveProviderModelLabel`).
- *   3. `lineDiffCore` (`computeLineDiff` + `extractReceiptBeforeAfter`).
- *   4. Live proposal drift + SL breach guard, `transcriptViewMode` persistence,
- *      `toolVisualCore` (`scout_market`, `spot_vs_perp`, `setup_replay`),
- *      `buildDescriptiveWorkSummary`, `NavigationHistoryStack`, and `conversationPins`.
+ * The model catalog of each provider, settings per model, the line-by-line diff of a change, live warnings on a plan,
+ * the visuals of three tools, going back and forward, and pinned chats. No network.
  */
 
 import { describe, it } from 'node:test';

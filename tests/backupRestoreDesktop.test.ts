@@ -1,19 +1,9 @@
 /**
- * Settings → Data on the DESKTOP (Tauri): back up, carry the file to a fresh
- * machine, Import, Restore — and every store comes back where its reader looks.
- *
- * The desktop is where the backup's store split lives. Profiles are files and
- * their chart screenshots are separate files (`dbService` + `messageImageStore`).
- * The chat sessions and the notebook are storeBackend files. The raw-localStorage
- * owners (`ExportService` › `RAW_LOCAL_STORAGE_PREFIXES`) read `localStorage`
- * directly. A restore that writes one of those to the wrong side reports
- * success, and the trader finds the hole later.
- *
- * Nothing here re-implements a step. The backing-up machine runs the real
- * `createBackup` and `exportBackupToFile`. The restoring machine is a separate
- * process (`helpers/restoreOnFreshDesktop.ts`) with an empty store. It runs the
- * real `importBackupFromText` + `restoreBackup` and reads back through the
- * app's readers.
+ * Settings → Data on the desktop: back up, take the file to a fresh machine, import and restore. Every store must come
+ * back where its reader looks. On the desktop, profiles, pictures, chats and the notebook are files, while some keys
+ * stay in localStorage (`RAW_LOCAL_STORAGE_PREFIXES`). A restore to the wrong side would report success.
+ * Both sides run the real functions. The second machine is its own process (`helpers/restoreOnFreshDesktop.ts`) with an
+ * empty store.
  */
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,8 +24,7 @@ const machine = installDesktopMachine();
 const backupList = createBackupListIndexedDb();
 g.indexedDB = backupList.factory;
 
-/** The download `exportBackupToFile` starts: an `<a download>` clicked on a
- *  blob URL. The click resolves the blob before the URL is revoked. */
+/** The download that `exportBackupToFile` starts by clicking a link. The click reads the blob before its URL is revoked. */
 let downloaded: { name: string; blob: Blob } | null = null;
 g.document = {
     createElement: () => {
@@ -123,9 +112,8 @@ describe('the exported backup file', () => {
     });
 
     it('carries no profile file in the preferences sidecar', () => {
-        // The desktop profile shares the file store's `prefs/` root. It travels
-        // as the envelope; a sidecar copy is a duplicate the restore then
-        // reports as a skipped key.
+        // The profile lies in the same `prefs/` folder and travels by itself. A second copy would be reported as a
+        // skipped key.
         const prefs = backupFile._preferencesBackup as Record<string, unknown>;
         assert.deepEqual(Object.keys(prefs).filter(k => k.startsWith('user_profile_v1_')), []);
     });
@@ -188,8 +176,7 @@ describe('restoring the file on a fresh desktop', () => {
             assert.deepEqual(got?.entries.map(e => e.text), expected.entries.map(e => e.text), `session ${expected.id}`);
         }
         const shot = observed.sessions.find(s => s.id === 's-image')?.entries.find(e => e.id === 'e-1');
-        // A backup carries no session image bytes (ExportService › stripChatSessionImages);
-        // the stub is what tells the trader one was there.
+        // Backups leave chat pictures out. The stub tells the trader that there was one.
         assert.equal(shot?.image, null);
         assert.deepEqual(shot?.imageOmitted, { bytes: SESSION_IMAGE.length, mime: 'image/jpeg' });
     });

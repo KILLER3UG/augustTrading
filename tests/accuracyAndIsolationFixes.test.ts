@@ -1,8 +1,4 @@
-/**
- * accuracyAndIsolationFixes - offline regressions for the six confirmed
- * live accuracy/isolation bugs (B1, B2, B3, A1, A4, A6). No network, no
- * provider keys, no repository writes.
- */
+/** Six fixed faults in accuracy and in keeping coins and profiles apart. No network and no provider keys. */
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -217,8 +213,7 @@ describe('A4 - one confidence ladder', () => {
 
 describe('A6 - the reachable skill pen is named in repair copy and docs', () => {
     it('skill_view points at skill_manage, not the retired skill_write alias', () => {
-        // The desk executor is split across DeskToolsService.ts + deskTools/**;
-        // scan the set, not one file, so a move cannot make this vacuous.
+        // Read the whole desk tools folder, so that moving code between its files can't make these checks empty.
         const deskDir = 'src/services/analysis/deskTools';
         const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
             e.isDirectory() ? walk(`${dir}/${e.name}`) : e.name.endsWith('.ts') ? [`${dir}/${e.name}`] : []);

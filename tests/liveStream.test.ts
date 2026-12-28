@@ -1,7 +1,6 @@
 /**
- * Binance futures live data: prices, candles and tickers come from /market, the
- * order book from /public. The old address still connects and then sends neither
- * prices nor candles, and a futures 1-second candle does not exist.
+ * Binance futures live data: prices, candles and tickers come from /market, the order book from /public. The old
+ * address connects and then sends no prices or candles. There is no 1-second candle for futures.
  */
 import { beforeEach, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -109,8 +108,6 @@ it("the broker's own socket listens on /market and stops a position from it", as
         assert.equal((await broker.getPaperAccount()).closedTrades[0]?.exitReason, 'sl');
     } finally { stop(); }
 });
-
-// ─── what the review of the revived stream found ────────────────────────────
 
 const realNow = Date.now.bind(Date);
 const later = (ms: number): void => { const shift = Date.now() + ms - realNow(); Date.now = () => realNow() + shift; };

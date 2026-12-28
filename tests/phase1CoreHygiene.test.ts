@@ -1,7 +1,6 @@
 /**
- * Phase 1 core hygiene — offline regressions for the three converged seams:
- * CVD/ADX onto the market cores, the cross-store memory overlap report, the
- * shared proposal-store lifecycle, and the static localStorage backup audit.
+ * CVD and ADX from the shared market code, memories that are in two stores, the shared life of a proposal, and the
+ * check of the backup's keys.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

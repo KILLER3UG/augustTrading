@@ -1,7 +1,6 @@
 /**
- * O-26: a presented plan's entry has a window. Untouched by its deadline, the
- * watch disarms it, records a no-fill and tells the thread — so the fill rate
- * counts the plans that never triggered, not only the ones that did.
+ * A plan's entry has a time limit. When it passes, the watch ends, the plan is saved as not filled and the chat is
+ * told. So the fill rate also counts plans that never triggered.
  */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';

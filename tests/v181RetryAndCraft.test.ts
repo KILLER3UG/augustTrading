@@ -1,14 +1,8 @@
 /**
- * v181RetryAndCraft — 100% offline unit test suite for v1.8.1:
- *   1. `retryPolicyCore` classification (`classifyTransientProviderError`) and
- *      the delay curve (`computeRetryDelayMs`), plus the `withRetry` loop's
- *      contract: 10 automatic retries on a rate-limited gateway with
- *      `Retry-After: 0`, fail-fast on billing/auth/bad-request/abort, live
- *      `onRetryAttempt` progress, and an AbortSignal that cancels the wait.
- *   2. `proposalFormatCore` — the proposal card's precision law (qty / R / % /
- *      leverage / compact USD), including the non-finite refusals.
- *   3. `commandBarCore` — the unified Ctrl+K palette's grouping and the
- *      deterministic prefix > keyword > category ranking.
+ * 1. Which provider errors are tried again, how long to wait, and that the trader can stop it. Billing, key and
+ *    bad-request errors fail at once.
+ * 2. How the plan card writes quantity, R, percent, leverage and dollars.
+ * 3. Groups and ranking of the Ctrl+K palette.
  */
 
 import { describe, it } from 'node:test';
@@ -36,8 +30,7 @@ import {
 
 describe('retryPolicyCore — classifyTransientProviderError', () => {
     it('classifies the KiloCode 429 relay as retryable rate_limit', () => {
-        // The exact failure this release fixes: the friendly error text alone
-        // (no status attached) must still ride the backoff curve.
+        // The friendly error text alone, without a status, must still be tried again.
         const cls = classifyTransientProviderError(new Error('KiloCode (HTTP 429): Provider returned error'));
         assert.equal(cls.retryable, true);
         assert.equal(cls.kind, 'rate_limit');
@@ -51,8 +44,7 @@ describe('retryPolicyCore — classifyTransientProviderError', () => {
     });
 
     it('a 429 that names the API key is still a retryable rate_limit, never auth', () => {
-        // The bare `api key` substring used to file this as a permanent auth
-        // wall; gateways phrase their own rate limits through the key.
+        // The words "api key" alone don't make it a key error: some gateways use them for a rate limit.
         const cls = classifyTransientProviderError({ status: 429, message: 'Rate limit exceeded for your API key' });
         assert.deepEqual(cls, { retryable: true, kind: 'rate_limit', retryAfterMs: undefined });
     });
@@ -78,8 +70,7 @@ describe('retryPolicyCore — classifyTransientProviderError', () => {
         const billing = classifyTransientProviderError(new Error('insufficient credits — out of credits'));
         assert.equal(billing.retryable, false);
         assert.equal(billing.kind, 'billing_exhausted');
-        // A 429-shaped quota wall is BILLING, not a rate limit: retrying a
-        // paid wall ten times is the exact failure this module refuses.
+        // A 429 about a used-up quota is a billing error. Trying again won't help.
         const quota = classifyTransientProviderError({ status: 429, message: 'insufficient_quota: you have run out of credits' });
         assert.equal(quota.retryable, false);
         assert.equal(quota.kind, 'billing_exhausted');

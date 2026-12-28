@@ -1,10 +1,7 @@
 /**
- * Accuracy pins:
- *  - O-115: provider ranking is on a SHRUNK win rate; one trade can neither
- *    brand a provider the worst nor the best, and a spread the 95 % intervals
- *    cannot separate never tells the arbiter to favour or distrust a seat.
- *  - O-16/O-18: the confidence word and the probability come from ONE ladder —
- *    every word's anchor probability maps back to the same word.
+ * Providers are ranked on a win rate that is pulled toward the average, so one trade can't make a provider best or
+ * worst, and the arbiter is told only of differences the 95% intervals can separate. The confidence word and the
+ * probability come from one table and agree both ways.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

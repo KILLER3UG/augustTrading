@@ -1,9 +1,6 @@
 /**
- * localStorageBackupAudit — every raw `localStorage.setItem` key in `src/**`
- * must be either backed up (RAW_LOCAL_STORAGE_PREFIXES or PREF_KEYS) or named
- * in EPHEMERAL_LOCAL_STORAGE_KEYS. The scan is static and offline; a generic
- * pass-through writer (`storeBackend`, `StorageService`, `ExportService`) is
- * skipped because its key is supplied by the owner it serves.
+ * Every key that `src` writes to localStorage directly must be in the backup (RAW_LOCAL_STORAGE_PREFIXES or PREF_KEYS)
+ * or be named in EPHEMERAL_LOCAL_STORAGE_KEYS. General writers are skipped, because their callers choose the key.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

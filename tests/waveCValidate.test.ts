@@ -1,6 +1,5 @@
-// Wave C pins — empirical bootstrap Monte Carlo, ledger ruin, sample
-// uniqueness (N_eff), stationary-bootstrap significance, Deribit options
-// context, and the four distilled Skills. All deterministic (seeded).
+// The simulation from real returns, the risk of ruin, effective sample size, significance, options data from Deribit,
+// and four built-in skills. The random numbers have a seed.
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -40,8 +39,6 @@ const randomWalkTape = (bars: number, seed = 7): Kline[] => {
     return out;
 };
 
-// ─── C1: empirical bootstrap Monte Carlo ────────────────────────────────────
-
 describe('Wave C — empirical bootstrap Monte Carlo', () => {
     const tape = randomWalkTape(150, 7);
     const config = {
@@ -79,8 +76,6 @@ describe('Wave C — empirical bootstrap Monte Carlo', () => {
     });
 });
 
-// ─── C1: account-level ledger ruin ──────────────────────────────────────────
-
 describe('Wave C — ledger-bootstrap ruin', () => {
     const series = Array.from({ length: 25 }, (_, i) => (i % 3 === 0 ? -1 : 2));
 
@@ -101,8 +96,6 @@ describe('Wave C — ledger-bootstrap ruin', () => {
         assert.ok(r.prob25pctDrawdown >= r.prob50pctDrawdown);
     });
 });
-
-// ─── C2: N_eff + stationary bootstrap ──────────────────────────────────────
 
 describe('Wave C — sample uniqueness (N_eff)', () => {
     it('disjoint windows keep nEffective == rawN', () => {
@@ -158,8 +151,6 @@ describe('Wave C — stationary bootstrap significance', () => {
     });
 });
 
-// ─── C3: Deribit options context ────────────────────────────────────────────
-
 describe('Wave C — Deribit options context', () => {
     beforeEach(() => __futuresRateLimitTestHooks.reset());
 
@@ -177,9 +168,8 @@ describe('Wave C — Deribit options context', () => {
                 return fake({ result: { data: [[Date.now() - 3600e3, 50, 51, 49, 55], [Date.now(), 55, 56, 54, 61]] } });
             }
             if (url.includes('/fapi/v1/klines')) {
-                // The VRP's realized leg is now 30 closed DAILY bars — serve a
-                // deterministic daily walk with real variance (a flat tape has
-                // no Yang-Zhang volatility and the leg correctly refuses).
+                // The realized part needs 30 closed daily bars that move. Flat prices have no volatility and are
+                // refused.
                 const rows: unknown[][] = [];
                 let p = 100;
                 let a = 7;
@@ -223,8 +213,6 @@ describe('Wave C — Deribit options context', () => {
         __futuresRateLimitTestHooks.reset();
     });
 });
-
-// ─── C3: the four distilled Skills ──────────────────────────────────────────
 
 import { parseSkillMarkdown } from '../src/services/learning/skills/skillMarkdown';
 import {
