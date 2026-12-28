@@ -8,7 +8,7 @@ The Chart AI dock keeps its conversations in two keys, and they are different ki
 | `trade_chat_active_v1_<user>` | one plain string | the id of the dock session last shown — a restore **cache** |
 
 Five modules split the work. `src/services/trade/chatStore.ts` is the in-memory singleton that
-owns both keys at runtime and survives a surface switch; `src/services/trade/chatSessions.ts`
+owns both keys at runtime and survives a surface switch (its parts are in `src/services/trade/liveChats/`); `src/services/trade/chatSessions.ts`
 loads and saves the sessions; `src/services/trade/chatSessionTypes.ts` declares their shape;
 `src/services/trade/chatSessionLimits.ts` owns the bounds; and
 `src/services/trade/activeConversationPointer.ts` is the only module that names the active key.
