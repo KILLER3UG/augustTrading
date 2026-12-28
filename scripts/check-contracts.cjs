@@ -6107,8 +6107,7 @@ const runCaptureChecks = async () => {
     // It now reads the chart's atrSeries (seed = mean TR[1..p], first value at
     // bar p). The seed difference decays by (1 − 1/p) per bar: on the 48-bar
     // tape the TTM's ATR(20) moves by under 2%, and on a tape where every TR
-    // is equal (the Rust supertrend-falling fixture) nothing moves at all.
-    // The Rust port's super_trend reads indicators::atr_series the same way.
+    // is equal (the supertrend-falling fixture) nothing moves at all.
     const oldRmaAtr = (bars, p) => {
         const tr = oldTr(bars); let prev = null; const out = [];
         for (let i = 0; i < tr.length; i += 1) {
@@ -6126,14 +6125,13 @@ const runCaptureChecks = async () => {
         && chartAtr20 !== oldAtr20 && Math.abs(chartAtr20 - oldAtr20) < 0.02 * oldAtr20,
         JSON.stringify({ chartAtr20, oldAtr20, ttmNow }));
     const flatTr = Array.from({ length: 40 }, (_, i) => ({ time: i * 3_600_000, open: 200 - i, high: 201 - i, low: 199 - i, close: 200 - i, volume: 5 }));
-    const stFixture = JSON.parse(readSource('crates/august-core/tests/fixtures/indicators.json')).cases
+    const stFixture = JSON.parse(readSource('tests/fixtures/pinned/ta_library.json')).cases
         .find(c => c.name === 'supertrend-falling').expected;
-    ok('O-164: on equal true ranges SuperTrend is unchanged — it still equals the Rust supertrend-falling fixture',
+    ok('O-164: on equal true ranges SuperTrend is unchanged — it still equals the saved supertrend-falling result',
         JSON.stringify(tl.superTrend(flatTr, 10, 3)) === JSON.stringify(stFixture),
         JSON.stringify({ now: tl.superTrend(flatTr, 10, 3), fixture: stFixture }));
     ok('O-164: taLibrary keeps no private Wilder smoothing (rmaOf is gone)',
-        !/rmaOf/.test(readTaLibrary())
-        && !/fn rma_of|fn true_range/.test(readSource('crates/august-core/src/ta.rs')));
+        !/rmaOf/.test(readTaLibrary()));
 
     // ── taLibrary RSI (Connors RSI, Relative Volatility Index) ──
     // RECORDED FIX. The copy it replaced summed the first `period` gains, then
@@ -6164,23 +6162,22 @@ const runCaptureChecks = async () => {
     ok('O-164: taLibrary keeps no private RSI loop',
         !/if \(i === period \+ 1\)/.test(readTaLibrary()));
 
-    // ── taLibrary.schaffTrendCycle's MACD line (TS and the Rust port) ──
+    // ── taLibrary.schaffTrendCycle's MACD line ──
     // The copy it replaced re-ran an EMA over every prefix (O(n²)). It is now
     // chartIndicators.macdSeries().macd: bit-identical on finite closes, and
-    // the Rust stc-is-a-real-oscillator fixture regenerates unchanged.
+    // the stc-is-a-real-oscillator fixture regenerates unchanged.
     const lastOrNaN = (a) => (a.length ? a[a.length - 1] : 0);
     const newLine = ci.nanSeries(ci.macdSeries(taCloses, 23, 26, 9).macd);
     const oldLine26 = taCloses.map((_, i) => lastOrNaN(tl.emaOf(taCloses.slice(0, i + 1), 23)) - lastOrNaN(tl.emaOf(taCloses.slice(0, i + 1), 26)));
-    const stcFixture = JSON.parse(readSource('crates/august-core/tests/fixtures/indicators.json')).cases
+    const stcFixture = JSON.parse(readSource('tests/fixtures/pinned/ta_library.json')).cases
         .find(c => c.name === 'stc-is-a-real-oscillator').expected;
     const wave = Array.from({ length: 120 }, (_, i) => { const c = 100 + i + Math.sin(i / 3) * 2; return { time: i * 3_600_000, open: c - 0.5, high: c + 1, low: c - 1, close: c, volume: 10 }; });
-    ok('O-164: Schaff\'s MACD line is the chart\'s macdSeries — bit-identical to the prefix-EMA copy; the STC still equals its Rust fixture',
+    ok('O-164: Schaff\'s MACD line is the chart\'s macdSeries — bit-identical to the prefix-EMA copy; the STC still equals its saved result',
         sameNum(newLine, oldLine26)
         && tl.schaffTrendCycle(wave) === stcFixture,
         JSON.stringify({ stc: tl.schaffTrendCycle(wave), stcFixture }));
-    ok('O-164: no prefix-EMA MACD left in taLibrary or the Rust port',
-        !/emaOf\(v\.slice\(0, i \+ 1\)/.test(readTaLibrary())
-        && !/ema_of\(prefix/.test(readSource('crates/august-core/src/ta.rs')));
+    ok('O-164: no prefix-EMA MACD left in taLibrary',
+        !/emaOf\(v\.slice\(0, i \+ 1\)/.test(readTaLibrary()));
 })();
 
 // ─── 45d. O-168: one definition per structure level ─────────────────────────

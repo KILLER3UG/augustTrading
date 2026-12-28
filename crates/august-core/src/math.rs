@@ -277,16 +277,6 @@ pub fn fmt_risk_reward(ratio: f64, digits: usize) -> String {
     }
 }
 
-/// The realized multiple (`1.80`) — deliberately no `:1` suffix, because a
-/// multiple of risk is not a ratio of two prices.
-pub fn fmt_r_multiple(r: f64) -> String {
-    if r.is_finite() {
-        to_fixed(r, 2)
-    } else {
-        "—".to_string()
-    }
-}
-
 /// Round away float mirror noise (`2*95000 - 94500.1` → `95499.9`), the port
 /// of `parseFloat(value.toFixed(10))`.
 fn round_level(value: f64) -> f64 {
@@ -432,26 +422,6 @@ fn sanitize_level_ordering(
         corrected_take_profits,
         fixes,
     }
-}
-
-/// The problems when a plan's levels contradict its direction. The outcome engine then does not
-/// score it.
-pub(crate) fn level_ordering_fixes(
-    direction: PlannedRiskDirection,
-    entry: Option<f64>,
-    stop_loss: Option<f64>,
-    take_profits: &[Option<f64>],
-) -> Option<Vec<String>> {
-    let order = sanitize_level_ordering(
-        match direction {
-            PlannedRiskDirection::Long => LevelOrderDirection::Long,
-            PlannedRiskDirection::Short => LevelOrderDirection::Short,
-        },
-        entry,
-        stop_loss,
-        take_profits,
-    );
-    (!order.ok).then_some(order.fixes)
 }
 
 #[cfg(test)]
@@ -729,13 +699,11 @@ mod tests {
     }
 
     #[test]
-    fn formatting_is_reward_first_and_r_multiple_has_no_suffix() {
+    fn formatting_is_reward_first() {
         assert_eq!(fmt_risk_reward(2.4, 1), "2.4:1");
         assert_eq!(fmt_risk_reward(1.37, 2), "1.37:1");
         assert_eq!(fmt_risk_reward(f64::NAN, 2), "—");
         // JS toFixed rounds exact ties away from zero.
         assert_eq!(fmt_risk_reward(1.25, 1), "1.3:1");
-        assert_eq!(fmt_r_multiple(1.8), "1.80");
-        assert_eq!(fmt_r_multiple(f64::INFINITY), "—");
     }
 }

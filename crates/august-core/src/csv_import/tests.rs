@@ -3,8 +3,8 @@ use serde_json::Value;
 use super::parse_exchange_fills_csv;
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("../../tests/fixtures/paper_csv.json"))
-        .expect("paper_csv fixture is valid JSON")
+    serde_json::from_str(include_str!("../../tests/fixtures/csv_import.json"))
+        .expect("csv_import fixture is valid JSON")
 }
 
 fn json_eq(a: &Value, b: &Value) -> bool {
@@ -32,9 +32,6 @@ fn exchange_fill_fixture_cases() {
     let mut checked = 0;
     for c in cases {
         let name = c["name"].as_str().unwrap();
-        if !name.starts_with("csv-") {
-            continue;
-        }
         let input = c["input"].as_str().unwrap();
         let result = parse_exchange_fills_csv(input, &[]);
         let got = serde_json::to_value(&result).unwrap();
