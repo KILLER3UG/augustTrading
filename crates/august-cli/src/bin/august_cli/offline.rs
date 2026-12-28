@@ -41,7 +41,7 @@ impl Cli {
                 "structure needs --candles <file.json> (or --live --symbol <SYM>)",
             )?)?,
             "resolve-signal" => offline::resolve_signal(input("resolve-signal needs --input <file.json>")?)?,
-            "csmf-gate" => evaluate_csmf_gate(&input("csmf-gate needs --input <file.json|->")?)?,
+            "csmf-gate" => evaluate_csmf_gate(&input("csmf-gate needs --input <file.json|->")?),
             "amt-snapshot" => self.amt_snapshot()?,
             "trade-math" => self.trade_math()?,
             other => return Err(format!("unknown quant command \"{other}\"\n{USAGE}")),
