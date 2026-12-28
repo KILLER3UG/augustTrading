@@ -5,7 +5,8 @@
 import type { RefreshModelsFn } from '../../types/provider';
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from './Icons';
-import ModelMenu, { type ModelMenuAnchor } from './ModelMenu';
+import ModelMenu from './ModelMenu';
+import type { ModelMenuAnchor } from './modelMenu/menuPosition';
 import { releaseEffortDial, retainEffortDial } from './effortDial';
 import type { EffortChoice } from './effortScale';
 import { effortChoiceOf } from './effortScale';
