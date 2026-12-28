@@ -8628,7 +8628,7 @@ const checkPaperBroker = () => {
     const desk = readDeskSources();
     const kinds = read('src/utils/toolKinds.ts');
     const surface = readChatSurface();
-    const tradeLog = read('src/components/journal/TradeLog.tsx');
+    const tradeFilters = read('src/components/journal/tradeLog/TradeFilters.tsx');
     const shared = readDeskModule('toolPrompts.ts');
     const skill = read('src/services/learning/skills/skillPlaybook.ts');
     const rejected = read('src/services/learning/rejectedFingerprints.ts');
@@ -8688,7 +8688,7 @@ const checkPaperBroker = () => {
         /paperSourceOf/.test(journal) && /isSimulatedTrade\(trade\)\s*\?\s*'paper'\s*:\s*'live'/.test(journal)
         && !/'paper'\s*\|\s*'live'/.test(read('src/utils/tradeSource.ts')));
     ok('paper: Trade Log relabels visible text but keeps all three stable testids',
-        /trade-log-sim-filter-\$\{mode\}/.test(tradeLog) && /\['all', 'real', 'simulated'\]/.test(tradeLog));
+        /trade-log-sim-filter-\$\{source\}/.test(tradeFilters) && /\['real', 'Live'\], \['simulated', 'Paper'\]/.test(tradeFilters));
 
     // SIM provenance + EfficientSkill pruning.
     ok('learning: provenance is optional, recordedAt-carried and never hashed',
