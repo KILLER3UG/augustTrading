@@ -52,11 +52,11 @@ Stored surface values `'chat'`, `'boards'`, `'skills'` all migrate to `'trade'`
 flowchart TD
     subgraph CHAT["The workspace composer (the Chart AI dock, src/components/trade/TradeChatPanel.tsx)"]
         CB["composer textarea — src/components/trade/panels/ChatComposer.tsx ref, Enter"] --> D1{"send() branches on the SESSION kind (solo / panel / room / bot)"}
-        D1 -->|a bot session| BOT["the dock's bot turn src/services/trade/chatTurnRunner.ts — the roster persona answers in its own session"]
+        D1 -->|a bot session| BOT["the dock's bot turn src/services/trade/chatTurn/soloTurn.ts — the roster persona answers in its own session"]
         D1 -->|solo| AN["onRunAnalysis src/components/trade/TradeView.tsx → src/hooks/useRunAnalysisFromChat.ts handleRunAnalysisFromChat"]
     end
     subgraph DOCK["Chart AI dock — inside Trade, src/components/trade/TradeView.tsx"]
-        DC["src/components/trade/panels/ChatComposer.tsx "] --> D2{"chatTurnRunner.send src/services/trade/chatTurnRunner.ts — branches on seats"}
+        DC["src/components/trade/panels/ChatComposer.tsx "] --> D2{"chatTurnRunner.send src/services/trade/chatTurn/sendMessage.ts — branches on seats"}
         D2 -->|solo| SO["runSeatTurn — src/services/trade/chatTurn/seatTurn.ts"]
         D2 -->|panel, 2+ seats| PN["per-seat src/services/trade/chatTurn/panelRoom.ts + createPanelMailbox + planPanelTurn"]
         D2 -->|Full analysis button| FA["runFullAnalysis src/components/trade/TradeChatPanel.tsx → the SAME src/hooks/useRunAnalysisFromChat.ts wrapper — it holds the session run slot and writes no row; in a bot chat the bot answers instead, through runSeatTurn"]
@@ -143,7 +143,7 @@ duplicate or hide it.
   while the trader reads the other, and a rAF writer fires zero times there —
   the same defect `FadingText` records.
 - The thread exists before the first write. A solo dock turn resolves its
-  conversation at send (`turnConversationId`, `src/services/trade/chatTurnRunner.ts › createChatTurnRunner`)
+  conversation at send (`conversationId`, `src/services/trade/chatTurn/sendMessage.ts › bindConversation`)
   through `ensureDockTurnConversation` (`src/hooks/useDockConversationSync.ts › useDockConversationSync`), handed to the runner as
   `onSyncConversation`, which adopts the unused blank conversation or mints one
   and makes it active — a session that never had a thread used to keep its
@@ -448,7 +448,7 @@ flowchart LR
     W1 --> RS["reasoning side channel — onReasoning, extractReasoning, deltaReasoning"]
     W2 --> RS
     W3 --> RS
-    RS --> D1["dock: LiveEntry.reasoning chatTurnRunner.ts"]
+    RS --> D1["dock: LiveEntry.reasoning seatTurn.ts"]
     RS --> D2["pipeline: Message.thoughtProcesses answerRow.ts"]
     D1 --> E["ephemeral — rendered on the row, not stored"]
     D2 --> E
@@ -1260,14 +1260,14 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 8 | App → ShellRail | the one sidebar on every surface: the [Desk \| Chat] pill (the two desk modes' switch) + the collapse toggle, then New chat / Pinned / Recent over the account row with the one Settings gear — `ShellRail src/components/shell/ShellRail.tsx › ShellRail`, pill `LayoutSwitch src/components/shell/LayoutSwitch.tsx › LayoutPill` |
 | 9 | App → SurfaceOutlet props | the workspace switch: `trade` and `agents` are ONE page — `SurfaceOutlet src/components/shell/SurfaceOutlet.tsx › SurfaceOutlet`, props `src/App.tsx › App` |
 | 10 | TradeView → TradeChatPanel | the dock, inside Trade `TradeChatPanel src/components/trade/TradeView.tsx › TradeView` |
-| 11 | dock bot session → the bot's answer | a bot-bound session answers through `chatTurnRunner src/services/trade/chatTurnRunner.ts › createChatTurnRunner` with the roster persona |
+| 11 | dock bot session → the bot's answer | a bot-bound session answers through `runSoloTurn src/services/trade/chatTurn/soloTurn.ts › runSoloTurn` with the roster persona |
 | 12 | bot branch → useBotMailbox | autonomous DMs: `runBotTurn src/hooks/useBotMailbox.ts › useBotMailbox` wakes the one thread |
 | 13 | dock composer → analysis branch | `onRunAnalysis src/components/trade/TradeView.tsx › TradeView` → `handleRunAnalysisFromChat src/hooks/useRunAnalysisFromChat.ts › useRunAnalysisFromChat` — the Full-analysis button reaches the SAME wrapper |
 | 14 | dock Full analysis → the run slot | `runFullAnalysis src/components/trade/TradeChatPanel.tsx › TradeChatPanel` → `beginRun`/`endRunOwned`; it writes **no row**, the pipeline's own messages are projected into the session. In a bot chat it is the bot's own send with the full-analysis mandate, so the persona answers in that chat |
-| 15 | ChatComposer → chatTurnRunner.send | key `Enter src/components/trade/panels/ChatComposer.tsx › ChatComposer` / button `src/components/trade/panels/ChatComposer.tsx › ChatComposer` → `src/services/trade/chatTurnRunner.ts › createChatTurnRunner` |
-| 16 | solo → runSeatTurn | `src/services/trade/chatTurnRunner.ts › createChatTurnRunner` (definition `runSeatTurn src/services/trade/chatTurnRunner.ts › createChatTurnRunner`) |
+| 15 | ChatComposer → chatTurnRunner.send | key `Enter src/components/trade/panels/ChatComposer.tsx › ChatComposer` / button `src/components/trade/panels/ChatComposer.tsx › ChatComposer` → `src/services/trade/chatTurn/sendMessage.ts › sendMessage` |
+| 16 | solo → runSeatTurn | `src/services/trade/chatTurn/soloTurn.ts › runSoloTurn` (definition `runSeatTurn src/services/trade/chatTurn/seatTurn.ts › runSeatTurn`) |
 | 17 | runSeatTurn → the ONE turn executor | `runToolTurn src/services/trade/toolTurn.ts › runToolTurn` → `streamChatWithDeskTools src/services/trade/toolTurn.ts › runToolTurn` → `DeskToolsService` → `streamChatRequest` |
-| 18 | panel → per-seat + mailbox | `runSeatTurn src/services/trade/chatTurnRunner.ts › createChatTurnRunner` · `createPanelMailbox src/services/trade/chatTurnRunner.ts › createChatTurnRunner` · `planPanelTurn src/services/trade/chatTurnRunner.ts › createChatTurnRunner` |
+| 18 | panel → per-seat + mailbox | `runSeatTurn src/services/trade/chatTurn/seatTurn.ts › runSeatTurn` · `createPanelMailbox src/services/trade/chatTurn/panelRoom.ts › runPanelRoom` · `planPanelTurn src/services/trade/chatTurn/panelRoom.ts › runPanelRoom` |
 | 19 | systemPromptFor → prompt | `TRADE_CHAT_SYSTEM_PROMPT` + skills + strategies + profile + persona `systemPromptFor src/components/trade/TradeChatPanel.tsx › TradeChatPanel` = the blocks below, assembled at `TRADE_CHAT_SYSTEM_PROMPT src/components/trade/TradeChatPanel.tsx › TradeChatPanel` |
 | 20 | every dock turn → chatStore | `mutate src/services/trade/liveChats/changes.ts › mutate` · `beginRun src/services/trade/liveChats/runs.ts › beginRun` |
 | 21 | handleSendMessage → what answers | the fork is gone (19): a bot thread streams `src/hooks/analysisPipeline/streamAnswer.ts › streamBot`, anything else runs the tool turn `src/hooks/analysisPipeline/streamAnswer.ts › streamDesk`; `src/hooks/analysisPipeline/answerer.ts › pickAnswerer` decides; the ensemble flag and the roster it fed are gone (2026-10-19) |
@@ -1275,7 +1275,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 23 | casual frames → Message.text | `src/hooks/analysisPipeline/answerRow.ts › withStreamedText`; flush precedes the settle write `src/hooks/analysisPipeline/answerRow.ts › finishedRow` |
 | 24 | ensemble → the stages that survive | see C — five of the old eight are gone from the call path, and no stage is named in the code, so no line number is claimed |
 | 25 | desk tools → what a caller can reach | `executeDeskTool src/services/analysis/deskTools/internal.ts › goalArrayArg` (its allow-list is enforced at execution, not only at offer time) |
-| 26 | panel tools → chart echo | `executePanelTool src/services/trade/chatTurnRunner.ts › createChatTurnRunner` is what echoes the result back into the panel |
+| 26 | panel tools → chart echo | `executePanelTool src/services/trade/chatTurn/seatTurn.ts › runSeatTurn` is what echoes the result back into the panel |
 | 27 | ~~automation tick → runAutomation~~ | DELETED (2026-10-24, owner request): the surface, the scheduler, the ration, the breaker and the bot-scoped routine executor are gone — see E |
 | 29 | rooms → groupRounds | `useAgentGroups src/hooks/useAgentGroups.ts › useAgentGroups` → `streamChatAnswer src/services/providers/chatAnswer.ts › streamChatAnswer` |
 | 30 | model or trader → skill document | `skill_index` / `skill_write` in `executeDeskTool src/services/analysis/DeskToolsService.ts › executeDeskTool` → `writeSkillFile src/services/learning/skills/writeSkill.ts › writeSkillFile`; a create scans the library first and a near-duplicate is refused — see G.3 |
@@ -1293,13 +1293,13 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 42 | heartbeat → notebook hygiene | `useLearningHeartbeat src/hooks/useLearningHeartbeat.ts › useLearningHeartbeat` → `runMemoryHygieneIfDue src/services/learning/memoryHygiene.ts › runMemoryHygieneIfDue` |
 | 43 | ~~approval tray → badge~~ | DELETED (2026-11-03, owner request): the Approvals tab, its rail count and `collectApprovalItems` are gone; the queues apply themselves |
 | 44 | the pane filters what it shows | `deskThread src/utils/agentThreads.ts › deskThread` — read by the dock's desk pane since the workspace merge |
-| 45 | `present_trade` → a card in either home | `runPresentTrade src/services/trade/presentTradeTool.ts › runPresentTrade` ← dock sink `chatTurnRunner.ts` / desk sink `chatSurfaceTurn.ts`; gate scan starts there, the cap binds at log time (`ensureStamp src/services/trade/proposalGate.ts › ensureStamp`), and the same stamp answers for the shape of the plan — `assessPlanShape src/services/trade/proposalGate.ts › assessPlanShape` refuses an inverted one and warns on a sub-floor ratio or an out-of-band stop, per ruling (c) of E-57 §5 |
+| 45 | `present_trade` → a card in either home | `runPresentTrade src/services/trade/presentTradeTool.ts › runPresentTrade` ← dock sink `seatTurn.ts` / desk sink `chatSurfaceTurn.ts`; gate scan starts there, the cap binds at log time (`ensureStamp src/services/trade/proposalGate.ts › ensureStamp`), and the same stamp answers for the shape of the plan — `assessPlanShape src/services/trade/proposalGate.ts › assessPlanShape` refuses an inverted one and warns on a sub-floor ratio or an out-of-band stop, per ruling (c) of E-57 §5 |
 | 46 | `chatSurfaceSystemPrompt` → the desk arm's prompt | `chatSurfaceSystemPrompt src/services/trade/chatSurface/surfacePrompt.ts › chatSurfaceSystemPrompt` — mandate (`CHAT_SURFACE_SYSTEM_PROMPT src/constants/prompts/chatPrompts.ts › CHAT_SURFACE_SYSTEM_PROMPT`) + skills index + active strategies and uploaded books + memory index, read FRESH per turn; the 30 slugs printed are the 30 recorded on the row (`src/types/message.ts › Message`) |
 | 47 | ~~prose that never called the tool~~ | DELETED (Phase 1, 2026-12-06): the extractor had zero production callers; a plan reaches the journal only through `present_trade` |
 | 48 | ~~a scheduled run → a rationed plan~~ | DELETED with the feature; the two live turn owners still ration nothing |
 | 49 | ~~a schedule's failure → the row and the toast~~ | DELETED with the feature. The rule it carried still binds anything unattended: a run that called nothing must not settle as a clean answer |
 | 50 | a journal row gets its scalp/swing class | `withDetectedTradeType` (`services/analysis/ScalpDetectionService.ts`) is called where a row is built (`src/services/tracking/journalRow.ts › buildPendingRow`, `buildSettledRow`, `buildEntryNotHitRow`) — label-only, so no `validityDurationMinutes` appears and the autopilot expiry window never widens. The filter reads it at `src/components/journal/TradeLog.tsx › TradeLogContent` |
-| 51 | a run records its measured cost | `recordToolTurnUsage src/utils/sessionUsage.ts › recordToolTurnUsage` is called by both turn owners — desk arm chatSurfaceTurn.ts, dock seats chatTurnRunner.ts — from the usage the wire reported per request. Learning → Session Usage reads that ledger; stage 19 left it with a reader and no writer. usageCalls distinguishes a zero-cost run from a provider that sent no usage frame |
+| 51 | a run records its measured cost | `recordToolTurnUsage src/utils/sessionUsage.ts › recordToolTurnUsage` is called by both turn owners — desk arm chatSurfaceTurn.ts, dock seats seatTurn.ts — from the usage the wire reported per request. Learning → Session Usage reads that ledger; stage 19 left it with a reader and no writer. usageCalls distinguishes a zero-cost run from a provider that sent no usage frame |
 | 52 | a finished analysis says so | `notify()` (`services/infrastructure/notify.ts`) fires when a Full-analysis send settles un-stopped (`src/hooks/analysisPipeline/answerQuestion.ts › announce`). Before stage 19 this came from the verdict finalizer; the old channel name CompletionNotifications was a native-only copy of the same thing, and its FILE is gone with stage 19's tranche — the only surviving mention is a comment in `services/infrastructure/notify.ts` — so the app speaks through one notifier |
 | 53 | the chart gets its Entry/Stop/Target lines | `latestChartVerdict(messages)` `latestChartVerdict src/services/trade/chartData.ts › latestChartVerdict` is what App hands `TradeView` as `verdict` — the newest row carrying `Message.proposal` (what `present_trade` stamps; `proposal src/services/trade/chatSurfaceTurn.ts › runChatSurfaceTurn`), with `Message.analysis` as the fallback for pre-debate history. Red-proved: the old selector keyed on `ensembleProgress` / >1 `modelsUsed` / `debateTurns` and returned null for every tool-turn row. render-probe PASSED on 2026-10-18 after this change (zero pageerrors, every row rendered), but the probe asserts no canvas overlay levels, so the drawn Entry/Stop/Target line is still un-asserted by any gate |
 | 54 | request → context window | `resolveContextWindow src/utils/contextWindow.ts › resolveContextWindow` resolves user → measured → model → assumed; `outputTokenBudget src/utils/contextWindow.ts › outputTokenBudget` and `promptTokenCeiling src/utils/contextWindow.ts › promptTokenCeiling` size the two halves of one request |

@@ -8877,7 +8877,7 @@ const checkPass5Fixes = () => {
     ok('pass5: UNGROUNDED CLAIM is classified as a harness notice line',
         tsStatus.isHarnessNoticeLine('UNGROUNDED CLAIM: test') === true);
 
-    const runnerSrc = readSource('src/services/trade/chatTurnRunner.ts');
+    const runnerSrc = readSource('src/services/trade/chatTurn/sendMessage.ts');
     const seatTurnSrc = readSource('src/services/trade/chatTurn/seatTurn.ts');
     ok('pass5: chatTurnRunner enforces shouldRequireTools and groundingNotice',
         /shouldRequireTools/.test(runnerSrc) && /FULL_ANALYSIS_MANDATE/.test(runnerSrc) && /groundingNotice\(\{/.test(seatTurnSrc));

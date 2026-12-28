@@ -307,6 +307,6 @@ describe('dock rewind — one consumer', () => {
             }
         };
         walk(root);
-        assert.deepEqual(callers.sort(), ['services/trade/chatTurnRunner.ts', 'services/trade/turnRevertStore.ts']);
+        assert.deepEqual(callers.sort(), ['services/trade/chatTurn/rewind.ts', 'services/trade/turnRevertStore.ts']);
     });
 });

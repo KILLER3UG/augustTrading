@@ -11,6 +11,5 @@
   "src/components/skills/SkillLibrary.tsx": 852,
   "src/components/trade/TradeChatPanel.tsx": 572,
   "src/hooks/useUserProfileLoader.ts": 541,
-  "src/services/analysis/marketTools.ts": 2169,
-  "src/services/trade/chatTurnRunner.ts": 553
+  "src/services/analysis/marketTools.ts": 2169
 }
