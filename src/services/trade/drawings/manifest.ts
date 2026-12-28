@@ -1,5 +1,6 @@
 /** The short text about the chart that the model gets with each question. */
 
+import { priceDecimals } from '../../../utils/formatters';
 import { phtStamp } from '../../../utils/timezone';
 import type { DrawingEvaluatedAtNow } from './evaluate';
 import type { EvalCandle, PriceScaleMode } from './projection';
@@ -35,9 +36,7 @@ export interface Tier0ManifestInput {
 
 const fmtPx = (v: number): string => {
     if (!Number.isFinite(v)) return '—';
-    if (Math.abs(v) >= 1000) return v.toFixed(1);
-    if (Math.abs(v) >= 1) return v.toFixed(2);
-    return v.toFixed(6);
+    return v.toFixed(Math.abs(v) >= 1000 ? 1 : priceDecimals(v));
 };
 
 const formatEvalLine = (ev: DrawingEvaluatedAtNow): string => {

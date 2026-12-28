@@ -1,3 +1,4 @@
+import { priceDecimals } from '../../../../utils/formatters';
 import { fetchFuturesOHLCV } from '../../MarketDataService';
 import { calculateEnhancedKeyLevels, calculateVWAP } from '../../TechnicalAnalysisService';
 import { importMarketTools } from '../internal';
@@ -34,7 +35,7 @@ export async function runKeyLevels(symbol: string, interval: string): Promise<st
     const enhanced = calculateEnhancedKeyLevels(klines, tf);
     const vwap = calculateVWAP(klines);
     const mark = klines[klines.length - 1].close;
-    const roundPrice = (n: number): number => Number(n.toFixed(Math.abs(n) >= 100 ? 2 : 6));
+    const roundPrice = (n: number): number => Number(n.toFixed(Math.abs(n) >= 100 ? 2 : Math.max(6, priceDecimals(n))));
     const distancePct = (price: number): number => Number((((price - mark) / mark) * 100).toFixed(2));
 
     const rows: LevelRow[] = [];
