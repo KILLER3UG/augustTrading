@@ -23,6 +23,8 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::js::is_js_line_terminator;
+
 // ── constants ──────────────────────────────────────────────────────────────
 
 /// The owner's assumed window when nothing better is known (2026-10-20).
@@ -335,10 +337,6 @@ fn utf16_shadow(text: &str) -> String {
         }
     }
     out
-}
-
-fn is_js_line_terminator(ch: char) -> bool {
-    matches!(ch, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
 /// `isContextLengthError`.

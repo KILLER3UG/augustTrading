@@ -6,6 +6,9 @@
 
 use std::cmp::Ordering;
 
+pub(crate) use crate::js::js_round;
+use crate::js::js_number_to_string;
+
 /// Taker fee in basis points per side, set by the owner. Same value as `FEE_TAKER_BPS` in
 /// `src/utils/netRiskReward.ts`.
 pub const FEE_TAKER_BPS: f64 = 5.0;
@@ -68,48 +71,6 @@ struct LevelOrdering {
 /// Keep a number only when it is finite, mirroring TS `finiteOrNull`.
 fn finite(value: Option<f64>) -> Option<f64> {
     value.filter(|v| v.is_finite())
-}
-
-/// `Math.round`: halves go up, while Rust's `f64::round` sends them away from zero.
-///
-/// It compares the fraction instead of adding 0.5, because that sum rounds too:
-/// `0.49999999999999994 + 0.5` is exactly 1.
-pub(crate) fn js_round(x: f64) -> f64 {
-    if !x.is_finite() {
-        return x;
-    }
-    let floor = x.floor();
-    if x - floor >= 0.5 {
-        floor + 1.0
-    } else {
-        floor
-    }
-}
-
-/// `String(number)`: plain digits in `[1e-6, 1e21)`, JavaScript's exponent form outside it.
-pub(crate) fn js_number_to_string(value: f64) -> String {
-    if value.is_nan() {
-        return "NaN".to_string();
-    }
-    if value == f64::INFINITY {
-        return "Infinity".to_string();
-    }
-    if value == f64::NEG_INFINITY {
-        return "-Infinity".to_string();
-    }
-    if value == 0.0 {
-        return "0".to_string();
-    }
-    let magnitude = value.abs();
-    if !(1e-6..1e21).contains(&magnitude) {
-        let exp = format!("{:e}", value);
-        return if exp.contains("e-") {
-            exp
-        } else {
-            exp.replacen('e', "e+", 1)
-        };
-    }
-    format!("{}", value)
 }
 
 /// `toFixed` for finite values and fewer than 21 digits. Rounds the exact binary value, halves away
@@ -523,19 +484,6 @@ mod tests {
             .iter()
             .map(|n| n.as_f64().expect("number"))
             .collect()
-    }
-
-    #[test]
-    fn js_round_matches_math_round() {
-        assert_eq!(js_round(2.5), 3.0);
-        assert_eq!(js_round(-2.5), -2.0);
-        assert_eq!(js_round(-0.5), 0.0);
-        // The addition `x + 0.5` would round this up to exactly 1.
-        assert_eq!(js_round(0.49999999999999994), 0.0);
-        assert_eq!(js_round(4_503_599_627_370_496.0), 4_503_599_627_370_496.0);
-        assert!(js_round(f64::NAN).is_nan());
-        assert_eq!(js_round(f64::INFINITY), f64::INFINITY);
-        assert_eq!(js_round(f64::NEG_INFINITY), f64::NEG_INFINITY);
     }
 
     #[test]

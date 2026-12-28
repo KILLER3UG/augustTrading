@@ -1,6 +1,8 @@
 //! Reads JSON that a model wrapped in a code block or ended with extra commas.
 
-use super::js_value::{is_js_whitespace, js_trim, js_trim_end, JsValue};
+use crate::js::{is_js_whitespace, js_trim, js_trim_end};
+
+use super::js_value::JsValue;
 use super::json_read::parse_js_json;
 
 /// Remove trailing commas before `}` or `]` outside quoted strings.

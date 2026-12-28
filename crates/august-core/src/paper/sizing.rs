@@ -2,9 +2,11 @@
 
 use serde::Serialize;
 
+use crate::js::js_number_to_string;
+
 use super::account::PaperSide;
 use super::config::PaperRiskLimits;
-use super::numbers::{finite_positive, js_number_string, round2};
+use super::numbers::{finite_positive, round2};
 
 #[derive(Debug, Clone, Copy)]
 pub struct SizingInput {
@@ -114,9 +116,9 @@ pub fn resolve_paper_sizing(input: SizingInput) -> SizingOutcome {
             "risk_exceeded",
             format!(
                 "risk ${} exceeds the {}% cap (${})",
-                js_number_string(round2(risk_usd)),
-                js_number_string(limits.max_risk_per_trade_pct),
-                js_number_string(round2(max_risk_usd))
+                js_number_to_string(round2(risk_usd)),
+                js_number_to_string(limits.max_risk_per_trade_pct),
+                js_number_to_string(round2(max_risk_usd))
             ),
         );
     }
@@ -125,8 +127,8 @@ pub fn resolve_paper_sizing(input: SizingInput) -> SizingOutcome {
             "margin_insufficient",
             format!(
                 "isolated margin ${} exceeds free margin ${}",
-                js_number_string(round2(margin_usd)),
-                js_number_string(round2(input.free_margin_usd))
+                js_number_to_string(round2(margin_usd)),
+                js_number_to_string(round2(input.free_margin_usd))
             ),
         );
     }

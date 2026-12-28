@@ -1,6 +1,6 @@
 //! Reads `MEMORY.md` into entries.
 
-use super::js_text::{is_js_line_terminator, is_js_whitespace, js_trim, js_trim_end};
+use crate::js::{is_js_line_terminator, is_js_whitespace, js_trim, js_trim_end};
 
 /// One bullet/paragraph of MEMORY.md.
 #[derive(Debug, Clone, PartialEq)]

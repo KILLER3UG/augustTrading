@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::super::vault::{now_ms, DecryptedCredentials};
 use super::super::{
     ExchangeMode, ExchangeVenue, RealOrderDraft, RealOrderReceipt, RealOrderSide, StopLossStatus,
 };
+use super::super::vault::{now_ms, DecryptedCredentials};
 
 const ALLOWED_HOSTS: &[&str] = &[
     "api.bitget.com",

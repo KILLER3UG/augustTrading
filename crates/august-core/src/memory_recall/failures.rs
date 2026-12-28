@@ -2,9 +2,8 @@
 
 use std::collections::HashSet;
 
-use super::js_text::{
-    iso_from_epoch_ms, js_max, js_min, js_to_fixed, js_trim, to_slice_index, utf16_cmp,
-};
+use crate::js::{iso_from_epoch_ms, js_max, js_min, js_to_fixed, js_trim, to_slice_index, utf16_cmp};
+
 use super::matching::{
     contains_word_or_token, normalize_regime_tokens, normalize_session_tokens,
     normalize_symbol_tokens,

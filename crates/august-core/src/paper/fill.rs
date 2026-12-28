@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::math::js_round;
+use crate::js::js_round;
 
 use super::{PAPER_FALLBACK_IMPACT_BPS, PAPER_FALLBACK_SPREAD_BPS};
 use super::account::PaperSide;

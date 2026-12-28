@@ -6,6 +6,8 @@
 //! - RSI and ATR use Wilder smoothing, started the same way.
 //! - Bollinger uses the population standard deviation.
 
+use crate::js::js_max;
+
 /// One bar-aligned indicator line: `None` until warm-up completes.
 pub type Series = Vec<Option<f64>>;
 
@@ -45,17 +47,6 @@ pub struct VwapCandle {
 
 fn empty_series(len: usize) -> Series {
     vec![None; len]
-}
-
-/// `Math.max`, keeping NaN contagious as the JS one is.
-fn js_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a > b {
-        a
-    } else {
-        b
-    }
 }
 
 /// SMA, bar-aligned: `None` until bar `period-1`.

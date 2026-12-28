@@ -12,8 +12,8 @@ mod server;
 #[cfg(test)]
 mod tests;
 
-use std::io;
 use std::collections::HashMap;
+use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};

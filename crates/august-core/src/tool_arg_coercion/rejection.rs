@@ -1,6 +1,8 @@
 //! What a model is told when its arguments could not be repaired.
 
-use super::js_value::{entry_get, js_math_max, JsValue};
+use crate::js::js_max;
+
+use super::js_value::{entry_get, JsValue};
 use super::json_read::parse_js_json;
 use super::json_write::js_json_stringify;
 
@@ -22,7 +24,7 @@ const EXHAUSTED_REPAIR_HINT: &str = "Auto-repair budget exhausted for this turn 
 /// Compact machine-readable repair payload, keeping the
 /// `{tool} rejected: ...` message text for legacy substring checks.
 pub fn format_typed_repair_rejection(input: &TypedRepairRejectionInput) -> String {
-    let remaining = js_math_max(0.0, input.auto_repair_remaining.floor());
+    let remaining = js_max(0.0, input.auto_repair_remaining.floor());
     let repair_hint = if remaining > 0.0 {
         input.repair_hint.clone()
     } else {

@@ -6,7 +6,7 @@
 //! function.
 
 use crate::indicators::{atr_series, ema_from_series, macd_series, nan_series, sma_series};
-use crate::math::js_round;
+use crate::js::{js_max, js_round};
 
 /// One OHLCV bar.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -116,17 +116,6 @@ fn atr_of_bars(bars: &[Kline], period: usize) -> Vec<f64> {
     let lows: Vec<f64> = bars.iter().map(|b| b.low).collect();
     let closes: Vec<f64> = bars.iter().map(|b| b.close).collect();
     nan_series(&atr_series(&highs, &lows, &closes, period))
-}
-
-/// `Math.max`, keeping NaN contagious as the JS one is.
-fn js_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a > b {
-        a
-    } else {
-        b
-    }
 }
 
 /// `Math.max(lo, Math.min(hi, n))`; NaN passes through.

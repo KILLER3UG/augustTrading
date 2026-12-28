@@ -8,9 +8,6 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::time::{Duration, Instant};
 
-use august_core::anthropic_messages;
-use august_core::policy::{self, AnthropicThinkingInput};
-use august_core::sse::{create_sse_parser, SseEvent, SseParser};
 use futures_util::{Stream, StreamExt};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use serde::Serialize;
@@ -19,11 +16,13 @@ use thiserror::Error;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
+use august_core::anthropic_messages;
+use august_core::policy::{self, AnthropicThinkingInput};
+use august_core::sse::{create_sse_parser, SseEvent, SseParser};
 use crate::net::{GuardedClient, HttpRequest, HttpResponse, NetError};
 
 mod answer;
 mod discovery;
-mod js_values;
 mod local_pull;
 mod request;
 mod request_formats;

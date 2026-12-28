@@ -1,8 +1,14 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use axum::{Json, Router};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
 use serde_json::{json, Value};
+use tokio::net::TcpListener;
 use tokio::sync::{oneshot, Mutex};
 
 use crate::net::NetError;
@@ -17,13 +23,6 @@ use super::wire::{
     await_reply, collect_tool_pages, map_net_error, parse_rpc_body, request_duration,
     timeout_message, LineFramer,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use axum::routing::post;
-use axum::{Json, Router};
-use tokio::net::TcpListener;
 
 
 #[test]

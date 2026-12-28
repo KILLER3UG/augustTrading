@@ -1,8 +1,8 @@
 //! How a request reaches the app window, which runs the tools.
 
 use std::collections::HashMap;
-use std::sync::Mutex as StdMutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex as StdMutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

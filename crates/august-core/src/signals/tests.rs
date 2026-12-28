@@ -1,14 +1,15 @@
-use super::BASELINE_RULE;
+use serde_json::Value;
+
 use super::baseline::{
     base_rate_for, momentum_baseline_for, momentum_entry_indices, resolve_long_lane,
 };
+use super::BASELINE_RULE;
 use super::compare::{compare_to_rule, t_crit_95, wilson_interval_95};
 use super::resolve::resolve_signal;
 use super::types::{
     ConfidenceInterval, ResolvePath, ResolvedStatus, RuleVerdict, SignalBaseRate, SignalBracket,
     SignalCandle, SignalDirection, SignalRow, SignalRowResolution, SignalStatus,
 };
-use serde_json::Value;
 
 const FIXTURE: &str = include_str!("../../tests/fixtures/signals.json");
 const T0: i64 = 2_000_000_000_000;

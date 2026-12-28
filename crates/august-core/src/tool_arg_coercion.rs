@@ -14,7 +14,7 @@
 //! - `undefined` is dropped from objects and becomes `null` in arrays.
 //! - `-0` is kept, and written as `0`.
 //! - Whitespace is JavaScript's set (`is_js_whitespace`).
-//! - `Math.max` passes NaN on (`js_math_max`).
+//! - `Math.max` passes NaN on (`js_max`).
 //! - Half of a character pair becomes U+FFFD, because Rust text cannot hold it.
 //!
 //! Known difference: the TypeScript sorts keys with `localeCompare`, this one by UTF-16 unit. Keys

@@ -1,7 +1,7 @@
 //! Trend or range. Part of `regimeCore`.
 
+use crate::js::js_round;
 use crate::market::Kline;
-use crate::math::js_round;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RegimeDirection {

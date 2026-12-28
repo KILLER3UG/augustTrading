@@ -5,17 +5,17 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use super::super::hmac::format_iso_utc_ms;
-use super::super::vault::{now_ms, DecryptedCredentials};
-use super::super::{
-    ExchangeAccountSnapshot, ExchangeClosedFill, ExchangeOpenOrder, ExchangePosition,
-    RealOrderDraft, RealOrderReceipt, RealOrderType, StopLossStatus,
-};
 use super::common::{
     fmt_num, has_stop, is_expected_stop, known_price, parse_f64, percent_encode_param, side_word,
     stop_warning, submitted_receipt, text, validate_order_id, validate_symbol,
 };
 use super::passphrase_api::PassphraseApi;
+use super::super::{
+    ExchangeAccountSnapshot, ExchangeClosedFill, ExchangeOpenOrder, ExchangePosition,
+    RealOrderDraft, RealOrderReceipt, RealOrderType, StopLossStatus,
+};
+use super::super::hmac::format_iso_utc_ms;
+use super::super::vault::{now_ms, DecryptedCredentials};
 
 pub(super) const API: PassphraseApi = PassphraseApi {
     name: "OKX",

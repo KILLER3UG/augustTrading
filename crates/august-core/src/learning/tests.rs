@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use serde_json::Value;
+
 use super::{CaseKind, CaseQuery, CaseRegime, CaseSituation, Direction, Session, TradeCase};
 use super::desk_rules::{
     desk_rule_line, desk_rules_key, grade_desk_rule, propose_desk_rule, DeskRule, DeskRuleAction,
@@ -7,13 +9,11 @@ use super::desk_rules::{
 };
 use super::intervals::{mean_r_bounds, t_crit95, wilson};
 use super::recall::{
-    iso_date, recall_block, recall_hold_head, recall_hold_passes, shrunk_record_rate,
-    RECALL_HOLD_MIN_CASES,
+    recall_block, recall_hold_head, recall_hold_passes, shrunk_record_rate, RECALL_HOLD_MIN_CASES,
 };
 use super::regime::{coin_of, normalise_regime};
 use super::similar::{case_similarity, similar_cases, BaseRate, RecallSummary, DEFAULT_RECALL_LIMIT};
 use super::situations::{case_in_situation, case_situation_key, situation_table};
-use serde_json::Value;
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../../tests/fixtures/learning.json"))
@@ -589,12 +589,6 @@ fn desk_rules_key_defaults_blank_users() {
     assert_eq!(desk_rules_key(""), "desk_rules_v1:default");
     assert_eq!(desk_rules_key("  "), "desk_rules_v1:default");
     assert_eq!(desk_rules_key(" rober "), "desk_rules_v1:rober");
-}
-
-#[test]
-fn iso_date_matches_to_iso_string_for_a_known_epoch() {
-    assert_eq!(iso_date(1_700_000_000_000), "2023-11-14");
-    assert_eq!(iso_date(0), "1970-01-01");
 }
 
 #[test]

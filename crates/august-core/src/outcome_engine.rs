@@ -16,7 +16,7 @@
 //!
 //! Where JavaScript behaves differently:
 //!
-//! - `Math.max` passes NaN on and prefers `+0` over `-0` ([`js_max`]).
+//! - `Math.max` passes NaN on and prefers `+0` over `-0` (`js_max`).
 //! - A missing target is NaN here, which no price ever touches.
 //! - Indices are `f64` in [`compute_trade_excursions`], so that NaN is handled the same way.
 //! - Where the TypeScript throws (bad date, bad start index), this returns an empty result.
@@ -24,8 +24,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::excursion::{extend_max, signed_move};
+use crate::js::{iso_from_epoch_ms, js_is_integer, js_max, js_number_to_string, js_round};
 use crate::market::Kline;
-use crate::math::{js_number_to_string, js_round, level_ordering_fixes, PlannedRiskDirection};
+use crate::math::{level_ordering_fixes, PlannedRiskDirection};
 
 /// Milliseconds as `h m`, rounded to the minute. Hours show only when positive, so a negative time
 /// reads `-1m`.
@@ -165,65 +166,6 @@ pub struct ScanOptions {
     pub start_index: Option<i64>,
 }
 
-/// `Math.max`: NaN propagates, and equal zeros prefer `+0`.
-fn js_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        return f64::NAN;
-    }
-    if a == b {
-        return if a.is_sign_negative() { b } else { a };
-    }
-    if a > b {
-        a
-    } else {
-        b
-    }
-}
-
-/// `Number.isInteger`: a finite value with no fractional part.
-fn js_is_integer(value: f64) -> bool {
-    value.is_finite() && value.trunc() == value
-}
-
-/// Days since 1970-01-01 → proleptic Gregorian civil date (Howard Hinnant).
-fn civil_from_days(z: i64) -> (i64, i64, i64) {
-    let z = z + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (if m <= 2 { y + 1 } else { y }, m, d)
-}
-
-/// `new Date(ms).toISOString()`. Fractions are cut toward zero, and an impossible date is `""`.
-/// Years outside 0-9999 use the long form (`+010000`).
-fn iso_timestamp(ms: f64) -> String {
-    const DATE_LIMIT_MS: f64 = 8.64e15;
-    if !ms.is_finite() || ms.abs() > DATE_LIMIT_MS {
-        return String::new();
-    }
-    let ms = ms.trunc() as i64;
-    let days = ms.div_euclid(86_400_000);
-    let rest = ms.rem_euclid(86_400_000);
-    let (year, month, day) = civil_from_days(days);
-    let hours = rest / 3_600_000;
-    let minutes = (rest / 60_000) % 60;
-    let seconds = (rest / 1_000) % 60;
-    let millis = rest % 1_000;
-    let year_text = if (0..=9999).contains(&year) {
-        format!("{year:04}")
-    } else {
-        format!("{year:+07}")
-    };
-    format!(
-        "{year_text}-{month:02}-{day:02}T{hours:02}:{minutes:02}:{seconds:02}.{millis:03}Z"
-    )
-}
-
 fn empty_scan(extended_sl_price: f64) -> TradeScanResult {
     TradeScanResult {
         entry_triggered: false,
@@ -349,7 +291,7 @@ pub fn scan_trade_outcome(
 
     for i in entry_index..scan_klines.len() {
         let candle = &scan_klines[i];
-        let candle_time = iso_timestamp(candle.time);
+        let candle_time = iso_from_epoch_ms(candle.time);
         let can_credit_tp = i != entry_index || !entry_candle_ambiguous;
 
         if is_long {
@@ -874,27 +816,6 @@ mod tests {
         assert_eq!(outcome_of("scan-same-candle-sl-and-tp"), "LOSS");
         // A short's 150% zone sits above entry.
         assert_eq!(outcome_of("scan-short-zone-breach"), "LOSS");
-    }
-
-    #[test]
-    fn js_max_propagates_nan_and_prefers_positive_zero() {
-        assert!(js_max(f64::NAN, 1.0).is_nan());
-        assert!(js_max(1.0, f64::NAN).is_nan());
-        assert_eq!(js_max(0.0, -0.0), 0.0);
-        assert!(js_max(0.0, -0.0).is_sign_positive());
-        assert_eq!(js_max(-5.0, 3.0), 3.0);
-    }
-
-    #[test]
-    fn iso_timestamp_matches_to_iso_string() {
-        assert_eq!(iso_timestamp(2_000_000_000_000.0), "2033-05-18T03:33:20.000Z");
-        assert_eq!(iso_timestamp(0.0), "1970-01-01T00:00:00.000Z");
-        assert_eq!(iso_timestamp(-1.0), "1969-12-31T23:59:59.999Z");
-        assert_eq!(iso_timestamp(1.9), "1970-01-01T00:00:00.001Z");
-        assert_eq!(iso_timestamp(86_400_000.0), "1970-01-02T00:00:00.000Z");
-        // JS throws a RangeError here; the port reads an empty string.
-        assert_eq!(iso_timestamp(f64::NAN), "");
-        assert_eq!(iso_timestamp(f64::INFINITY), "");
     }
 
     #[test]

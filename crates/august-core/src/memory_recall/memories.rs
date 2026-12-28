@@ -2,10 +2,11 @@
 
 use std::collections::HashSet;
 
-use super::js_text::{
+use crate::js::{
     collapse_js_whitespace, js_max, js_min, js_trim, js_trim_end, to_slice_index, utf16_cmp,
     utf16_len, utf16_slice_lossy,
 };
+
 use super::matching::{
     contains_word_or_token, has_autopsy_cue, normalize_regime_tokens, normalize_session_tokens,
     normalize_symbol_tokens,

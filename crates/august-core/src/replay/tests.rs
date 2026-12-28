@@ -1,3 +1,7 @@
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
 use crate::market::Kline;
 
 use super::engine::run_setup_replay;
@@ -5,8 +9,6 @@ use super::types::{
     ExitReason, ReplayDirection, ReplayErrorKind, ReplaySetupName, SetupReplayInput,
     SetupReplayResult, TradeSide,
 };
-use serde_json::Value;
-use std::time::{Duration, Instant};
 
 const FIXTURE: &str = include_str!("../../tests/fixtures/market_replay.json");
 const BAR: f64 = 300_000.0;

@@ -1,10 +1,11 @@
 //! Sends a chat request, tries again without what the provider refuses, and reads the answer.
 
+use august_core::js::js_truthy;
+
+use super::*;
 use super::answer::{extract_token_usage, read_answer, read_chat_message, refusal_message};
-use super::js_values::js_truthy;
 use super::request::header_text;
 use super::stream::{consume_provider_stream, is_event_stream_content_type, StreamOutcome};
-use super::*;
 
 /// Send one provider chat request, streaming deltas to `sender` when asked.
 pub async fn send_provider_request(

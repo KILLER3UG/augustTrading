@@ -1,9 +1,9 @@
-use std::cmp::Ordering;
+use serde_json::Value;
 
 use super::audit::{coercion_audit_log, record_coercion_audit, reset_coercion_audit_for_tests};
 use super::coerce::coerce_tool_arguments;
 use super::hash::canonicalize_args_for_hash;
-use super::js_value::{js_math_max, js_trim, utf16_cmp, JsValue};
+use super::js_value::JsValue;
 use super::json_read::parse_js_json;
 use super::json_write::{array_index, js_json_stringify, write_json_string};
 use super::numbers::{is_comma_num, is_strict_num};
@@ -11,7 +11,6 @@ use super::rejection::{
     format_typed_repair_rejection, stamp_auto_repair_budget_on_rejection, TypedRepairRejectionInput,
 };
 use super::tolerant::{parse_tolerant_json_object, strip_json_markdown_fences};
-use serde_json::Value;
 
 const FIXTURE: &str = include_str!("../../tests/fixtures/tool_arg_coercion.json");
 
@@ -364,21 +363,6 @@ fn every_fixture_case_has_a_replay() {
 }
 
 #[test]
-fn js_whitespace_is_the_ecmascript_set() {
-    // U+0085 NEL is Rust whitespace but not JS whitespace.
-    assert_eq!(js_trim("\u{0085}x\u{0085}"), "\u{0085}x\u{0085}");
-    // U+FEFF is JS whitespace but not Rust whitespace.
-    assert_eq!(js_trim("\u{FEFF}x\u{FEFF}"), "x");
-    assert_eq!(js_trim("\u{00A0}x\u{2028}"), "x");
-}
-
-#[test]
-fn utf16_order_differs_from_rust_byte_order() {
-    assert_eq!(utf16_cmp("\u{1F600}", "\u{E000}"), Ordering::Less);
-    assert_eq!("\u{1F600}".cmp("\u{E000}"), Ordering::Greater);
-}
-
-#[test]
 fn array_index_boundaries_follow_js() {
     assert_eq!(array_index("0"), Some(0));
     assert_eq!(array_index("10"), Some(10));
@@ -469,11 +453,3 @@ fn fence_language_alternation_keeps_its_order() {
     assert_eq!(strip_json_markdown_fences("```\n```\n```"), "```");
 }
 
-#[test]
-fn math_max_propagates_nan() {
-    assert!(js_math_max(0.0, f64::NAN).is_nan());
-    assert!(js_math_max(f64::NAN, 0.0).is_nan());
-    assert_eq!(js_math_max(0.0, -0.0), 0.0);
-    assert_eq!(js_math_max(0.0, -2.0), 0.0);
-    assert_eq!(js_math_max(0.0, f64::INFINITY), f64::INFINITY);
-}

@@ -3,6 +3,7 @@
 
 use crate::market::{build_volume_profile, Kline, VolumeProfileOptions};
 
+use super::{high_of, low_of, AmtInput, AmtLevels, AmtSnapshot, StreakState, MISSING_FEEDS_ALWAYS};
 use super::bar::{
     atr_at, bar_delta, confirms_direction, delta_sign_of, effort_result, is_absorption,
     is_exhaustion, prior_mean_volume, true_ranges, volume_tier,
@@ -17,7 +18,6 @@ use super::value_area::{
     next_hvn_above, next_lvn_above, va_overlap_pct, value_area, zone_of, ValueArea, VA_BINS,
     VA_LOOKBACK, VA_OVERLAP_MIN_PCT,
 };
-use super::{high_of, low_of, AmtInput, AmtLevels, AmtSnapshot, StreakState, MISSING_FEEDS_ALWAYS};
 
 /// Step 2 needs more volume than the mean of this many trigger bars before it.
 const STEP2_VOLUME_MEAN_BARS: usize = 20;

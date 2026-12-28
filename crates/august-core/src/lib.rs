@@ -8,6 +8,7 @@ pub mod anthropic_messages;
 pub mod context_window;
 pub mod csv_import;
 pub mod indicators;
+pub mod js;
 pub mod learning;
 pub mod market;
 pub mod math;

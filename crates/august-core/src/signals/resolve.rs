@@ -1,7 +1,7 @@
 //! How a signal ended, read from the candles after it.
 
 use crate::excursion::{extend_max, extend_min, signed_move};
-use crate::math::js_round;
+use crate::js::js_round;
 
 use super::{FEE_TAKER_BPS, SIGNAL_BAR_MS, SIGNAL_DRILL_BAR_MS, SLIPPAGE_BPS};
 use super::types::{

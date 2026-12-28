@@ -4,10 +4,10 @@
 use reqwest::header::{HeaderMap, HeaderValue, CONTENT_TYPE};
 use serde_json::Value;
 
+use super::common::{base_url_for, text, verify_allowed_url};
+use super::super::ExchangeMode;
 use super::super::hmac::sign_base64;
 use super::super::vault::{now_ms, DecryptedCredentials};
-use super::super::ExchangeMode;
-use super::common::{base_url_for, text, verify_allowed_url};
 
 /// Where the two exchanges differ.
 pub(super) struct PassphraseApi {

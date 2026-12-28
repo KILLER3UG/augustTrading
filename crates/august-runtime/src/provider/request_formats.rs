@@ -1,8 +1,9 @@
 //! The address, headers and body of a chat request in each of the four API formats. Every function returns the address.
 
-use super::js_values::{js_string, js_truthy};
-use super::request::{encode_uri_component, insert_header};
+use august_core::js::{js_string, js_truthy};
+
 use super::*;
+use super::request::{encode_uri_component, insert_header};
 
 /// What every format needs. The texts are trimmed.
 pub(super) struct Wire<'a> {

@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use super::js_text::{is_js_whitespace, js_trim};
+use crate::js::{is_js_whitespace, js_trim};
 
 fn is_ascii_alnum(c: char) -> bool {
     c.is_ascii_alphanumeric()

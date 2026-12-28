@@ -13,9 +13,9 @@ use serde_json::{json, Value};
 use tokio::sync::{oneshot, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinHandle;
 
-use super::strip_id;
 use super::config::{random_uuid, read_config};
 use super::host::{lock_pending, BridgeHost, BridgeRequest, Pending};
+use super::strip_id;
 
 const MAX_BODY: usize = 1024 * 1024;
 pub(super) const MAX_IN_FLIGHT: usize = 8;

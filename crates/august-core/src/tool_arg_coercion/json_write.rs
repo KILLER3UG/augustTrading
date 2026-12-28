@@ -1,6 +1,6 @@
 //! `JSON.stringify`.
 
-use crate::math::js_number_to_string;
+use crate::js::js_number_to_string;
 
 use super::js_value::JsValue;
 
