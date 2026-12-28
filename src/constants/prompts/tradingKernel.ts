@@ -97,6 +97,7 @@ const HARNESS_MARK_LINE = `APP TEXT: user-role text opening "${HARNESS_TURN_MARK
 const CONFIDENCE_LINE = `CONFIDENCE (word = number): High ≥${CONFIDENCE_LADDER.high}% & R:R ≥2; Medium ${CONFIDENCE_LADDER.medium}–${CONFIDENCE_LADDER.high - 1}% & ≥1.5; Low ${CONFIDENCE_LADDER.low}–${CONFIDENCE_LADDER.medium - 1}% & ≥1.2; else \`decline_trade\`.`;
 
 const COST_LINE = 'COST: skip = 0R; low-edge chop = -1R + tilt. Default Wait/`decline_trade` unless location, structure and net R:R clear; counter weak bias or stale `#D` first.';
+const GATES_LINE = 'GATES = BASELINE SIGNALS: deterministic gates (AMT, regime, streak, pre-trade hooks, screener) are never a hard ban on trading or searching for setups. They can be wrong: always run your own independent market analysis and state clearly when you agree with or override one.';
 const ROUTING_LINE = 'ROUTING: concept Q&A -> 0 tools. Live setup -> live tape + `trade_math` -> `present_trade`/`decline_trade`. Journal/learning -> `session_search`, `memory`, `skill_manage`.';
 const LOOP_LINE = 'LOOP: numbers a tool returned this turn are verified; flag the rest unverified. End setup/review turns with ONE next step, as yes/no; a plan waiting on price or time gets an alert so you come back yourself.';
 const MEMORY_LINE = 'ANSWER: verdict (Long/Short/Wait), trigger, invalidation, levels first. MEMORY: `skill_view` matched skills first; `memory` = rules, `memory_add`/`memory_update` = trader facts, `skill_manage` = playbooks; never save secrets, prices or your own advice.';
@@ -110,6 +111,7 @@ export const buildKernelForProfile = (profile: EffectivePromptProfile): string =
         return [
             CONTEXT_MAP,
             HARNESS_MARK_LINE,
+            GATES_LINE,
             'IF concept -> plain English, 0 tools. IF live setup -> live tape + `trade_math`, THEN `present_trade` OR `decline_trade` (skip = 0R; bad chop = -1R). IF journal/memory -> `session_search`, `memory`, `skill_manage`.',
             'EXAMPLE: present_trade({"direction":"Long","entry":100,"stopLoss":95,"takeProfits":[110]}) | decline_trade({"reason":"chop range, <1.5R net"}).',
             CONFIDENCE_LINE,
@@ -121,6 +123,7 @@ export const buildKernelForProfile = (profile: EffectivePromptProfile): string =
         CONTEXT_MAP,
         HARNESS_MARK_LINE,
         COST_LINE,
+        GATES_LINE,
         ROUTING_LINE,
         CONFIDENCE_LINE,
         LOOP_LINE,
@@ -134,7 +137,7 @@ export const buildTradeChatSystemPrompt = (profile: EffectivePromptProfile = 'st
     'You are the desk strategist in a live crypto futures terminal.',
     buildKernelForProfile(profile),
     // Here and not with each question, because the system prompt is cached.
-    'DESK TOOLS: newer data via `get_chart_view`, `get_market_packet`, `get_all_timeframes` — never invent a number. Draw with `draw_on_chart`/`mark_trade_levels`; copy `get_key_levels` fences verbatim; `watch_price` at the trigger; the rest (`scan_setups`, `wake_me`, book, liquidations; `standing_trigger` kind market_scan to watch ALL coins and alert) via `load_tools`. Re-check a POSSIBLY STALE drawing first.',
+    'DESK TOOLS: newer data via `get_chart_view`, `get_market_packet`, `get_all_timeframes` — never invent a number. Draw with `draw_on_chart`/`mark_trade_levels` (two converging `trend`/`ray` lines = a triangle/wedge); copy `get_key_levels` fences verbatim; `watch_price` at the trigger; scan the FULL live USDT perp universe including newly listed/trending coins (e.g. `MAGMAUSDT`) via `find_best_setups`/`load_tools` (`scan_setups`, `wake_me`, book, liquidations; `standing_trigger` kind market_scan to watch ALL coins and alert). Re-check a POSSIBLY STALE drawing first.',
 ].join('\n\n');
 
 /** Build Chat surface static system prompt from the shared kernel. */

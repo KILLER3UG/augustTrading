@@ -11,10 +11,11 @@ export const DESK_TURN_WRAPUP_AT = 0.8;
 /** The most time one tool call may take. Keep it far below the limit of the turn. */
 export const DESK_TOOL_TIMEOUT_MS = 20_000;
 /** For reading every coin, which takes about 12 seconds, or more when Binance's limit for this minute is nearly used.
- *  Keep it below the 60 seconds that an outside agent's call may take. */
-const MARKET_SCAN_TIMEOUT_MS = 55_000;
+ *  Keep it below the 60 seconds that an outside agent's call may take. `paper_watch` waits for up to 48 seconds. */
+const LONG_TOOL_TIMEOUT_MS = 55_000;
+const LONG_TOOLS: ReadonlySet<string> = new Set(['run_screener', 'find_best_setups', 'paper_watch']);
 export const toolDeadlineMs = (name: string): number =>
-    (name === 'run_screener' || name === 'find_best_setups' ? MARKET_SCAN_TIMEOUT_MS : DESK_TOOL_TIMEOUT_MS);
+    (LONG_TOOLS.has(name) ? LONG_TOOL_TIMEOUT_MS : DESK_TOOL_TIMEOUT_MS);
 
 /** A call that takes longer than this says that it is still working. */
 export const SLOW_CALL_NOTICE_MS = 2_000;

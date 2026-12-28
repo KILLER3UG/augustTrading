@@ -1,10 +1,10 @@
 /**
  * The numbers of a trade: profit against risk, costs, break-even, size and liquidation. It uses the app's own
- * functions, so that card and journal agree. The liquidation price is an estimate, 1 / leverage, without the exchange's
- * maintenance margin.
+ * functions, so that card and journal agree. The liquidation price is an estimate (`utils/liquidation.ts`).
  */
 
 import { plannedRiskRewardSigned, type PlannedRiskDirection } from '../../utils/riskReward';
+import { isolatedLeverage, isolatedLiquidationMove, MAINTENANCE_MARGIN_RATE } from '../../utils/liquidation';
 import { roundTripCostR, breakEvenWinRate, FEE_TAKER_BPS } from '../../utils/netRiskReward';
 import type { Kline } from '../../types/message';
 import { currentAtr } from './regimeCore';
@@ -136,13 +136,11 @@ export const computeTradeMath = (input: TradeMathInput, candles: Kline[]): Trade
     let liquidation: TradeMathRead['liquidation'] = null;
     const leverage = input.leverage ?? 10;
     if (leverage > 0) {
-        const isLong = input.direction === 'Long';
-        const liq = isLong
-            ? entry * (1 - 1 / leverage)
-            : entry * (1 + 1 / leverage);
+        const move = isolatedLiquidationMove(leverage);
+        const liq = entry * (input.direction === 'Long' ? 1 - move : 1 + move);
         liquidation = {
             price: Number(liq.toPrecision(8)),
-            model: `isolated-margin approximation (1/${leverage}, maintenance margin ignored)`,
+            model: `isolated-margin estimate (1/${isolatedLeverage(leverage)} less ${MAINTENANCE_MARGIN_RATE * 100}% maintenance margin)`,
             distanceAtr: atr && atr > 0 ? Number((Math.abs(entry - liq) / atr).toPrecision(4)) : null,
             estimate: true,
         };

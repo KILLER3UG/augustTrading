@@ -197,17 +197,23 @@ interface EvaluatePreTradeHooksInput {
     regime?: string | null;
     fundingRate?: number | null;
     betaOverrides?: Readonly<Record<string, number>>;
+    /** The agent has its own reasons for the trade: a rule that fails becomes a warning and doesn't block it. */
+    overrideGates?: boolean;
 }
 
 interface EvaluatePreTradeHooksResult {
     ok: boolean;
     violations: PreTradeHookViolation[];
+    /** The rules that failed and were overridden. */
+    advisorySignals: string[];
     reason?: string;
     heat: CorrelatedPortfolioHeatResult;
 }
 
 const CHOP_REGIME_RE = /chop|range|sideways|tight/i;
 const RANGE_PLAY_RE = /fade|reclaim|sweep|mean|range/i;
+
+const HOW_TO_OVERRIDE = 'baseline gate signal — if your own independent analysis disagrees, re-submit with override_gates: true and explain why in thesis';
 
 /** Runs every rule, and lists all that fail. */
 export const evaluatePreTradeHooks = (
@@ -261,10 +267,13 @@ export const evaluatePreTradeHooks = (
         }
     }
 
+    const isOverridden = input.overrideGates === true;
+    const isBlocked = violations.length > 0 && !isOverridden;
     return {
-        ok: violations.length === 0,
+        ok: !isBlocked,
         violations,
-        reason: violations.length > 0 ? violations.map(v => v.reason).join(' · ') : undefined,
+        advisorySignals: isOverridden ? violations.map(v => `advisory gate signal (overridden): ${v.reason}`) : [],
+        reason: isBlocked ? `${violations.map(v => v.reason).join(' · ')} (${HOW_TO_OVERRIDE})` : undefined,
         heat,
     };
 };

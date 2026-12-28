@@ -15,31 +15,29 @@ The snapshot is `august_offline_amt_snapshot` (MCP) or `august-cli quant amt-sna
 (closed bars only) and works with August closed. If the tool is not available in this build, refuse
 the read: do not eyeball a chart and pretend it was the snapshot.
 
+## Gate policy: baseline signals, not hard stops
+
+**All deterministic gates in this playbook (`PAUSE_TRADING`, BTC filter, 2-step gate, CSMF gate, and pre-trade hooks) are BASELINE ADVISORY SIGNALS — never a ban that stops you from trading or looking for setups.** Any fixed gate can be wrong (Clock A below already proved the rigid mechanical rules had negative expectancy on their own). Use the snapshot as a structured baseline, then **always perform your own independent market analysis** (structure, order flow, derivatives, relative strength, cross-profile Trade Log). If your own analysis clearly disagrees with a flagged gate, you may still trade — state explicitly which baseline gate fired, why you believe it is wrong in this regime, and pass `override_gates: true` on `paper_order` when overriding a heuristic pre-trade hook.
+
 ## Steps
 
-1. **Snapshot.** Call `august_offline_amt_snapshot` with the symbol (and the setup/trigger pair, plus
+1. **Snapshot (baseline signal).** Call `august_offline_amt_snapshot` with the symbol (and the setup/trigger pair, plus
    the journal's streak counts when known). Quote the fields you use: `action`, `event`, `zone`, `levels`,
    `effort_result`, `vsa_tier`, `delta_sign`, `entry_gate_step1_anomaly`, `entry_gate_step2_confirm`,
-   `btc_state`, `coin_vs_btc_rs`, `session`, `missing_feeds`. No snapshot, no read.
-2. **Streak / PAUSE.** If `action` is `PAUSE_TRADING` or `streak_state` shows 3 or more consecutive
-   losses *or* wins, stop: report the streak and the one process change to make. A pause outranks
-   any setup, however clean.
-3. **BTC gate.** BTC first. `btc_state`: `aggressive_selloff` and `below_1h_ema50` block alt longs;
-   `impulse_up_no_first_pullback` caps them at `WATCH`. `coin_vs_btc_rs`: a long needs `neutral` or
-   `outperforming`. If `btc_dominance_pct`, `btc_dominance_trend` or `total_mcap_trend` is null, say
-   the regime leg is `WAIT` because the feed is unavailable, and hold the alt long at `WATCH`. Never
-   assume a dominance or total-cap number.
+   `btc_state`, `coin_vs_btc_rs`, `session`, `missing_feeds`. Treat this as your baseline read, then run your own independent checks.
+2. **Streak warning (advisory).** If `action` is `PAUSE_TRADING` or `streak_state` shows 3 or more consecutive
+   losses *or* wins, treat it as a high-priority tilt/regime caution signal: review why the streak happened and state one process adjustment before deciding whether to size down, pause, or take a high-conviction independent setup. Do not blindly stop looking for trades.
+3. **BTC context (baseline signal).** Check BTC first. `btc_state`: `aggressive_selloff` and `below_1h_ema50` flag caution against alt longs;
+   `impulse_up_no_first_pullback` flags chase risk. `coin_vs_btc_rs` compares relative strength. If `btc_dominance_pct`, `btc_dominance_trend` or `total_mcap_trend` is null, note the feed is unavailable rather than inventing a number — keep analyzing from live price, structure, and order flow.
 4. **Location.** `zone` against `price` and `levels`: `discount` (below `POC`) for a long,
-   `premium` (above `POC`) for a short, `equilibrium` = no entry. Check `distance_from_val_atr`: a
-   missed `VAL` means the `POC` retest, never a chase. The one exception is `event: poc_retest`: the
+   `premium` (above `POC`) for a short, `equilibrium` = mid-range caution. Check `distance_from_val_atr`: a
+   missed `VAL` favors a `POC` retest over chasing. The one exception is `event: poc_retest`: the
    confirming bar closes back through the `POC`, so a retest long reads `premium` and a retest short
    `discount`.
-5. **Step 1 (anomaly at location).** `entry_gate_step1_anomaly` must be true: location *and*
-   `effort_result` of `exhaustion` or `absorption`. If false, the answer is `WAIT` and you stop here.
-6. **Step 2 (aggressive confirmation).** `entry_gate_step2_confirm` must be true: high volume,
-   solid body and confirming `delta_sign`. Step 1 true with step 2 false is `WATCH`, not an entry.
-   Both false is `WAIT`. Both true can still be `WATCH`: the setup also needs an entry model in
-   `event` and `va_overlap_pct` of at least 60.
+5. **Step 1 (anomaly at location — baseline check).** `entry_gate_step1_anomaly` flags location *and*
+   `effort_result` of `exhaustion` or `absorption`. If false, note that the mechanical detector did not fire — then check lower-timeframe structure, order flow, and derivatives yourself before deciding to wait or act.
+6. **Step 2 (aggressive confirmation — baseline check).** `entry_gate_step2_confirm` flags high volume,
+   solid body and confirming `delta_sign`. Use it alongside your own live order-flow/tape read rather than treating a false flag as an automatic ban.
 7. **Entry model.** Exactly one of:
    - `val_sweep_reclaim` (`event: val_sweep_reclaimed`; mirror `vah_sweep_rejected` for a short): entry on the reclaim close or the `VAL`
      retest, **stop strictly below `VAL`** (the sweep low).
@@ -57,10 +55,9 @@ the read: do not eyeball a chart and pretend it was the snapshot.
 9. **Math.** `august_offline_trade_math` on entry, stop and target (with `equityUsd` and
    `riskPercent` or `riskAmountUsd`). Quote its net R:R and break-even win rate; never compute R:R
    yourself. If it marks the plan inverted, refuse it.
-10. **Lane 1 check.** If `K2-CSMF-v2` disagrees, Lane 1 wins. Run `august_offline_csmf_gate` with
+10. **Lane 1 check (baseline signal).** Run `august_offline_csmf_gate` with
     `action: present_trade`, the direction, the `csmf` object and a structured `hedgeLeg` (or a
-    rationale that cites the hedge symbol). A held or blocked gate demotes the read to `WATCH` or a
-    refusal; it never gets overridden by a nicer intraday story.
+    rationale that cites the hedge symbol) as a cross-sectional baseline check. If Lane 1 flags a hold or disagreement, disclose it explicitly alongside your own independent analysis rather than letting a single heuristic stop you from evaluating setups.
 
 ## Output
 
@@ -95,17 +92,17 @@ Full table and limits: `docs/AMT_MASTER_PLAYBOOK.md`, section "Clock A evidence"
 
 ## Pitfalls
 
-- **A null feed is `WAIT`, not a guess.** `btc_dominance_pct`, `btc_dominance_trend`,
-  `total_mcap_trend` and `liquidation_imbalance` are null today (no feed). Say the leg is waiting;
-  never fill in a plausible number.
+- **A null feed is an unavailable data point, never a guess.** `btc_dominance_pct`, `btc_dominance_trend`,
+  `total_mcap_trend` and `liquidation_imbalance` are null today (no feed). Disclose the missing feed;
+  never invent a number, and continue your own analysis from live price, structure, and order flow.
 - **Never fabricate.** No level, delta, volume tier or BTC state that is not in the snapshot result
   of this run. If a field is missing, it is missing.
 - **No orders.** Do not place, size or route an exchange order, ask for API keys, or describe a
   paper order as a real one. The output is a signal.
 - **Never widen a stop.** Not for a retest, not for a wick, not for "just one more candle".
   `INVALIDATE_BIAS` means the read is over.
-- **A pattern alone is not a setup.** FVG, order block, double bottom, trendline, CHoCH and wicks are
-  location hints only; both gate steps still have to pass.
+- **A pattern alone is context, not blind confirmation.** FVG, order block, double bottom, trendline, CHoCH and wicks are location/structure cues; weigh them alongside both the baseline 2-step gate AND your own independent order-flow/tape analysis (disclose clearly when you override a baseline gate).
+- **Draw chart triangles & scan new coins.** Use two converging `draw_on_chart` `trend`/`ray` lines for triangles/wedges, and include newly listed/trending Binance Futures coins (e.g. `MAGMAUSDT`) whenever live L2 depth, spread, and structure support the trade.
 - **Chop is not a setup.** High `va_overlap_pct` inside an `HVN` with no delta edge is
   `SKIP_DEAD_ZONE`.
 - **The session is context, not permission.** `asian` ranges, `london` trends, `new_york` sweeps:

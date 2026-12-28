@@ -89,7 +89,7 @@ impl Cli {
         Ok(0)
     }
 
-    fn tool_params(&self, name: &str, arguments: &Value) -> Value {
+    pub fn tool_params(&self, name: &str, arguments: &Value) -> Value {
         self.with_profile(json!({ "name": name, "arguments": arguments, "session": self.session }))
     }
 

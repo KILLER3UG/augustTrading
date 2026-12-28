@@ -7,6 +7,7 @@
  */
 
 import type { PaperEntryContext, PaperTradeRecord } from '../../types/trade';
+import { isolatedLiquidationMove } from '../../utils/liquidation';
 import type { PaperTradeNotes } from './paperNotes';
 import { finitePositive, round2 } from './paperNumbers';
 
@@ -15,8 +16,6 @@ import { finitePositive, round2 } from './paperNumbers';
 /** Fees in basis points of the full position value (quantity × price). */
 export const PAPER_MAKER_FEE_BPS = 2;
 export const PAPER_TAKER_FEE_BPS = 5;
-/** Share of the position value that must stay as margin; it sets the liquidation price. */
-export const PAPER_MAINTENANCE_MARGIN_RATE = 0.005;
 /** How much worse than its trigger a stop fills. */
 export const PAPER_STOP_SLIPPAGE_BPS = 5;
 
@@ -230,10 +229,8 @@ export const isolatedLiquidationPrice = (
     side: PaperSide,
     leverage: number,
 ): number => {
-    const safeLeverage = Math.max(1, Math.min(125, Math.floor(leverage)));
-    const raw = side === 'long'
-        ? entryPrice * (1 - 1 / safeLeverage + PAPER_MAINTENANCE_MARGIN_RATE)
-        : entryPrice * (1 + 1 / safeLeverage - PAPER_MAINTENANCE_MARGIN_RATE);
+    const move = isolatedLiquidationMove(leverage);
+    const raw = entryPrice * (side === 'long' ? 1 - move : 1 + move);
     return Math.max(0, Math.round(raw * 1e8) / 1e8);
 };
 
@@ -305,6 +302,8 @@ export interface PaperOrderInput {
     thesis?: string;
     close_pct?: number;
     clear_early_exit?: 'profit_fade' | 'candle_invalidation';
+    /** The pre-trade rules only warn about this order (`preTradeHooksCore.ts`). */
+    override_gates?: boolean;
     notes?: PaperTradeNotes;
 }
 

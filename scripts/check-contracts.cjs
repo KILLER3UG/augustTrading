@@ -4372,9 +4372,9 @@ const checkSkillWrites = async () => {
         && Math.abs((sized.sizing.notionalUsd ?? 0) - 1000) < 1e-9
         && Math.abs((sized.sizing.leverageNeeded ?? 0) - 1) < 1e-9,
         sized && JSON.stringify(sized.sizing));
-    ok('trade_math: the liquidation estimate is the isolated 1/leverage model, named',
+    ok('trade_math: the liquidation estimate is the isolated model with maintenance margin, named',
         sized !== null && sized.liquidation !== null
-        && Math.abs(sized.liquidation.price - 90) < 1e-9
+        && Math.abs(sized.liquidation.price - 90.5) < 1e-9
         && sized.liquidation.estimate === true
         && sized.liquidation.model.includes('isolated'),
         sized && JSON.stringify(sized.liquidation));

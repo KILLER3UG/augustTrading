@@ -294,18 +294,20 @@ export const runVolumeProfileTool = async (
             candles = await fetchRange(symbol, tf, customTime, asofMs);
             windowLabel = 'custom';
         }
-        const atr = atr14(candles);
+        // The 'day' window is yesterday, so today's price and range come from the newest candles.
+        const recent = anchor === 'day' ? await fetchRange(symbol, tf, asofMs - 100 * intervalMs(tf), asofMs) : candles;
+        const atr = atr14(recent);
         const profile = await buildVolumeProfileViaRust(candles, { bins });
         if (!profile || !(atr > 0)) {
             return JSON.stringify(refusalEnvelope({
                 tool: 'volume_profile', asof: asofMs, symbol, tf,
                 params: { anchor, bins }, barsUsed: candles.length, notes,
                 evidence: 'structural',
-                reason: candles.length < 5 ? 'fewer than 5 closed candles in the anchor window' : 'profile degenerate (single-price window)',
+                reason: Math.min(candles.length, recent.length) < 5 ? 'fewer than 5 closed candles in the anchor window' : 'profile degenerate (single-price window)',
             }));
         }
         if (!profile.buySellKnown) notes.push('some candles lack taker-buy volume — bin buy/sell split omitted');
-        const last = candles[candles.length - 1].close;
+        const last = recent[recent.length - 1].close;
         const position = pricePositionVsValue(profile, last);
         const values = {
             window: windowLabel,
@@ -321,12 +323,8 @@ export const runVolumeProfileTool = async (
             price_position: position,
             total_volume: profile.totalVolume,
             bin_count: profile.bins.length,
-            // The raw histogram does NOT ship: POC/VAH/VAL, the value-area
-            // zone, hvn and lvn already carry the decision a profile answers,
-            // and the bin rows are the textbook noisy array — at the 200-bin
-            // ceiling they were a field-shed ~11k blob riding a 3.6k budget.
-            // A model that truly needs a bin can ask volume_profile's shape
-            // through get_chart_view's drawn profile instead.
+            // The bins themselves are left out: 200 of them are about 11,000 characters, and the answer may have 3,600.
+            // For the shape, `get_chart_view` draws the profile.
             bins_omitted: profile.bins.length,
         };
         const dPoc = r2(Math.abs(last - profile.poc) / atr);

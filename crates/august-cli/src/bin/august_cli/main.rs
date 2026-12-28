@@ -5,6 +5,8 @@
 //!   batch <file.json|-> [--parallel]
 //!   analyze <SYMBOL> [--interval 1h | --tf 4h,1h,15m] [--setup <kind>]   (setup replays the shortest tf)
 //!   signals | ask "<message>" | read [n]
+//!   watch-trades [--profile <name>|all] [--symbol <SYM>] [--since <seq>] [--timeout-min <n>] [--stream]
+//!                                        waits for the next event of an open paper trade
 //! Headless public market (the app may be closed, no API key):
 //!   market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]
 //!   derivatives <SYMBOL>                 funding, open interest, crowding, Bybit and OKX
@@ -31,6 +33,7 @@ mod args;
 mod desk;
 mod market;
 mod offline;
+mod watch_trades;
 
 use std::process::ExitCode;
 
@@ -41,7 +44,7 @@ use august_cli::rpc::LiveDesk;
 
 use args::Args;
 
-const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h|--tf 4h,1h,15m] [--setup kind]|signals|ask \"<message>\" [--chat id|--bot name|--new-chat] [--full-analysis]|read [n] [--session-id id]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli derivatives <SYMBOL>\n       august-cli scan <SYM,SYM,…> [--interval 1h] [--setup kind]\n       august-cli watch <SYMBOL> --above p|--below p [--close] [--interval 15m] [--every s] [--timeout-min n]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|structure (--candles f|--live --symbol SYM [--tf 4h,1h])|resolve-signal --input f|csmf-gate --input f|trade-math --entry p --stop p --tp p[,p…]|amt-snapshot --symbol SYM [--tf-setup 30m] [--tf-trigger 15m] [--streak-wins n] [--streak-losses n]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n --tf-setup tf --tf-trigger tf --streak-wins n --streak-losses n";
+const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h|--tf 4h,1h,15m] [--setup kind]|signals|watch-trades [--profile name|all] [--symbol SYM] [--since seq] [--timeout-min n] [--stream]|ask \"<message>\" [--chat id|--bot name|--new-chat] [--full-analysis]|read [n] [--session-id id]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli derivatives <SYMBOL>\n       august-cli scan <SYM,SYM,…> [--interval 1h] [--setup kind]\n       august-cli watch <SYMBOL> --above p|--below p [--close] [--interval 15m] [--every s] [--timeout-min n]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|structure (--candles f|--live --symbol SYM [--tf 4h,1h])|resolve-signal --input f|csmf-gate --input f|trade-math --entry p --stop p --tp p[,p…]|amt-snapshot --symbol SYM [--tf-setup 30m] [--tf-trigger 15m] [--streak-wins n] [--streak-losses n]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --stream --agent name --session id --profile name --symbol SYM --since seq --interval tf --bars n --out file --session-id id --timeout-ms n --tf-setup tf --tf-trigger tf --streak-wins n --streak-losses n";
 
 /// One run of the command line. Each command prints its answer and returns the exit code.
 struct Cli {
@@ -79,6 +82,7 @@ impl Cli {
             "batch" => self.batch(),
             "analyze" => self.analyze(),
             "signals" => self.signals(),
+            "watch-trades" => self.watch_trades(),
             "ask" => self.ask(),
             "read" => self.read(),
             "market" => self.market(),

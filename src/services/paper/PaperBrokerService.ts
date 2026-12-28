@@ -33,6 +33,7 @@ import { placePaperOrder } from './paperOrders';
 import { paperPlanGate } from './paperPlanGate';
 import { heldSymbols, livePaperMarks, livePaperQuote, priceUpdateFrom, type PaperLiveQuote, type PaperPriceUpdate } from './paperQuotes';
 import { evaluatePaperTick as applyTick, type PaperTickOutcome } from './paperTick';
+import { ingestPaperWatchTick } from './paperTradeWatchBus';
 import { evaluatePreTradeHooks, type PreTradeHooksSettings } from './preTradeHooksCore';
 
 export { getPaperCorruptionWarning, resetPaperCorruptionWarning, type PaperCorruptionWarning } from './paperCorruption';
@@ -50,7 +51,7 @@ const indicatorStore = (username: string): PaperIndicatorStoreOps => ({
 
 // ── placing an order ────────────────────────────────────────────────────────
 
-/** Everything here is optional and only for tests, except `username`. The app uses live prices and the clock. */
+/** Everything here is optional and only for tests, except `username` and `preCommitGuard`. The app uses live prices and the clock. */
 export interface SubmitPaperOrderDeps {
     username?: string;
     nowMs?: number;
@@ -64,6 +65,8 @@ export interface SubmitPaperOrderDeps {
     regime?: string | null;
     betaOverrides?: Readonly<Record<string, number>>;
     indicatorProvider?: IndicatorSnapshotProvider;
+    /** Asked just before the order is placed, with the account as it is then. A reason stops the order. */
+    preCommitGuard?: (account: PaperAccount) => string | null;
 }
 
 const isOpening = (input: PaperOrderInput): boolean => input.action === 'open_market' || input.action === 'open_limit';
@@ -131,13 +134,13 @@ interface BuiltOrder {
     marks: Prices;
 }
 
-/** Runs the trader's pre-trade rules on a built order. Returns why it is blocked, or records how it was entered. */
+/** Runs the trader's pre-trade rules on a built order. Returns why it is blocked, or records how it was entered and returns the warnings. */
 const checkOpeningOrder = (
     { before, receipt, price, marks }: BuiltOrder,
     input: PaperOrderInput,
     deps: SubmitPaperOrderDeps,
     nowMs: number,
-): { blocked?: string } => {
+): { blocked?: string; warnings: string[] } => {
     const symbol = cleanSymbol(input);
     const equity = paperEquity(before, marks);
     const builtPos = receipt.account.positions.find(p => p.id === receipt.positionId);
@@ -163,8 +166,9 @@ const checkOpeningOrder = (
         regime,
         fundingRate,
         betaOverrides: deps.betaOverrides,
+        overrideGates: input.override_gates,
     });
-    if (!rules.ok) return { blocked: rules.reason };
+    if (!rules.ok) return { blocked: rules.reason, warnings: [] };
 
     attachPaperEntryContext({
         input, symbol, builtPos, builtOrder, builtRiskUsd, equity, nowMs, fundingRate, regime,
@@ -175,7 +179,7 @@ const checkOpeningOrder = (
         // A limit order's own price is not the market's.
         mark: input.action === 'open_limit' ? frame?.mark ?? null : price.mark,
     });
-    return {};
+    return { warnings: rules.advisorySignals };
 };
 
 /** Places one order. A refused order leaves the saved account as it was. */
@@ -205,6 +209,8 @@ export const submitPaperOrder = async (
 
     return withPaperWriteLock(async () => {
         const account = await getPaperAccount(username, nowMs);
+        const objection = deps.preCommitGuard?.(account);
+        if (objection) return refuse('pre_commit_guard_refused', objection);
         if (input.action === 'annotate') {
             const { account: noted, ...receipt } = placePaperOrder({ account, input, quote: {}, nowMs });
             if (noted) await persistPaperAccount(noted, username);
@@ -232,11 +238,13 @@ export const submitPaperOrder = async (
         });
         if (!receipt.ok || !receipt.account) return { ...receipt, view: viewOf(account) };
         const next = receipt.account;
+        const warnings = [...plan.warnings];
         if (isOpening(input)) {
-            const { blocked } = checkOpeningOrder({ before: account, receipt: { ...receipt, account: next }, price, marks }, input, deps, nowMs);
+            const { blocked, warnings: overridden } = checkOpeningOrder({ before: account, receipt: { ...receipt, account: next }, price, marks }, input, deps, nowMs);
             if (blocked !== undefined) {
                 return { ok: false, error: 'pre_trade_hook_blocked', reason: blocked, view: viewOf(account) };
             }
+            warnings.push(...overridden);
         }
         await enrichOrderIndicators({
             action: input.action,
@@ -251,10 +259,17 @@ export const submitPaperOrder = async (
         });
         await persistPaperAccount(next, username);
         publishSettlements(receipt.settlements ?? [], username);
+        ingestPaperWatchTick({
+            profile: username, account: next, symbol: cleanSymbol(input), nowMs,
+            // For a waiting limit or a moved stop, `price` can hold the order's own price.
+            markPrice: input.action === 'open_market' || input.action === 'close' ? price.mark : null,
+            tickEvents: receipt.events,
+            settlements: receipt.settlements,
+        });
         return {
             ...receipt,
             view: viewOf(next),
-            ...(plan.warnings.length ? { message: [...plan.warnings, receipt.message ?? ''].filter(Boolean).join(' · ') } : {}),
+            ...(warnings.length ? { message: [...warnings, receipt.message ?? ''].filter(Boolean).join(' · ') } : {}),
         };
     });
 };
@@ -271,7 +286,12 @@ export const evaluatePaperTick = async (
     symbol: string,
     tick: PaperPriceUpdate,
     username: string = activePaperUser(),
-    deps?: { indicatorProvider?: IndicatorSnapshotProvider; captureLiveIndicators?: boolean },
+    deps?: {
+        indicatorProvider?: IndicatorSnapshotProvider;
+        captureLiveIndicators?: boolean;
+        /** For past candles: their prices are not live, so nobody is told and nothing is reviewed. */
+        skipWatchBus?: boolean;
+    },
 ): Promise<PaperTickOutcome> => withPaperWriteLock(async () => {
     const account = await getPaperAccount(username, tick.timestamp);
     const ownMark = tick.markPrice ?? tick.price ?? null;
@@ -280,7 +300,18 @@ export const evaluatePaperTick = async (
         ...(tick.markPrices ?? {}),
     };
     const outcome = applyTick(account, { ...tick, symbol, markPrices });
-    if (outcome.events.length === 0 && quietState(outcome.account) === quietState(account)) return outcome;
+    const tellWatchers = (): void => {
+        if (deps?.skipWatchBus) return;
+        ingestPaperWatchTick({
+            profile: username, account: outcome.account, symbol, markPrice: ownMark, nowMs: tick.timestamp,
+            tickEvents: outcome.events,
+            settlements: outcome.settlements,
+        });
+    };
+    if (outcome.events.length === 0 && quietState(outcome.account) === quietState(account)) {
+        tellWatchers();
+        return outcome;
+    }
     await enrichTickIndicators({
         outcome,
         timestamp: tick.timestamp,
@@ -290,6 +321,7 @@ export const evaluatePaperTick = async (
     });
     await persistPaperAccount(outcome.account, username);
     publishSettlements(outcome.settlements, username);
+    tellWatchers();
     return outcome;
 });
 

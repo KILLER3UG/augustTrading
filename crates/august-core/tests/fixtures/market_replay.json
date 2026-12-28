@@ -13882,8 +13882,8 @@
      "leverageNeeded": 0.5
     },
     "liquidation": {
-     "price": 80,
-     "model": "isolated-margin approximation (1/5, maintenance margin ignored)",
+     "price": 80.5,
+     "model": "isolated-margin estimate (1/5 less 0.5% maintenance margin)",
      "distanceAtr": null,
      "estimate": true
     },
@@ -13938,8 +13938,8 @@
      "leverageNeeded": 1
     },
     "liquidation": {
-     "price": 80,
-     "model": "isolated-margin approximation (1/5, maintenance margin ignored)",
+     "price": 80.5,
+     "model": "isolated-margin estimate (1/5 less 0.5% maintenance margin)",
      "distanceAtr": null,
      "estimate": true
     },

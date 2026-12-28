@@ -1,6 +1,6 @@
 /**
- * The paper trades under the chart: a strip with the live profit, and a drawer with open trades, waiting orders and finished
- * trades. The drawer can be dragged to any height. The percentage is profit over margin (ROE), as exchanges show it.
+ * The paper trades under the chart: a strip with the live profit, and a drawer with open trades, waiting orders, finished
+ * trades and what happens to the open ones. The drawer can be dragged to any height. The percentage is profit over margin (ROE), as exchanges show it.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePaperBook } from '../../hooks/usePaperBook';
@@ -15,13 +15,14 @@ import { fmtPrice, priceDecimals } from '../../utils/formatters';
 import { outcomeChip, outcomeText } from '../../utils/outcomeTone';
 import { toneClass } from '../../utils/runStatus';
 import { display } from '../../utils/symbol';
+import { PaperWatchFeed } from './PaperWatchFeed';
 
 const HISTORY_ROWS = 50;
 const DRAWER_HEIGHT_KEY = 'august_paper_drawer_height_v1';
 const MIN_DRAWER_H = 120;
 const DEFAULT_DRAWER_H = 260;
 const COLLAPSE_THRESHOLD_H = 84;
-type Tab = 'open' | 'orders' | 'history';
+type Tab = 'open' | 'orders' | 'history' | 'watch';
 
 const maxDrawerH = (): number => (typeof window !== 'undefined' ? Math.max(320, Math.floor(window.innerHeight * 0.72)) : 560);
 const expandedDrawerH = (): number => (typeof window !== 'undefined' ? Math.max(320, Math.floor(window.innerHeight * 0.52)) : 440);
@@ -290,6 +291,7 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
         { id: 'open', label: `Open (${positions.length})` },
         { id: 'orders', label: `Waiting limits (${pendingOrders.length})` },
         { id: 'history', label: `History (${history.length})` },
+        { id: 'watch', label: 'Live watch' },
     ];
     const empty = (text: string): React.ReactNode => <p className="px-3 py-4 text-ui-xs text-zinc-500">{text}</p>;
     const isExpanded = drawerHeight >= expandedDrawerH() - 24;
@@ -408,6 +410,7 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
                                 ))}
                             </ul>
                         ))}
+                        {tab === 'watch' && <PaperWatchFeed username={username} onChangeSymbol={onChangeSymbol} />}
                     </div>
                 </div>
             )}

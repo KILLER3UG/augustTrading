@@ -104,7 +104,8 @@ it("the broker's own socket listens on /market and stops a position from it", as
     const stop = startPaperTickMonitor(60_000);
     try {
         await sleep(100);
-        assert.deepEqual(opened, [streams.marketStreamUrl('DIAUSDT')]);
+        // BTC too: the trade watcher reports a sudden BTC move.
+        assert.deepEqual(opened, ['DIAUSDT', 'BTCUSDT'].map(streams.marketStreamUrl));
         sockets[0].send({ e: 'markPriceUpdate', p: '0.197', i: '0.197', P: '0.21', r: '0.0001', T: 0 });
         sockets[0].send({ e: '24hrTicker', c: '0.197', P: '1', q: '1' });
         await sleep(300);

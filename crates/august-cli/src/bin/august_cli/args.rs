@@ -13,12 +13,12 @@ pub struct Args {
 
 impl Args {
     pub fn parse(raw: Vec<String>) -> Self {
-        const VALUED: [&str; 33] = [
+        const VALUED: [&str; 34] = [
             "agent", "session", "symbol", "session-id", "timeout-ms", "candles", "setup", "input",
             "interval", "direction", "csv", "file", "entry", "stop", "tp", "equity", "risk-pct",
             "risk-usd", "leverage", "bars", "out", "tf-setup", "tf-trigger", "streak-wins",
             "streak-losses", "chat", "bot", "tf", "above", "below", "every", "timeout-min",
-            "profile",
+            "profile", "since",
         ];
         let mut positional = Vec::new();
         let mut flags = Map::new();

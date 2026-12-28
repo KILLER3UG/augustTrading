@@ -36,11 +36,15 @@ const paperOrderFrom = (args: Record<string, unknown>, context: DeskToolContext)
         ...number('close_pct'),
         ...(skill ? { skill_slug: skill } : {}),
         ...text('thesis'),
+        ...(args.override_gates === true ? { override_gates: true } : {}),
     };
 };
 
 /** Refusals that no other argument would change. */
 const NOT_THE_ORDERS_FAULT: ReadonlySet<string | undefined> = new Set(['paper_mode_disabled', 'quote_unavailable']);
+
+const ADJUST_HINT = 'Adjust the offending parameter to respect bracket geometry and configured risk/leverage caps, or report the refusal plainly.';
+const OVERRIDE_HINT = 'This pre-trade hook is a baseline advisory signal. If your own independent market analysis justifies the trade, re-submit with override_gates: true and document your rationale in thesis; otherwise adjust size/symbol.';
 
 /** The argument that the refusal is about, as far as its text tells. */
 const refusedField = ({ error, reason }: Pick<PaperReceipt, 'error' | 'reason'>): string | undefined => {
@@ -81,7 +85,7 @@ export const paperTools: DeskToolHandlers = {
             errorCode: receipt.error ?? 'order_rejected',
             field: refusedField(receipt),
             expectedConstraint: receipt.reason ?? 'order must satisfy paper broker bracket and risk limits',
-            repairHint: 'Adjust the offending parameter to respect bracket geometry and configured risk/leverage caps, or report the refusal plainly.',
+            repairHint: receipt.error === 'pre_trade_hook_blocked' ? OVERRIDE_HINT : ADJUST_HINT,
             autoRepairRemaining: 1,
             message: `paper_order rejected: ${receipt.reason ?? receipt.error ?? 'order refused'}`,
         })) as object;
