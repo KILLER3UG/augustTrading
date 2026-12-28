@@ -37,8 +37,6 @@ export interface TradeChatPanelProps {
     providers: ProviderConfig[];
     selectedChatModel: string;
     onSelectChatModel: (modelId: string) => void;
-    /** The price feed is connected. */
-    live?: boolean;
     /** The entry, stop and targets on the chart. */
     chartLevels?: { label: string; price: number }[];
     /** What the trader drew. */
