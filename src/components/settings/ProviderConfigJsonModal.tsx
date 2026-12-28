@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, CloseIcon, Copy, Download } from '../shared/Icons';
 import type { ProviderConfig } from '../../types/provider';
-import { redactProviderConfigsForView } from '../../services/providers/modelCatalogCore';
+import { redactProviderConfigsForView } from '../../services/providers/catalog/providerFields';
 import { DONE } from '../../utils/runStatus';
 
 interface ProviderConfigJsonModalProps {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { toggleInputModality } from '../../../services/providers/modelCatalogCore';
+import { toggleInputModality } from '../../../services/providers/catalog/editCatalog';
 import type { ModelCatalogEntry, PromptProfile } from '../../../types/provider';
 import SelectMenu from '../../shared/SelectMenu';
 import { Field, inputCls, selectTriggerCls } from './fields';

@@ -6,10 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CloseIcon, SearchIcon } from '../shared/Icons';
 import type { ModelCatalogEntry } from '../../types/provider';
-import {
-    filterCatalogModalItems,
-    type CatalogModalFilter,
-} from '../../services/providers/modelCatalogCore';
+import { type CatalogModalFilter, filterCatalogModalItems } from '../../services/providers/catalog/editCatalog';
 import { DONE } from '../../utils/runStatus';
 import { fmtCompactCount } from '../../utils/formatters';
 

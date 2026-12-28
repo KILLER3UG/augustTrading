@@ -27,7 +27,7 @@ import { CHAT_SURFACE_SYSTEM_PROMPT } from '../src/constants/prompts/chatPrompts
 import { TRADE_CHAT_SYSTEM_PROMPT } from '../src/services/trade/tradeChatContext';
 import { deskToolsMandateFor, PAPER_TRADING_PROMPT } from '../src/services/analysis/deskTools/toolPrompts';
 import { estimateTokens } from '../src/utils/tokenEstimate';
-import { catalogEntriesToConfigFields, parseModelOverrides } from '../src/services/providers/modelCatalogCore';
+import { catalogEntriesToConfigFields, parseModelOverrides } from '../src/services/providers/catalog/modelSettings';
 import { formatLiveTapeHeader } from '../src/services/trade/scopedRules';
 import {
     clearCachedRegimesForTests,

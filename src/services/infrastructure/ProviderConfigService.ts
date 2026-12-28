@@ -8,12 +8,9 @@ import {
     ProviderRetryPolicy,
     parseApiFormat,
 } from '../../types/provider';
-import {
-    normalizeFetchedCatalog,
-    parseModelOverrides,
-    parseRetryPolicy,
-    sanitizeProviderId,
-} from '../providers/modelCatalogCore';
+import { parseModelOverrides } from '../providers/catalog/modelSettings';
+import { parseRetryPolicy, sanitizeProviderId } from '../providers/catalog/providerFields';
+import { normalizeFetchedCatalog } from '../providers/catalog/readCatalog';
 import { getPreferenceObject, setPreferenceObject } from './PreferencesService';
 import { assertValidProviderUrl } from '../../utils/providerUrlValidation';
 import { usesGoogleGeminiDiscovery } from '../../utils/googleGeminiFormat';

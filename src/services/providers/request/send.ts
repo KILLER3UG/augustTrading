@@ -10,7 +10,7 @@ import { assertValidProviderUrl } from '../../../utils/providerUrlValidation';
 // Must load before the first request: it registers the check that `reasoningControls` uses.
 import '../../learning/harnessLessons';
 import { recordProviderError, recordProviderSuccess } from '../../infrastructure/ProviderHealthService';
-import { retryAttemptsForPolicy } from '../modelCatalogCore';
+import { retryAttemptsForPolicy } from '../catalog/providerFields';
 import { chatCompletionsStream, chatCompletionsTurn } from './chatCompletions';
 import { contextRecoveryMessages } from './contextRecovery';
 import { assertDesktopChatLoaded, desktopStream, desktopTurn, desktopWithChat } from './desktop';

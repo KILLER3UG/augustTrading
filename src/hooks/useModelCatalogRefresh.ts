@@ -15,7 +15,7 @@ import {
     sameModelContextWindows,
     sortModelsFreeFirst,
 } from '../utils/providerUtils';
-import { findProviderPreset } from '../services/providers/modelCatalogCore';
+import { findProviderPreset } from '../services/providers/catalog/presets';
 import { isLocalBaseUrl } from '../../shared/providerRequestPolicy.cjs';
 
 const LAST_SWEEP_KEY = 'model_catalog_sweep_v1';
