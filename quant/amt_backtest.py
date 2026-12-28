@@ -297,7 +297,7 @@ def rolling_value_area(
 
     Bar t's value area uses only bars ``t-lookback .. t-1``, so it is a pure function of bars <= t-1
     (zero lookahead). Each bar's volume is spread over its high-low range, exactly as the shipped
-    profile does (`crates/august-core/src/market.rs` > `build_volume_profile`, 48 bins); putting it
+    profile does (`crates/august-core/src/market/volume_profile.rs` > `build_volume_profile`, 48 bins); putting it
     all in the close's bin leaves empty bins, whose ties always grew the area upward.
     With `mask`, only masked rows are computed (pure speed optimisation, no change of result).
     """
