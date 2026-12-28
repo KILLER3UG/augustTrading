@@ -10,7 +10,6 @@
   "src/components/shared/ModelMenu.tsx": 592,
   "src/components/skills/SkillLibrary.tsx": 852,
   "src/components/trade/TradeChatPanel.tsx": 572,
-  "src/hooks/useAnalysisPipeline.ts": 1031,
   "src/hooks/useUserProfileLoader.ts": 541,
   "src/schemas/tradeAnalysis.ts": 914,
   "src/services/analysis/marketTools.ts": 2169,

@@ -19,7 +19,7 @@ interface UseWatchAndAutopilotArgs {
     messagesRef: React.MutableRefObject<Message[]>;
     /** Must keep the same identity, or every visible message renders again with each streamed word. */
     stableHandleSendMessage: (
-        text?: string,
+        text: string,
         images?: ImageMetadata[],
         hiddenContext?: string,
         options?: { followUpFromMessageId?: string },

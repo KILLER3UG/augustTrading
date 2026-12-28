@@ -34,7 +34,6 @@ interface UseTradeLoggingParams {
     /** A trade and its insight are done, so the AI review can run again. */
     onJournalAutoRefresh?: () => void;
     setIsAutoCaptureBusy: (v: boolean) => void;
-    setIsHybridLoading: (v: boolean) => void;
     setIsInsightGenerating: (v: boolean) => void;
     setCurrentHybridData: (v: HybridDataPacket | null) => void;
     toast: { error: (title: string, msg?: string) => void; success: (title: string, msg?: string) => void };
@@ -83,7 +82,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
     const {
         messagesRef, updateMessages, activeConversationLeverage, moderatorProviderId, moderatorModel,
         memoryModel, memoryConfig, useAlgorithmicInsights, onJournalAutoRefresh,
-        setIsAutoCaptureBusy, setIsHybridLoading,
+        setIsAutoCaptureBusy,
         setIsInsightGenerating, setCurrentHybridData, toast,
     } = params;
 
@@ -192,7 +191,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
     useJournalBridge({ rowsRef: loggedTradesRef, setRows: setLoggedTrades, messagesRef, settle: logTradeWithFeedback });
 
     const capture = useOutcomeCapture({
-        messagesRef, logResult: logTradeWithFeedback, setIsAutoCaptureBusy, setIsHybridLoading, setCurrentHybridData, toast,
+        messagesRef, logResult: logTradeWithFeedback, setIsAutoCaptureBusy, setCurrentHybridData, toast,
     });
 
     /** Logs a result August detected. */

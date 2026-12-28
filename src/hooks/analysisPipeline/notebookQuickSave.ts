@@ -20,7 +20,7 @@ export const isNotebookQuickSaveRequest = (input: string): boolean => NOTEBOOK_S
 interface NotebookQuickSaveDeps {
     /** The Settings → Memory model, or the first ready provider. */
     provider: ProviderConfig | null | undefined;
-    setLoadingMessage: (message: string | null) => void;
+    setSaving: (saving: boolean) => void;
     messagesRef: { current: Message[] };
     updateMessages: (updater: (prev: Message[]) => Message[], conversationId?: string | null) => void;
     activeConversationId: string | null;
@@ -28,9 +28,9 @@ interface NotebookQuickSaveDeps {
 
 /** Resolves once the result, good or bad, is in the chat. */
 export const runNotebookQuickSave = async (effectiveInput: string, deps: NotebookQuickSaveDeps): Promise<void> => {
-    const { provider, setLoadingMessage, messagesRef, updateMessages, activeConversationId } = deps;
+    const { provider, setSaving, messagesRef, updateMessages, activeConversationId } = deps;
     try {
-        setLoadingMessage('Writing to your notebook…');
+        setSaving(true);
         const username = getActiveUsername();
         // The latest analysis in this conversation gives the note something concrete.
         let notebookContext = '';
@@ -74,6 +74,6 @@ export const runNotebookQuickSave = async (effectiveInput: string, deps: Noteboo
             createdAt: new Date().toISOString(),
         }], activeConversationId);
     } finally {
-        setLoadingMessage(null);
+        setSaving(false);
     }
 };

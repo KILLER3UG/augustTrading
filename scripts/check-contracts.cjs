@@ -1442,7 +1442,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 (() => {
     const read = readSource;
     ok('insight store: the analysis pipeline no longer names it',
-        !/insightKnowledgeBase/.test(read('src/hooks/useAnalysisPipeline.ts')));
+        !/insightKnowledgeBase/.test(read('src/hooks/analysisPipeline/deskContext.ts')));
     ok('insight store: algorithmic memory neither creates nor assigns it',
         !/insightKnowledgeBase\s*=/.test(read('src/services/learning/AlgorithmicMemoryService.ts')));
     ok('insight store: the memory index no longer renders it',
@@ -7729,22 +7729,19 @@ const checkAgentHandExecutor = async () => {
 // desk turn interpolates it into the SYSTEM text the model actually reads —
 // guidance rides the system role, capped by EXTRA_CONTEXT_CHAR_CAP.
 (() => {
-    const pipelineSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useAnalysisPipeline.ts'), 'utf8');
+    const contextSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/analysisPipeline/deskContext.ts'), 'utf8');
+    const streamSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/analysisPipeline/streamAnswer.ts'), 'utf8');
     const turnSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
 
     ok('O-145: the pipeline composes the slice and hands extraContext to the DESK turn',
-        /const extraContext = contextParts\.filter\(Boolean\)\.join/.test(pipelineSrc)
-        && /extraContext,/.test(pipelineSrc)
-        && pipelineSrc.indexOf('extraContext,') > pipelineSrc.indexOf('runChatSurfaceTurn({'),
+        /const extraContext = blocks\.map\(block => block\.text\)\.filter\(Boolean\)\.join/.test(contextSrc)
+        && streamSrc.indexOf('extraContext: request.context.extraContext,') > streamSrc.indexOf('runChatSurfaceTurn({'),
         'the bundle is composed but no arm receives it — O-145 again');
 
-    ok('O-145: every composed block feeds contextParts (no compose-and-drop)',
-        /contextParts\.push\(formatLossPrimingContext\(lossPrimingRows\)\)/.test(pipelineSrc)
-        && /contextParts\.push\(similarSetupsContext\)/.test(pipelineSrc)
-        && /contextParts\.push\(regimeWeightingContext\)/.test(pipelineSrc)
-        && /contextParts\.push\(memoryFilesContext\)/.test(pipelineSrc)
-        && /contextParts\.push\(learningInjection\)/.test(pipelineSrc)
-        && /contextParts\.unshift\(reflectionBlock\)/.test(pipelineSrc));
+    ok('O-145: everything that is read becomes a block (no compose-and-drop)',
+        ['recentLessons(', 'formatLossPrimingContext(', 'lastPostMortem(', 'memory.similarSetupsContext',
+            'memory.regimeWeightingContext', 'memory.memoryFilesContext', "'provider-weighting', accuracy"]
+            .every(part => contextSrc.slice(contextSrc.indexOf('const blocks')).includes(part)));
 
     ok('O-145: the desk turn puts extraContext into the SYSTEM text, capped',
         /const contextBlock = extraContext/.test(turnSrc)
@@ -7753,9 +7750,8 @@ const checkAgentHandExecutor = async () => {
         'guidance must ride the system role the seat reads, under the one cap');
 
     ok('O-145: the bot thread stays chat-only by ruling (no context argument to add)',
-        // The bot call itself, up to the desk branch, with comments removed.
-        ((m) => Boolean(m) && !/extraContext/.test(m[1].replace(/\/\/.*$/gm, '')))(
-            /if \(useBotThread && activeBot\) \{([\s\S]*?streamQuickResponse\([\s\S]*?)\} else \{/.exec(pipelineSrc)),
+        ((m) => Boolean(m) && !/extraContext|request\.context/.test(m[1]))(
+            /const streamBot = ([\s\S]*?streamQuickResponse\([\s\S]*?)const streamDesk/.exec(streamSrc)),
         'stage 20: bots answer their persona; the bundle is a desk-path carrier');
 })();
 
@@ -7937,14 +7933,15 @@ const checkDiaryRetrieval = async () => {
     // The threading path: pipeline → desk request → transport → executor →
     // ledger. A break anywhere leaves the ledger unable to answer
     // "which recipe accompanied this call".
-    const pipelineSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useAnalysisPipeline.ts'), 'utf8');
+    const pipelineSrc = ['answerQuestion', 'streamAnswer', 'answerRow', 'deskContext']
+        .map(name => fs.readFileSync(path.join(ROOT, `src/hooks/analysisPipeline/${name}.ts`), 'utf8')).join('\n');
     const turnSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
     const deskSrc = readDeskSources();
     const sigSrc = fs.readFileSync(path.join(ROOT, 'src/services/signals/emitSignal.ts'), 'utf8');
     ok('e5 threading: the pipeline derives the task, stamps runStats and the desk request',
-        /options\?\.fullAnalysis === true \? 'plan' : 'scan'/.test(pipelineSrc)
-        && /memoryRecipe: memoryRecipeFootprint,/.test(pipelineSrc)
-        && pipelineSrc.split('memoryRecipe: memoryRecipeFootprint,').length - 1 === 2);
+        /isFullAnalysis\(input\) \? 'plan' : 'scan'/.test(pipelineSrc)
+        && /memoryRecipe: request\.context\.memoryRecipe,/.test(pipelineSrc)
+        && /memoryRecipe: context\.memoryRecipe,/.test(pipelineSrc));
     ok('e5 threading: the desk turn rides the stamp on its transport',
         /memoryRecipe: req\.memoryRecipe,/.test(turnSrc)
         && /memoryRecipe\?: import\('\.\.\/\.\.\/types\/signal'\)\.SignalMemoryRecipe;/.test(turnSrc));
@@ -8789,9 +8786,9 @@ const checkPass4Fixes = () => {
     const optimizer = read('src/services/selfMod/harnessOptimization.ts');
     ok('pass4: a degraded rejection store fails CLOSED in both background callers',
         /write withheld/.test(wiring) && /proposal withheld/.test(optimizer));
-    const pipeline = read('src/hooks/useAnalysisPipeline.ts');
+    const pipeline = read('src/hooks/analysisPipeline/streamAnswer.ts');
     ok('pass5: ordinary live-market Chat turns resolve grounding without the Full-analysis button',
-        /shouldRequireTools\(promptToSend, options\?\.fullAnalysis === true\)/.test(pipeline)
+        /shouldRequireTools\(prompt, fullAnalysis\)/.test(pipeline)
         && /export const shouldRequireTools/.test(turn)
         && /groundingNotice\(/.test(turn)
         && /export const UNGROUNDED_CLAIM_NOTICE/.test(turn));

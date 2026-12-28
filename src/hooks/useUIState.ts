@@ -9,25 +9,21 @@ interface UIStateShape {
 
     // Loading / Progress State
     isLoading: boolean;
-    isHybridLoading: boolean;
     isAnalysisInProgress: boolean;
     isSummaryInProgress: boolean;
     isInsightGenerating: boolean;
     /** The result dialog is looking at the market. */
     isAutoCaptureBusy: boolean;
-    isRateLimited: boolean;
 }
 
 const initialState: UIStateShape = {
     isUserModalOpen: false,
     isSettingsMenuVisible: false,
     isLoading: false,
-    isHybridLoading: false,
     isAnalysisInProgress: false,
     isSummaryInProgress: false,
     isInsightGenerating: false,
     isAutoCaptureBusy: false,
-    isRateLimited: false,
 };
 
 // The actions

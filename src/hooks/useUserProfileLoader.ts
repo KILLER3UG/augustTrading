@@ -33,7 +33,7 @@ import { getFirstReadyProvider } from '../utils/providerUtils';
 import { withTradeSource } from '../utils/tradeSource';
 import { DEFAULT_FRAMEWORKS } from '../constants/models';
 import { MAX_TRADE_SUMMARIES } from './useRecentInsights';
-import type { Conversation, LoggedTrade, CustomInstruction, CustomInstructionsMap, TradeSummary, UserProfile, GlobalMemory, ImageMetadata } from '../types';
+import type { Conversation, LoggedTrade, CustomInstruction, CustomInstructionsMap, TradeSummary, UserProfile, GlobalMemory } from '../types';
 import type { AutopilotResolution } from '../services/ui/autopilotResolution';
 import type { ProviderConfig } from '../types/provider';
 import { devLog } from '../utils/devLog';
@@ -68,8 +68,6 @@ interface UseUserProfileLoaderArgs {
     setIsHybridIntelligenceEnabled: React.Dispatch<React.SetStateAction<boolean>>;
     setAutopilotResolutions: React.Dispatch<React.SetStateAction<Record<string, AutopilotResolution>>>;
 
-    setInput: React.Dispatch<React.SetStateAction<string>>;
-    setImages: React.Dispatch<React.SetStateAction<ImageMetadata[]>>;
     setIsLoading: React.Dispatch<React.SetStateAction<boolean>>;
 
     setActiveUsername: (u: string) => void;
@@ -110,7 +108,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         setCustomInstructions,
         setIsHybridIntelligenceEnabled,
         setAutopilotResolutions,
-        setInput, setImages,
         setIsLoading, setActiveUsername, setExistingUsernames, setIsUserModalOpen,
         toast, profileReadyRef,
     } = args;
@@ -194,8 +191,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         const firstReady = getFirstReadyProvider(providerConfigs);
         setSummarizationProvider(firstReady?.id || '');
         setSummarizationModel(firstReady?.selectedModel || '');
-        setInput('');
-        setImages([]);
 
         if (usernameToSave) {
             await dbService.saveUserProfile(usernameToSave, {
@@ -225,7 +220,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         handleCancelAnalysis, providerConfigs, setActiveConversationId,
         setActiveFrameworks, setConversationHistory,
         setCustomInstructions, setFinalTradeSummary,
-        setGlobalMemory, setImages, setInput,
+        setGlobalMemory,
         setIsGlobalMemoryEnabled, setIsHybridIntelligenceEnabled,
         setLoggedTrades, setMemoryConfig,
         setMemoryModel, setSummarizationModel,

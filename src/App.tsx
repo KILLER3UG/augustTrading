@@ -36,7 +36,7 @@ import useNetworkStatus from './hooks/useNetworkStatus';
 import { useLearningHeartbeat } from './hooks/useLearningHeartbeat';
 import { useUIState } from './hooks/useUIState';
 import { useConversations } from './hooks/useConversations';
-import { useMarketData } from './hooks/useMarketData';
+import type { HybridDataPacket } from './services/analysis/hybridPacket/types';
 import { useTradeLogging } from './hooks/useTradeLogging';
 import { useAnalysisPipeline } from './hooks/useAnalysisPipeline';
 import { useUserProfiles } from './hooks/useUserProfiles';
@@ -88,12 +88,10 @@ const App: React.FC = () => {
         isUserModalOpen, setIsUserModalOpen,
         isSettingsMenuVisible, setIsSettingsMenuVisible,
         isLoading, setIsLoading,
-        isHybridLoading, setIsHybridLoading,
         isAnalysisInProgress, setIsAnalysisInProgress,
         isSummaryInProgress, setIsSummaryInProgress,
         setIsInsightGenerating,
         isAutoCaptureBusy, setIsAutoCaptureBusy,
-        isRateLimited, setIsRateLimited,
     } = useUIState();
     const [isWatchListVisible, setIsWatchListVisible] = useState(false);
     /** The collapsed-by-default Utility Rail, opened from the header bar's
@@ -190,16 +188,8 @@ const App: React.FC = () => {
         lastRequestedTradeModeRef.current = m;
     }, []);
 
-    // Market data state and effects (hooks/useMarketData.ts)
-    const marketData = useMarketData(isHybridIntelligenceEnabled);
-    const {
-        currentHybridData, setCurrentHybridData,
-        setHybridConnectionStatus,
-        setLatestBacktestResult,
-        setCurrentSlOptimization,
-        setCurrentSuggestedEntryPrice,
-        setCurrentEntryTimingScore,
-    } = marketData;
+    /** The market data of the last result that August looked up by itself. */
+    const [currentHybridData, setCurrentHybridData] = useState<HybridDataPacket | null>(null);
 
     const { isOnline, wasOffline } = useNetworkStatus();
 
@@ -248,7 +238,6 @@ const App: React.FC = () => {
         memoryConfig: effectiveMemoryConfig || moderatorConfig,
         useAlgorithmicInsights,
         setIsAutoCaptureBusy,
-        setIsHybridLoading,
         setIsInsightGenerating,
         setCurrentHybridData,
         toast,
@@ -266,35 +255,20 @@ const App: React.FC = () => {
 
     // Analysis pipeline state, refs, and handlers (hooks/useAnalysisPipeline.ts)
     const {
-        setInput,
-        setImages,
         handleSendMessage,
         handleCancelAnalysis,
         handleClearChat,
     } = useAnalysisPipeline({
-        messages, messagesRef, updateMessages, activeConversation, activeConversationId,
+        messagesRef, updateMessages, activeConversation, activeConversationId,
         providerConfigs: readyProviders,
-        selectedOcrModel,
-        moderatorConfig,
-        moderatorModel: moderatorConfig.selectedModel || '',
-        memoryConfig: effectiveMemoryConfig,
-        finalTradeSummary, loggedTrades, tradeSummaries,
-        globalMemory,
-        currentHybridData, setCurrentHybridData,
-        setLatestBacktestResult,
-        setCurrentSlOptimization,
-        setCurrentSuggestedEntryPrice, setCurrentEntryTimingScore,
-        setHybridConnectionStatus,
-        isAnalysisInProgress, setIsAnalysisInProgress,
-        isHybridLoading, setIsHybridLoading,
-        isRateLimited, setIsRateLimited,
-        isGlobalMemoryEnabled, isStrategiesEnabled, customInstructions,
-        isHybridIntelligenceEnabled, activeFrameworks,
         selectedChatModel,
+        memoryConfig: effectiveMemoryConfig,
         getActiveBot: getActiveBotForPipeline,
         onBotReply: handleBotReplyForPipeline,
-        toast,
-        confirmDialog,
+        loggedTrades, currentHybridData,
+        isGlobalMemoryEnabled, isStrategiesEnabled,
+        isAnalysisInProgress, setIsAnalysisInProgress,
+        toast, confirmDialog,
     });
 
     useConversationCompaction({
@@ -525,7 +499,7 @@ const App: React.FC = () => {
 
     // The four former surfaces render as sections of the Settings modal
     // (components/settings/settingsSectionRenderer.tsx).
-    const currentRegime = (currentHybridData as { regime?: { regime?: string } } | null)?.regime?.regime ?? undefined;
+    const currentRegime = currentHybridData?.regime?.regime;
     const renderSettingsSection = (): React.ReactNode => renderSettingsSectionFor(settingsSection, {
         onClose: () => setIsSettingsMenuVisible(false),
         username: activeUsername,
@@ -577,8 +551,6 @@ const App: React.FC = () => {
         setCustomInstructions,
         setIsHybridIntelligenceEnabled,
         setAutopilotResolutions,
-        setInput,
-        setImages,
         setIsLoading,
         setActiveUsername,
         setExistingUsernames,

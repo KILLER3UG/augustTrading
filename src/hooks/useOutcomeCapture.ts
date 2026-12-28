@@ -25,14 +25,13 @@ interface UseOutcomeCaptureParams {
     messagesRef: { current: Message[] };
     logResult: (message: Message, outcome: TradeOutcome.WIN | TradeOutcome.LOSS, feedback: SettlementFeedback) => Promise<void>;
     setIsAutoCaptureBusy: (busy: boolean) => void;
-    setIsHybridLoading: (busy: boolean) => void;
     setCurrentHybridData: (data: HybridDataPacket | null) => void;
     toast: { error: (title: string, msg?: string) => void };
 }
 
 /** The dialog that asks for the result of a finished trade. The trader can let August look at the market first, or skip that. */
 export const useOutcomeCapture = ({
-    messagesRef, logResult, setIsAutoCaptureBusy, setIsHybridLoading, setCurrentHybridData, toast,
+    messagesRef, logResult, setIsAutoCaptureBusy, setCurrentHybridData, toast,
 }: UseOutcomeCaptureParams) => {
     const [dataCaptureCandidate, setDataCaptureCandidate] = useState<CaptureCandidate | null>(null);
 
@@ -49,7 +48,6 @@ export const useOutcomeCapture = ({
             return;
         }
         setIsAutoCaptureBusy(true);
-        setIsHybridLoading(true);
         try {
             const result = await captureOutcomeComparison(candidate.message.analysis, candidate.message.createdAt, typed.selectedEntryIndices);
             if (result.success && result.comparisonBlock) {
@@ -71,7 +69,6 @@ export const useOutcomeCapture = ({
             toast.error('Auto-Capture Failed', 'Please try again or skip the capture.');
         } finally {
             setIsAutoCaptureBusy(false);
-            setIsHybridLoading(false);
             setDataCaptureCandidate(null);
         }
     };
