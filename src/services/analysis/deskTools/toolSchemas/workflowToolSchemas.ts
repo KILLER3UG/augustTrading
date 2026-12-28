@@ -265,12 +265,12 @@ export const WORKFLOW_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'propose_self_change',
             description:
-                'Change the harness you are running in, now. Only works when the trader enabled self-modification. kind:"knob" moves an open behavior knob (thinking effort, confirmed-skill library cap); it applies immediately and AUTO-REVERTS after 24h. kind:"prompt" writes a prompt OVERRIDE for one registered prompt id (target = the id, e.g. "analysis.master"); it applies now, does NOT auto-revert, and the ledger keeps the previous text for revert_self_change. kind:"setting" toggles Hybrid Intelligence or Desk Tools (target = "hybridIntelligence" or "deskToolsEnabled", value = a boolean); it RECORDS a proposal for the trader\'s confirmation card and NEVER toggles the setting itself. Risk settings, privacy switches, the memory off-switch and self-modification itself are blocked. Say why in one sentence.',
+                'Change the harness you are running in, now. Only works when the trader enabled self-modification. kind:"knob" moves an open behavior knob (thinking effort, confirmed-skill library cap); it applies immediately and AUTO-REVERTS after 24h. kind:"prompt" writes a prompt OVERRIDE for one registered prompt id (target = the id, e.g. "analysis.risk_rules"); it applies now, does NOT auto-revert, and the ledger keeps the previous text for revert_self_change. kind:"setting" toggles Hybrid Intelligence or Desk Tools (target = "hybridIntelligence" or "deskToolsEnabled", value = a boolean); it RECORDS a proposal for the trader\'s confirmation card and NEVER toggles the setting itself. Risk settings, privacy switches, the memory off-switch and self-modification itself are blocked. Say why in one sentence.',
             parameters: {
                 type: 'object',
                 properties: {
                     kind: { type: 'string', enum: ['knob', 'prompt', 'setting'], description: 'Which surface you are changing' },
-                    target: { type: 'string', description: 'kind "knob": knob name (e.g. "responseEffort"). kind "prompt": the registered prompt id (e.g. "analysis.master"). kind "setting": "hybridIntelligence" or "deskToolsEnabled".' },
+                    target: { type: 'string', description: 'kind "knob": knob name (e.g. "responseEffort"). kind "prompt": the registered prompt id (e.g. "analysis.risk_rules"). kind "setting": "hybridIntelligence" or "deskToolsEnabled".' },
                     value: { type: 'string', description: 'The value in JSON form: "fast" for an effort tier, 60 for a number, the FULL prompt text for a prompt override.' },
                     reason: { type: 'string', description: 'Why this change makes the work better — verbatim in the audit ledger' },
                 },

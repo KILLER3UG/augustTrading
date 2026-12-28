@@ -4,12 +4,7 @@
  * one, and a reset would install the wrong text. `usage` says where the prompt is used.
  */
 
-import {
-    MASTER_ANALYSIS_PROMPT,
-    COMPACT_ANALYSIS_PROMPT,
-    RISK_MANAGEMENT_RULES,
-} from './prompts/analysisPrompts';
-import { AI_PROVIDER_MEMORY_ENFORCEMENT_PROMPT } from './prompts/memoryPrompts';
+import { RISK_MANAGEMENT_RULES } from './prompts/analysisPrompts';
 import { DEFAULT_SUMMARIZE_PROMPT } from '../services/learning/strategies/bookSummaryPrompt';
 import { CHAT_NOTE_FALLBACK } from '../services/learning/NotebookWriterService';
 import { DEFAULT_OCR_PAGE_PROMPT } from '../services/learning/pdfOcrService';
@@ -31,32 +26,11 @@ export interface PromptRegistryEntry {
 
 export const PROMPT_REGISTRY: PromptRegistryEntry[] = [
     {
-        id: 'analysis.master',
-        name: 'Master Analysis Prompt',
-        description: 'Standard-mode system prompt: desk-trader scan (structure, liquidity, volume, session, playbooks if they fit). Prose output follows the findings — no section template.',
-        usage: ['Standard-mode analysis'],
-        fallback: MASTER_ANALYSIS_PROMPT,
-    },
-    {
-        id: 'analysis.compact',
-        name: 'Compact Analysis Prompt',
-        description: 'Trimmed desk-trader brief for small-context models (low context window).',
-        usage: ['Small-context-model analysis'],
-        fallback: COMPACT_ANALYSIS_PROMPT,
-    },
-    {
         id: 'analysis.risk_rules',
         name: 'Risk Management Rules',
         description: 'Mandatory risk rules appended to every analysis mode (leverage, R:R floor, position sizing).',
         usage: ['All analysis modes'],
         fallback: RISK_MANAGEMENT_RULES,
-    },
-    {
-        id: 'analysis.memory_enforcement',
-        name: 'Pattern Memory Enforcement',
-        description: 'Instructs the model to use retrieved memory only when it matches this setup — never invent citations.',
-        usage: ['Standard-mode analysis system prompt'],
-        fallback: AI_PROVIDER_MEMORY_ENFORCEMENT_PROMPT,
     },
     {
         id: 'strategy.summarize_pdf',
