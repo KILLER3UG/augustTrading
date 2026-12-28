@@ -3599,7 +3599,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 // source cannot make this pass by moving the words out of reach.
 (() => {
     const readSrc = readSource;
-    const exportSrc = readSrc('src/services/infrastructure/ExportService.ts');
+    const exportSrc = readSrc('src/services/infrastructure/export/backupKeys.ts');
     const listOf = (name) => {
         const m = new RegExp(`const ${name}: readonly string\\[\\] = \\[([\\s\\S]*?)\\n\\];`).exec(exportSrc);
         if (!m) throw new Error(`${name} is not a literal string array — this check needs re-anchoring`);
@@ -3610,7 +3610,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     const restore = listOf('RESTORABLE_PREFERENCE_KEY_PREFIXES');
 
     const tsFiles = walk(path.join(ROOT, 'src'), { accept: (name) => /\.(ts|tsx)$/.test(name) });
-    const owners = tsFiles.filter(f => !f.endsWith(path.join('infrastructure', 'ExportService.ts')));
+    const owners = tsFiles.filter(f => !f.includes(path.join('infrastructure', 'export') + path.sep));
     const ownerText = owners.map(f => fs.readFileSync(f, 'utf8')).join('\n');
 
     // Every sweep entry must still be a key some module holds. Dynamic keys are

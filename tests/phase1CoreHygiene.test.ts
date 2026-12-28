@@ -207,7 +207,7 @@ describe('Phase 1 — localStorage writers are covered or ephemeral', () => {
             skipPaths: [
                 'src/services/infrastructure/storeBackend.ts',
                 'src/services/infrastructure/StorageService.ts',
-                'src/services/infrastructure/ExportService.ts',
+                'src/services/infrastructure/export/rawStorage.ts',
                 'src/services/infrastructure/localStorageKeyAuditCore.ts',
                 'src/hooks/useColumnResize.ts',
                 'src/services/agents/agentRoster.ts',

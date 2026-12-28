@@ -33,7 +33,7 @@ not gates. `replay:plans` is a read-only drift harness.
 ## What has no gate
 
 - **A backup/restore round-trip.** Exercise export → wipe → import by hand after touching
-  `ExportService`.
+  `src/services/infrastructure/export/`.
 - **The packaged shell's behaviour after launch.** `installer-smoke` proves it starts; nothing
   proves an IPC handler behaves. Keep IPC changes small and frame-checked.
 - **Native/Capacitor.** No gate runs on a device.

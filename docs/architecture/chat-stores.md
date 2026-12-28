@@ -128,7 +128,7 @@ One session id string, last write wins. There is nothing to trim.
   reader expects `s-1`.
 - Losing this key costs at most one cold-migration lookup: the profile pointer still opens the
   right conversation. The envelope that carries it is
-  `src/services/infrastructure/ExportService.ts` › `RAW_STRING_ENVELOPE`.
+  `src/services/infrastructure/export/rawStorage.ts` › `RAW_STRING_ENVELOPE`.
 
 ## Tests
 

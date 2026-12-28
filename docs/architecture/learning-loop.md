@@ -125,7 +125,7 @@ Retained consumers:
 - `src/components/chat/MemoryProvenanceStrip.tsx` › `MemoryProvenanceStrip` reads records by the
   answer's timestamp window, **not** by an exact `sourceRunId` join. It groups paths and can flag a
   skill via `recordHarnessLesson`; this does not change the skill document.
-- `src/services/infrastructure/ExportService.ts` › `exportPreferencesData` sweeps Preferences;
+- `src/services/infrastructure/export/exportPreferences.ts` › `exportPreferencesData` sweeps Preferences;
   `RESTORABLE_PREFERENCE_KEY_PREFIXES` retains `memory_injections_v1_` for restore.
 
 `src/utils/reportExport.ts` exports stored `sourceRunId` and `Message.injectedSkills` fields in

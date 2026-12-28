@@ -45,7 +45,7 @@ describe('localStorage backup audit', () => {
                 // Generic pass-through writers: the key is supplied by the owner.
                 'src/services/infrastructure/storeBackend.ts',
                 'src/services/infrastructure/StorageService.ts',
-                'src/services/infrastructure/ExportService.ts',
+                'src/services/infrastructure/export/rawStorage.ts',
                 // This scanner names `localStorage.setItem` in its own source.
                 'src/services/infrastructure/localStorageKeyAuditCore.ts',
                 // Generic hook: `storageKey` is an option supplied by its
@@ -65,7 +65,7 @@ describe('localStorage backup audit', () => {
         assert.deepEqual(
             result.uncovered.map(f => `${f.path}: ${f.key}`),
             [],
-            'setItem keys missing from ExportService.RAW_LOCAL_STORAGE_PREFIXES / PREF_KEYS / EPHEMERAL',
+            'setItem keys missing from backupKeys.ts: RAW_LOCAL_STORAGE_PREFIXES / PREF_KEYS / EPHEMERAL',
         );
     });
 });
