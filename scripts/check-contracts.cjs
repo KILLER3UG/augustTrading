@@ -8500,7 +8500,7 @@ const checkAgentMemorySkills = async () => {
     const reviewHook = runnerSrc.slice(runnerSrc.indexOf('const maybeReviewSessions'));
     ok('post-turn review: the hook reads the just-settled turn from the canonical store',
         /chatStore\.getSnapshot\(\)\.sessions/.test(reviewHook.slice(0, 600)));
-    const loaderSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useUserProfileLoader.ts'), 'utf8');
+    const loaderSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/profileLoader/profileServices.ts'), 'utf8');
     ok('profile load: the Curator runs for the profile being loaded, not the outgoing one',
         /runSkillCurator\(\{ username \}\)/.test(loaderSrc));
 };
@@ -8740,12 +8740,13 @@ const checkPass4Fixes = () => {
     ok('pass4: session search parses once per store revision and keeps a bounded top-K',
         /parsedCacheRef/.test(sessions) && /cachedSessions\(\)/.test(sessions)
         && /betterHit/.test(search) && /hits\.length < limit/.test(search));
-    const boot = read('src/hooks/useUserProfileLoader.ts');
+    const boot = ['useUserProfileLoader.ts', 'profileLoader/profileServices.ts', 'profileLoader/backgroundUpkeep.ts']
+        .map((p) => read(`src/hooks/${p}`)).join('\n');
     ok('pass4: cold boot overlaps curated reads and defers maintenance off the paint path',
-        /const curatedReady = \(async \(\) => \{/.test(boot)
+        /const memoryReady = readMemoryFiles\(username, isStale\);/.test(boot)
         && /await primeCuratedMemorySnapshot\(username\);/.test(boot)
         && /await migrateLegacyNotebookToCuratedMemory\(username\);/.test(boot)
-        && /await curatedReady;/.test(boot)
+        && /await started\.memoryReady;/.test(boot)
         && /deferred maintenance failed/.test(boot));
     const store = read('src/services/trade/liveChats/streaming.ts');
     ok('pass4: streaming publishes are coalesced to one frame flush',

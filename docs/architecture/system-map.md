@@ -653,7 +653,7 @@ where the spec and the code disagreed):
   the LIST, not the switch, which is why a probe that looks for it there finds
   nothing. It is a per-profile setting
   (`src/hooks/useProfilePersistence.ts › useProfilePersistence` writes `settings.isGlobalMemoryEnabled`,
-  `src/hooks/useUserProfileLoader.ts › useUserProfileLoader` reads it with `?? true`), and the shipped default
+  `src/hooks/profileLoader/profileSettings.ts › showProfileSettings` reads it with `?? true`), and the shipped default
   is ON: item 18 frames this control as turning memory OFF, which presupposes it
   was running, and item 8 injects the profile, preferences and index every turn.
   It read `?? false` until 2026-10-26, so every profile that never found the
@@ -678,7 +678,7 @@ where the spec and the code disagreed):
   only by its own "On — enabled books are used" label, and the dock's prompt
   callback listed `[symbol, trades]` as its only deps, so a mid-session flag
   change could not have propagated even if something read it. Default ON
-  (`src/hooks/useUserProfileLoader.ts › useUserProfileLoader`), a stored false still honoured; the seat cannot
+  (`src/hooks/profileLoader/profileSettings.ts › showProfileSettings`), a stored false still honoured; the seat cannot
   move it, because `openKnobNames()` never names it.
 - **The fact store does not evict** — the old `entries.slice(-40)` write silently
   dropped the oldest fact while the tool answered `saved: true`. The entry cap is

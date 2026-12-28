@@ -142,7 +142,7 @@ evaluation consumers are removed; the retained telemetry does not certify a skil
   universal format validator (`src/services/learning/skills/migrateSkills.ts` › `migrateSkillLibrary`).
 - **Every 15 minutes and on return to a visible tab:** `runWeeklyReviewIfDue`,
   `runMonthlyReportIfDue` and `runMemoryHygieneIfDue`, each with its own due-check. Their boot calls
-  live separately in `src/hooks/useUserProfileLoader.ts` › `useUserProfileLoader`.
+  live separately in `src/hooks/profileLoader/backgroundUpkeep.ts` › `runPeriodicReviews`.
 
 `src/services/learning/memoryHygiene.ts` › `runMemoryHygiene` selects a ready provider and calls
 `src/services/learning/MemoryReviewService.ts` › `runNotebookReview`. That model review has its
