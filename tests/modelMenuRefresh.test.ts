@@ -19,7 +19,7 @@ import { providerKindLabel } from '../src/components/shared/ModelMenu';
 import { refreshStatusText } from '../src/utils/modelRefreshStatus';
 import { computeChatModelFallback, resolveChatModelSelection, seatConfig } from '../src/utils/providerUtils';
 import { modelListUrls } from '../src/utils/modelListRequest';
-import { discoverProviderModelCatalog } from '../src/services/infrastructure/ProviderConfigService';
+import { discoverProviderModelCatalog } from '../src/services/providers/discovery/discoverModels';
 import { PROVIDER_PRESETS } from '../src/services/providers/catalog/presets';
 import type { ModelRefreshOutcome, ProviderConfig } from '../src/types/provider';
 import { agentClientSetups } from '../src/components/settings/agentClientSetups';

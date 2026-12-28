@@ -3,7 +3,7 @@
  * download models; LM Studio does that itself. It looks for the local entries in `PROVIDER_PRESETS`.
  */
 import { isLocalBaseUrl } from '../../../shared/providerRequestPolicy.cjs';
-import { discoverProviderModelCatalog } from '../infrastructure/ProviderConfigService';
+import { discoverProviderModelCatalog } from './discovery/discoverModels';
 import { PROVIDER_PRESETS, type ProviderPresetDef } from './catalog/presets';
 import type { ProviderConfig } from '../../types/provider';
 

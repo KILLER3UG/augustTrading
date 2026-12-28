@@ -2,7 +2,7 @@
 //! `enc:v1:<base64>`, and the prefix tells it from old plain text.
 //!
 //! Every failure is a [`SecretsError`], and an empty secret is never encrypted. Used by
-//! `src/services/infrastructure/ProviderConfigService.ts`.
+//! `src/services/infrastructure/providerKeys.ts`.
 
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use base64::Engine;

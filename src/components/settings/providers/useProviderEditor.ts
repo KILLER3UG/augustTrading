@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { probeAndLearn } from '../../../services/learning/harnessLessonProbe';
-import { discoverProviderModelCatalog } from '../../../services/infrastructure/ProviderConfigService';
+import { discoverProviderModelCatalog } from '../../../services/providers/discovery/discoverModels';
 import { testConnection } from '../../../services/providers/GenericProviderService';
 import { type ProviderPresetDef } from '../../../services/providers/catalog/presets';
 import { normalizeFetchedCatalog } from '../../../services/providers/catalog/readCatalog';
