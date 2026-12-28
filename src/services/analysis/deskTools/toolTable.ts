@@ -7,6 +7,7 @@ import { marketReadTools } from './handlers/marketReadHandlers';
 import { memoryTools } from './handlers/memoryHandlers';
 import { notebookTools } from './handlers/notebookHandlers';
 import { paperTools } from './handlers/paperHandlers';
+import { paperWatchTools } from './handlers/paperWatchHandler';
 import { profileTools } from './handlers/profileHandlers';
 import { proposalTools } from './handlers/proposalHandlers';
 import { reviewTools } from './handlers/reviewHandlers';
@@ -44,6 +45,7 @@ const TOOL_HANDLERS: DeskToolHandlers = {
     ...simulationTools,
     ...tradeRecordTools,
     ...paperTools,
+    ...paperWatchTools,
     ...proposalTools,
     ...reviewTools,
     ...chartControlTools,

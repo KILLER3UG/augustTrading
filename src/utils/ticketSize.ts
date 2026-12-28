@@ -1,5 +1,6 @@
 import { TradeAnalysis } from '../types';
 import { parsePrice } from './analysisUtils';
+import { isolatedLiquidationMove } from './liquidation';
 
 /** One step in working out the size, with its reason. The trader sees every step. */
 export interface SizeAdjustment {
@@ -194,7 +195,7 @@ export const computeContractSize = (
 
 /**
  * The distance between the stop and the liquidation price. Positive means that the stop comes first. An estimate for
- * isolated margin, without the maintenance margin. With cross margin it depends on the whole account, so the result is
+ * isolated margin (`liquidation.ts`). With cross margin it depends on the whole account, so the result is
  * null.
  */
 export const computeLiquidationBuffer = (
@@ -210,7 +211,7 @@ export const computeLiquidationBuffer = (
     const slN = parseNum(stopLoss);
     if (!entryN || !slN) return null;
     const stopMovePct = (Math.abs(entryN - slN) / entryN) * 100;
-    const liquidationMovePct = 100 / lev;
+    const liquidationMovePct = 100 * isolatedLiquidationMove(lev);
     const bufferPct = liquidationMovePct - stopMovePct;
     if (bufferPct <= 0) {
         return {

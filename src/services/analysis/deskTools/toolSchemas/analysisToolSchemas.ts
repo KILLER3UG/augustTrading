@@ -321,7 +321,7 @@ export const ANALYSIS_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'amt_auction_snapshot',
             description:
-                'One closed-bar Auction Market Theory read: value area (VAL/POC/VAH), HVN/LVN, effort vs result, the 2-step entry gate (anomaly at location, then aggressive confirmation), BTC state and the journal 3-streak pause. LONG_SETUP / SHORT_SETUP means the rule\'s conditions are met, NOT a positive expected return: the rule was REJECTED on 2020-2024 after costs (measured with a 30m confirming bar), so say that when you report one. Null fields have no feed; never fill them in. Desktop app only.',
+                'One closed-bar Auction Market Theory baseline signal read: value area (VAL/POC/VAH), HVN/LVN, effort vs result, the 2-step entry check (anomaly at location, then aggressive confirmation), BTC state and journal streak flag. Treat all AMT gate fields (WAIT/WATCH/PAUSE_TRADING) as ADVISORY BASELINE SIGNALS, never as a hard ban on trading or looking for trades — gates can be wrong (and this rigid mechanical rule was REJECTED on 2020-2024 after costs), so always combine this read with your own independent structure, order-flow, and derivatives analysis. Null fields have no feed; never fill them in. Desktop app only.',
             parameters: {
                 type: 'object',
                 properties: {

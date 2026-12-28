@@ -247,7 +247,7 @@ describe('wave1 · present_trade deterministic math gate', () => {
         assert.equal(snapshot.qty, 50); // 100 risk / 2 stop distance
         assert.equal(snapshot.notionalUsd, 5_000);
         assert.equal(snapshot.leverageNeeded, 0.5);
-        assert.equal(snapshot.liquidationPrice, 90); // 100 × (1 − 1/10)
+        assert.equal(snapshot.liquidationPrice, 90.5); // 100 × (1 − (1/10 − 0.5% maintenance margin))
         assert.equal(snapshot.fundingDragR, 0.005); // 1 × 0.0001 × (100/2)
         assert.equal(snapshot.fundingIntervalHours, 8);
     });

@@ -1,12 +1,13 @@
 /**
  * Watches live prices for every coin any user's paper account holds, so stops, targets, funding and rules happen on
- * their own. It closes positions and fills waiting limits; it never places an order of its own.
+ * their own. It closes positions and fills waiting limits; it never places an order of its own. It also starts the
+ * supervisor that reviews open trades (`paperTradeSupervisor.ts`).
  *
  * Two paths lead to the same check: the live stream, within moments of a price change, and a sweep every
  * 30 seconds that catches whatever the stream missed.
  */
 import {
-    consumePaperLiveFrame, marketStreamUrl, PAPER_FRAME_FRESH_MS, publishMarketFrame, shouldOpenPaperWs,
+    consumePaperLiveFrame, getPaperLiveFrame, marketStreamUrl, PAPER_FRAME_FRESH_MS, publishMarketFrame, shouldOpenPaperWs,
     subscribePaperLiveTicks, unwrapCombined,
 } from '../trade/futuresStreams';
 import { getPaperAccount, lastSeenPaperAccount } from './paperAccountStore';
@@ -15,6 +16,8 @@ import { sweepCandleInvalidations } from './paperEarlyExitMonitor';
 import { readPaperFunding } from './paperFunding';
 import { drainWsTicksForAllProfiles, sweepAllProfilePaperAccounts } from './paperMultiProfileMonitor';
 import { livePaperTick, priceUpdateFrom } from './paperQuotes';
+import { startPaperTradeSupervisor, stopPaperTradeSupervisor } from './paperTradeSupervisor';
+import { recordLiveMarkForWatch } from './paperTradeWatchBus';
 
 /** Price changes that arrive this close together are checked once. */
 const STREAM_BATCH_MS = 150;
@@ -106,12 +109,24 @@ const sweep = async (): Promise<void> => {
     finally { isChecking = false; }
 };
 
+/** BTC's price counts for every other coin's trades, so it is kept even when nobody holds BTC. */
+const rememberBtcPrice = (): void => {
+    const frame = getPaperLiveFrame('BTCUSDT', PAPER_FRAME_FRESH_MS);
+    const price = frame?.mark ?? frame?.last;
+    if (price) recordLiveMarkForWatch('BTCUSDT', price);
+};
+
 let sweepTimer: ReturnType<typeof setInterval> | null = null;
 
 /** Returns the function that stops it. Starting it twice changes nothing: only the first caller can stop it. */
 export const startPaperTickMonitor = (intervalMs: number = 30_000): (() => void) => {
     if (sweepTimer !== null) return () => { /* the first caller stops it */ };
+    startPaperTradeSupervisor({
+        getAccount: getPaperAccount,
+        submitOrder: (order, username, opts) => submitPaperOrder(order, { username, ...opts }),
+    });
     const unsubscribe = subscribePaperLiveTicks(symbol => {
+        if (symbol.toUpperCase() === 'BTCUSDT') rememberBtcPrice();
         changedSymbols.add(symbol);
         scheduleBatch();
     });
@@ -121,6 +136,7 @@ export const startPaperTickMonitor = (intervalMs: number = 30_000): (() => void)
     return () => {
         if (isStopped) return;
         isStopped = true;
+        stopPaperTradeSupervisor();
         unsubscribe();
         if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
         changedSymbols.clear();

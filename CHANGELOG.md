@@ -12,6 +12,8 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 - **Compare profiles:** the account menu switches profiles in one click and compares them side by side. The Trade Log and Records show all profiles or one, and paper trades appear with the profile that made them.
 - **Shared memory:** a memory can be saved for every profile, not only one.
 - **Paper trades drawer:** drag it to any height, and see margin and size on waiting limits.
+- **Live watch on paper trades:** a new tab shows fills, R levels, profit given back, sudden BTC moves and prices near the stop or target as they happen. August's own model reviews each open paper trade and can move the stop closer, take a part or close it early. **Alert only** makes it just say so, and **Auto-watch: Off** stops the reviews. It uses your AI provider, within the hourly limit for background calls. Connected agents can wait for the same events with `paper_watch` or `august-cli watch-trades`.
+- **Pre-trade rules an agent may override:** on a paper order, an agent with its own reasons can turn a blocked rule (correlated heat, chop breakout, extreme funding) into a warning. Stops, leverage and margin are still checked.
 - **Replay practice and stop-loss optimizer:** practise on past charts one bar at a time with the coin hidden, and compare stop distances on data the test did not see.
 - **Pre-entry danger check:** a strip on the desk warns about BTC direction, open interest and crowding across exchanges before you enter.
 - **Training archive:** finished trades are kept with what happened after the exit, and can be exported for training. Journal adds a Pattern Edge view and a dataset quality check.
@@ -20,6 +22,8 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
 ### Fixes
 
+- **Liquidation price:** the trade maths and the trade card now count the maintenance margin, like the paper account. At 100x they put it 1% away instead of 0.5%.
+- **Yesterday's volume profile:** the AI's read compared yesterday's last price with the value area and called it the price now. It uses the newest candle.
 - **Indicators read by the AI:** seventeen studies that gave wrong or non-standard values now follow the usual formulas, such as historical volatility, Connors RSI, Mass Index and ZigZag.
 - **Levels on cheap coins:** Fibonacci levels the AI reads keep enough decimals on coins under $10. The detector results tool gives readable counts and percentages.
 - **Chart summary in a full analysis:** the model now sees whether volume is rising or falling. It always read "flat". Highs, lows and swings of coins under $1 keep their decimals (0.12345 was cut to 0.123).

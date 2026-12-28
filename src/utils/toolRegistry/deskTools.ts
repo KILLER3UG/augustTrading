@@ -84,6 +84,7 @@ export const DESK_TOOLS: readonly ToolRegistryEntry[] = [
         deskGrant: true, stateful: true,
     },
     { name: 'paper_account', label: 'paper account', kind: 'read', activity: 'Reading paper account', deskGrant: true },
+    { name: 'paper_watch', label: 'live trade watch', kind: 'read', activity: 'Watching live paper trades', deskGrant: true, stateful: true },
     { name: 'paper_order', label: 'paper order', kind: 'write', activity: 'Placing paper order', deskGrant: true, stateful: true },
     { name: 'profile_list', label: 'list profiles', kind: 'read', activity: 'Listing profiles', deskGrant: true },
     { name: 'profile_create', label: 'create profile', kind: 'write', activity: 'Creating profile', deskGrant: true, stateful: true },

@@ -7,7 +7,7 @@ import { getAllUsernames } from '../infrastructure/dbService';
 import { getActiveUsername } from '../../utils/activeUser';
 import type { PaperAccount, PaperOrderInput } from './paperCore';
 import type { PaperFundingFrame } from './paperFundingCharge';
-import type { PaperTick } from './paperTick';
+import type { PaperTick, PaperTickOptions } from './paperTick';
 import type { PaperLiveFrame } from '../trade/futuresStreams';
 import { catchUpMissedPaperCandles } from './paperCandleCatchup';
 
@@ -17,7 +17,7 @@ export interface MultiProfileSweepDeps {
     syncWs: (symbols: Set<string>) => void;
     liveTick: (symbol: string, nowMs: number, preferWs: boolean) => Promise<PaperTick | null>;
     readFunding?: (symbol: string) => Promise<PaperFundingFrame[]>;
-    evaluateTick: (symbol: string, tick: Omit<PaperTick, 'symbol'>, username: string, opts: { captureLiveIndicators: boolean }) => Promise<unknown>;
+    evaluateTick: (symbol: string, tick: Omit<PaperTick, 'symbol'>, username: string, opts: PaperTickOptions) => Promise<unknown>;
     sweepInvalidations: (account: PaperAccount, submitClose: (inp: PaperOrderInput) => Promise<unknown>) => Promise<unknown>;
     submitOrder: (inp: PaperOrderInput, username: string) => Promise<unknown>;
     /** Set false in unit tests that stub only live ticks without network candles. */
@@ -30,7 +30,7 @@ export interface MultiProfileWsDeps {
     readFunding: (symbol: string) => Promise<PaperFundingFrame[]>;
     consumeFrame: (symbol: string) => PaperLiveFrame | null;
     toTick: (frame: PaperLiveFrame, nowMs: number, fundingFrames: PaperFundingFrame[]) => Omit<PaperTick, 'symbol'>;
-    evaluateTick: (symbol: string, tick: Omit<PaperTick, 'symbol'>, username: string, opts: { captureLiveIndicators: boolean }) => Promise<unknown>;
+    evaluateTick: (symbol: string, tick: Omit<PaperTick, 'symbol'>, username: string, opts: PaperTickOptions) => Promise<unknown>;
 }
 
 /** All profile names that exist on disk plus the currently active user. */
@@ -58,7 +58,8 @@ export const sweepAllProfilePaperAccounts = async (deps: MultiProfileSweepDeps):
         for (const s of symbols) allSymbols.add(s);
     }
 
-    deps.syncWs(allSymbols);
+    // BTC too, so that a sudden BTC move against a trade is seen (`paperTradeWatchCore.ts`).
+    deps.syncWs(allSymbols.size > 0 ? new Set([...allSymbols, 'BTCUSDT']) : allSymbols);
     if (allSymbols.size === 0) return;
 
     // First the candles missed while the app was closed or offline.
@@ -105,7 +106,7 @@ export const evaluateCutFrameForAllProfiles = async (
         getAccount: (username: string) => Promise<PaperAccount>;
         readFunding: (symbol: string) => Promise<PaperFundingFrame[]>;
         toTick: (frame: PaperLiveFrame, nowMs: number, fundingFrames: PaperFundingFrame[]) => Omit<PaperTick, 'symbol'>;
-        evaluateTick: (symbol: string, tick: Omit<PaperTick, 'symbol'>, username: string, opts: { captureLiveIndicators: boolean }) => Promise<unknown>;
+        evaluateTick: (symbol: string, tick: Omit<PaperTick, 'symbol'>, username: string, opts: PaperTickOptions) => Promise<unknown>;
         captureLiveIndicators: boolean;
     },
 ): Promise<void> => {

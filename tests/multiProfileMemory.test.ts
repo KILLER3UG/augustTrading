@@ -7,7 +7,8 @@ import {
     setupAgentProfile,
 } from '../src/services/infrastructure/profileDirectory';
 import { getUserProfile, saveUserProfile } from '../src/services/infrastructure/dbService';
-import { getPaperAccount, updatePaperConfigForUser } from '../src/services/paper/PaperBrokerService';
+import { getPaperAccount, submitPaperOrder, updatePaperConfigForUser } from '../src/services/paper/PaperBrokerService';
+import { DEFAULT_PRE_TRADE_HOOKS_SETTINGS, evaluatePreTradeHooks } from '../src/services/paper/preTradeHooksCore';
 import { handleAgentRequest } from '../src/services/infrastructure/agentBridgeService';
 import { executeDeskTool } from '../src/services/analysis/deskTools/executor';
 import { mergeProfileTrades } from '../src/hooks/useMultiProfileTrades';
@@ -665,5 +666,61 @@ describe('multi-profile directory & scoped/global memory', () => {
         assert.equal(realOnlyRes.ok, true);
         const realBody = JSON.parse(realOnlyRes.content);
         assert.equal(realBody.strategyEdges.decidedTrades, 0);
+    });
+
+    it('pre-trade hooks act as advisory baseline signals when override_gates is true while mechanical safety still refuses', async () => {
+        const blocked = evaluatePreTradeHooks({
+            hooks: { ...DEFAULT_PRE_TRADE_HOOKS_SETTINGS, blockChopBreakout: true },
+            positions: [],
+            equityUsd: 10_000,
+            candidate: { symbol: 'ETHUSDT', side: 'long', riskPct: 1, thesis: 'momentum breakout' },
+            regime: 'chop:tight',
+        });
+        assert.equal(blocked.ok, false);
+        assert.ok(blocked.reason?.includes('override_gates: true'));
+
+        const advisory = evaluatePreTradeHooks({
+            hooks: { ...DEFAULT_PRE_TRADE_HOOKS_SETTINGS, blockChopBreakout: true },
+            positions: [],
+            equityUsd: 10_000,
+            candidate: { symbol: 'ETHUSDT', side: 'long', riskPct: 1, thesis: 'independent tape read' },
+            regime: 'chop:tight',
+            overrideGates: true,
+        });
+        assert.equal(advisory.ok, true);
+        assert.equal(advisory.advisorySignals.length, 1);
+        assert.ok(advisory.advisorySignals[0].includes('advisory gate signal'));
+
+        // End-to-end submitPaperOrder with override_gates: true executes past chop_breakout hook
+        const user = 'advisory-gate-user';
+        await updatePaperConfigForUser({ enabled: true, maxLeverage: 10 }, user);
+        const receipt = await submitPaperOrder({
+            action: 'open_limit', symbol: 'ETHUSDT', side: 'long',
+            risk_pct: 1, leverage: 5, entry_price: 1550, stop_loss: 1500, take_profits: [1650],
+            thesis: 'Independent order-flow read overrides baseline chop gate',
+            override_gates: true,
+        }, {
+            username: user,
+            nowMs: 1_798_427_900_000,
+            knownSymbol: async () => true,
+            quoteProvider: async () => ({ quote: { bestBid: 1560, bestAsk: 1560.5, last: 1560.2 }, mark: 1560.2, fundingRate: 0, fundingFrames: [] }),
+            preTradeHooks: { ...DEFAULT_PRE_TRADE_HOOKS_SETTINGS, blockChopBreakout: true },
+            regime: 'chop:tight',
+        });
+        assert.equal(receipt.ok, true, receipt.reason);
+        assert.ok(receipt.message?.includes('advisory gate signal'));
+
+        // Mechanical safety (inverted stop) STILL refuses even when override_gates is true
+        const inverted = await submitPaperOrder({
+            action: 'open_limit', symbol: 'ETHUSDT', side: 'long',
+            risk_pct: 1, leverage: 5, entry_price: 1550, stop_loss: 1600, take_profits: [1650],
+            override_gates: true,
+        }, {
+            username: user,
+            nowMs: 1_798_427_901_000,
+            knownSymbol: async () => true,
+            quoteProvider: async () => ({ quote: { bestBid: 1560, bestAsk: 1560.5, last: 1560.2 }, mark: 1560.2, fundingRate: 0, fundingFrames: [] }),
+        });
+        assert.equal(inverted.ok, false);
     });
 });

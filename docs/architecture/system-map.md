@@ -1173,6 +1173,12 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   memory then go there. `desk_settings_write` reaches more settings than `settings_update`, for any
   profile, under the same rules (`src/services/analysis/deskTools/handlers/deskSettings/traderOnlySettings.ts` ›
   `whyTraderOnly`). August's own AI cannot use it.
+- **Watching paper trades.** Every live price and order of a paper account goes to
+  `src/services/paper/paperTradeWatchBus.ts` › `ingestPaperWatchTick`, which finds the events worth telling.
+  `paper_watch` waits for the next one. August's background model reviews them too
+  (`src/services/paper/paperTradeSupervisor.ts` › `evaluateTradeSupervisorEvent`): on paper only, and it can
+  never move a stop further away. The trader switches it in the Live watch tab, and an agent with full access
+  through `paper_watch`.
 - **Any chat.** `desk_state` lists the desk chats, the saved conversations and the bots;
   `desk.read` returns a chat as the trader sees it (`src/services/trade/savedChats.ts` ›
   `wholeChat`). `desk.ask` goes to the chat on screen, or opens the `chat`, `bot` or `newChat` it

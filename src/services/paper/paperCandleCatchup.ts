@@ -11,7 +11,7 @@ import type { Kline } from '../../types/message';
 import { fetchFuturesOHLCVFromTime } from '../analysis/MarketDataService';
 import type { PaperAccount, PaperPosition } from './paperCore';
 import type { PaperFundingFrame } from './paperFundingCharge';
-import type { PaperTick } from './paperTick';
+import type { PaperTick, PaperTickOptions } from './paperTick';
 import { readPaperFunding } from './paperFunding';
 
 const ONE_MIN_MS = 60_000;
@@ -41,7 +41,7 @@ export interface CandleCatchupDeps {
         symbol: string,
         tick: Omit<PaperTick, 'symbol'>,
         username: string,
-        opts: { captureLiveIndicators: boolean },
+        opts: PaperTickOptions,
     ) => Promise<unknown>;
 }
 
@@ -148,7 +148,7 @@ export const catchUpMissedPaperCandles = async (
                         ...(fundingFrames.length > 0 ? { fundingFrames } : {}),
                     },
                     username,
-                    { captureLiveIndicators: false },
+                    { captureLiveIndicators: false, skipWatchBus: true },
                 );
                 replayedBars += 1;
                 if (bar.closeMs > maxClose) maxClose = bar.closeMs;

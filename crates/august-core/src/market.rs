@@ -346,6 +346,21 @@ pub struct TradeMathRead {
     pub atr: Option<f64>,
 }
 
+/// Share of the position value that must stay as margin (0.5%). An exchange sets its own for each coin and size, so the
+/// real liquidation can be closer.
+const MAINTENANCE_MARGIN_RATE: f64 = 0.005;
+
+/// The leverage a position can really have: whole numbers from 1 to 125.
+fn isolated_leverage(leverage: f64) -> f64 {
+    leverage.floor().clamp(1.0, 125.0)
+}
+
+/// How far the price can move against an isolated position before it is liquidated, as a fraction of the entry price.
+/// Twin of `isolatedLiquidationMove` in `src/utils/liquidation.ts`: change both.
+fn isolated_liquidation_move(leverage: f64) -> f64 {
+    1.0 / isolated_leverage(leverage) - MAINTENANCE_MARGIN_RATE
+}
+
 /// The trade's arithmetic as a tool (`tradeMathCore.computeTradeMath`).
 pub fn compute_trade_math(input: &TradeMathInput, candles: &[Kline]) -> Option<TradeMathRead> {
     let (entry, stop_loss) = (input.entry, input.stop_loss);
@@ -435,20 +450,20 @@ pub fn compute_trade_math(input: &TradeMathInput, candles: &[Kline]) -> Option<T
         }
     };
 
-    // Liquidation: the isolated approximation, named. MMR ignored.
     let leverage = input.leverage.unwrap_or(10.0);
     let liquidation = if leverage > 0.0 {
-        let is_long = input.direction.is_long();
-        let liq = if is_long {
-            entry * (1.0 - 1.0 / leverage)
+        let move_to_liquidation = isolated_liquidation_move(leverage);
+        let liq = if input.direction.is_long() {
+            entry * (1.0 - move_to_liquidation)
         } else {
-            entry * (1.0 + 1.0 / leverage)
+            entry * (1.0 + move_to_liquidation)
         };
         Some(LiquidationRead {
             price: to_precision(liq, 8),
             model: format!(
-                "isolated-margin approximation (1/{}, maintenance margin ignored)",
-                format_js_number(leverage)
+                "isolated-margin estimate (1/{} less {}% maintenance margin)",
+                format_js_number(isolated_leverage(leverage)),
+                format_js_number(MAINTENANCE_MARGIN_RATE * 100.0)
             ),
             distance_atr: match atr {
                 Some(a) if a > 0.0 => Some(to_precision((entry - liq).abs() / a, 4)),

@@ -42,6 +42,12 @@ export interface PaperTick {
     markPrices?: Readonly<Record<string, number>>;
 }
 
+/** For the account that saves the update, not for the maths here. */
+export interface PaperTickOptions {
+    captureLiveIndicators: boolean;
+    skipWatchBus?: boolean;
+}
+
 export interface PaperTickOutcome {
     account: PaperAccount;
     events: PaperEvent[];

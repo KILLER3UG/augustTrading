@@ -270,6 +270,7 @@ const ARGUMENT_RULES: Readonly<Record<string, ArgumentRules>> = {
             ['closePct', 'close_pct'],
             ['profitFade', 'profit_fade'],
             ['candleInvalidation', 'candle_invalidation'],
+            ['overrideGates', 'override_gates'],
         ],
         numbers: ['entry_price', 'stop_loss', 'risk_pct', 'notional_usd', 'leverage', 'close_pct'],
         numberLists: ['take_profits'],
