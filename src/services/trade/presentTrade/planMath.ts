@@ -92,16 +92,16 @@ const defaultPresentTradeMathDeps: PresentTradeMathDeps = {
     },
     getCandles: async symbol => {
         try {
-            const { fetchRecentForTools } = await import('../../analysis/marketTools');
-            return await withTimeout(fetchRecentForTools(symbol, '15m', 100).catch(() => []), []);
+            const { fetchRecentCandles } = await import('../../analysis/marketTools');
+            return await withTimeout(fetchRecentCandles(symbol, '15m', 100).catch(() => []), []);
         } catch {
             return [];
         }
     },
     getTrapCandles: async symbol => {
         try {
-            const { fetchRecentForTools } = await import('../../analysis/marketTools');
-            return await withTimeout(fetchRecentForTools(symbol, '1h', 200).catch(() => []), []);
+            const { fetchRecentCandles } = await import('../../analysis/marketTools');
+            return await withTimeout(fetchRecentCandles(symbol, '1h', 200).catch(() => []), []);
         } catch {
             return [];
         }

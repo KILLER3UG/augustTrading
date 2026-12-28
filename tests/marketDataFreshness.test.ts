@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketData/binanceFetch';
 import { fetchFuturesOHLCV } from '../src/services/analysis/MarketDataService';
-import { fetchRecentForTools } from '../src/services/analysis/marketTools';
+import { fetchRecentCandles } from '../src/services/analysis/marketTools';
 import { journalStreak } from '../src/services/trade/amtSnapshotTool';
 import { TradeOutcome } from '../src/types/enums';
 import type { LoggedTrade } from '../src/types/trade';
@@ -51,7 +51,7 @@ describe('market data freshness', () => {
             reads += 1;
             return new Response(JSON.stringify([row(BAR_OPEN - HALF_HOUR, 100), row(BAR_OPEN, price)]), { status: 200 });
         });
-        const closes = async (): Promise<number[]> => (await fetchRecentForTools('SOLUSDT', '30m', 2)).map(c => c.close);
+        const closes = async (): Promise<number[]> => (await fetchRecentCandles('SOLUSDT', '30m', 2)).map(c => c.close);
 
         assert.deepEqual(await closes(), [100], 'ten seconds before the close, the newest bar is still open');
         mock.timers.tick(5_000);
@@ -74,7 +74,7 @@ describe('market data freshness', () => {
             return new Response(JSON.stringify([row(BAR_OPEN - HALF_HOUR, 100), row(BAR_OPEN, reads === 1 ? 101 : 108)]), { status: 200 });
         });
         await fetchFuturesOHLCV('SOLUSDT', '30m', 2);
-        const closes = (await fetchRecentForTools('SOLUSDT', '30m', 2)).map(c => c.close);
+        const closes = (await fetchRecentCandles('SOLUSDT', '30m', 2)).map(c => c.close);
         assert.deepEqual(closes, [100, 108]);
     });
 });

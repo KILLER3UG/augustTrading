@@ -80,7 +80,7 @@ export const tradeRecordTools: DeskToolHandlers = {
     async meta_label(call, context, fallback) {
         // meta_label needs the coin's 1h tape for the regime read.
         const sym = asSymbol(call.arguments.coin ?? call.arguments.symbol, fallback);
-        const candles = await (await importMarketTools()).fetchRecentForTools(sym, '1h', 120).catch(() => [] as Kline[]);
+        const candles = await (await importMarketTools()).fetchRecentCandles(sym, '1h', 120).catch(() => [] as Kline[]);
         const tps = Array.isArray(call.arguments.take_profits)
             ? call.arguments.take_profits.map((t: unknown) => Number(t)).filter((t: number) => Number.isFinite(t))
             : [];
