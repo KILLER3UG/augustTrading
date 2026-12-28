@@ -5,7 +5,7 @@ import { htfPhaseAgreement } from '../../../utils/htfPhase';
 import { detectChartPatterns } from '../../../utils/patternDetection';
 import { premiumDiscountAcross } from '../../market/structure/rangePosition';
 import { buildSmcStructureRead } from '../../market/structure/structureRead';
-import { getSessionContext } from '../../infrastructure/SessionService';
+import { getSessionContext } from '../../market/tradingSession';
 import { scanCandlePatterns } from '../candlePatterns/scanCandlePatterns';
 import {
     fetchCompleteMarketSnapshot, fetchDerivativesData, fetchOrderBookDepth, fetchRecentLiquidations,

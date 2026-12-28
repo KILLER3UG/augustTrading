@@ -1,12 +1,12 @@
 /**
  * When a trading day begins, for a market that never closes. All market tools use this:
  * - The day is the UTC day.
- * - The sessions Asia, London and New York are those of `SessionService`, with summer time.
+ * - The sessions Asia, London and New York are those of `tradingSession.ts`, with summer time.
  * - The initial balance is the first 60 minutes of the day.
  * - The week starts on Monday 00:00 UTC, the month on its first UTC day.
  */
 
-import { getEffectiveSessions } from '../infrastructure/SessionService';
+import { getEffectiveSessions } from './tradingSession';
 
 export const UTC_DAY_MS = 86_400_000;
 const UTC_HOUR_MS = 3_600_000;

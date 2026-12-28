@@ -1,7 +1,7 @@
 /**
  * Shared market-data contract for the August harness.
  *
- * Keep this list in one place. Prompt text, GateKeeper, and hybrid payloads
+ * Keep this list in one place. Prompt text, the market gate and hybrid payloads
  * must describe the same data or models will reason about timeframes they did
  * not actually receive.
  */

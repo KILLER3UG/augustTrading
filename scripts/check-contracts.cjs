@@ -6474,7 +6474,7 @@ const checkStoreBounds = async () => {
             && Object.keys(afterLegacy).length === cd.MAX_COINS_PER_SESSION_DRAWINGS,
             JSON.stringify({ coins: Object.keys(afterLegacy).length }));
 
-        const tf = loadModule('src/services/tools/toolForge.ts');
+        const tf = loadModule('src/services/tools/forgedTools/forgedToolStore.ts');
         for (let i = 0; i <= tf.MAX_FORGED_TOOLS + 2; i++) {
             tf.proposeForgedTool({ name: `Contract Tool ${i}`, description: 'contract', parameters: {}, urlTemplate: `https://example.com/${i}` }, 'contract');
         }

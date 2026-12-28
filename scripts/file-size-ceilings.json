@@ -12,8 +12,5 @@
   "src/components/trade/TradeChatPanel.tsx": 572,
   "src/hooks/useUserProfileLoader.ts": 541,
   "src/services/analysis/marketTools.ts": 2169,
-  "src/services/infrastructure/SessionService.ts": 499,
-  "src/services/tools/toolForge.ts": 482,
-  "src/services/trade/chatTurnRunner.ts": 553,
-  "src/services/validation/GateKeeperService.ts": 499
+  "src/services/trade/chatTurnRunner.ts": 553
 }

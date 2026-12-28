@@ -1,7 +1,4 @@
-/**
- * Common English command/stop words excluded from symbol detection.
- * Shared by the GateKeeper symbol scan and the learning-context coin detection.
- */
+/** Words in capitals that are never the name of a coin. */
 export const COMMON_WORDS = [
     'ANALYZE', 'CHECK', 'LOOK', 'REVIEW', 'SHOW', 'TELL', 'GIVE',
     'WHAT', 'HOW', 'WHEN', 'WHERE', 'SHOULD', 'COULD', 'WOULD',

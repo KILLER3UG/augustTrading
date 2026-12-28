@@ -260,7 +260,7 @@ test('curated MEMORY.md mutations from the Dream and the review serialize on one
 });
 
 test('a forged tool refuses shared-policy private ranges and trailing-dot localhost', async () => {
-    const { validateProposal } = await import('../src/services/tools/toolForge');
+    const { validateProposal } = await import('../src/services/tools/forgedTools/proposalRules');
     const base = { name: 'probe', description: 'reads a public endpoint', parameters: {}, method: 'GET' as const };
     for (const host of ['100.64.0.1', '198.18.0.1', 'localhost.']) {
         const verdict = validateProposal({ ...base, urlTemplate: `https://${host}/api/data` });

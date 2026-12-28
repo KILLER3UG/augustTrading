@@ -14,7 +14,7 @@ import { parseConviction } from '../../utils/convictionScale';
 import { DESK_TOOL_NAMES } from '../../utils/toolKinds';
 import { getUserProfile } from '../infrastructure/dbService';
 import { filterTradesBySimulationMode } from '../tracking/paperExecution';
-import type { GateInput } from '../validation/GateKeeperService';
+import type { GateInput } from '../validation/marketGate';
 import { appendSignalEvent, readSignals, signalEndedAt } from './signalLedger';
 import { normalizeCoin } from './signalMarketData';
 import { signalProtectionVerdict } from './signalProtections';
@@ -270,11 +270,11 @@ export const shadowGate = async (
 ): Promise<void> => {
     let gate: SignalGateShadow;
     try {
-        const { fetchGateInputData, runProgrammaticGate } = await import('../validation/GateKeeperService');
+        const { fetchGateInput, runMarketGate } = await import('../validation/marketGate');
         const history = filterTradesBySimulationMode(deps.history ?? await loadTradeLog(user), 'real');
-        const gateInput = await (deps.fetchInput ?? fetchGateInputData)(signal.coin, history);
+        const gateInput = await (deps.fetchInput ?? fetchGateInput)(signal.coin, history);
         if (gateInput) {
-            const { pass, confidenceCap, reason } = runProgrammaticGate(gateInput);
+            const { pass, confidenceCap, reason } = runMarketGate(gateInput);
             gate = { status: pass ? 'pass' : 'refused', at: Date.now(), confidenceCap, reason };
         } else {
             gate = { status: 'unavailable', at: Date.now(), reason: 'market data fetch returned nothing' };

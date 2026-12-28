@@ -1,4 +1,4 @@
-import { proposeForgedTool } from '../../../tools/toolForge';
+import { proposeForgedTool } from '../../../tools/forgedTools/forgedToolStore';
 import { rejectedResult } from '../toolResults';
 import { asString } from '../internal';
 import type { DeskToolHandlers } from '../types';

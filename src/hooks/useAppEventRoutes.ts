@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { AppSurface } from './useSurface';
 import type { useToastActions } from '../components/shared/Toast';
-import { FORGED_PROPOSAL_EVENT } from '../services/tools/toolForge';
+import { FORGED_PROPOSAL_EVENT } from '../services/tools/forgedTools/forgedToolStore';
 import { AMENDMENT_EVENT } from '../services/learning/memoryAmendments';
 
 /**

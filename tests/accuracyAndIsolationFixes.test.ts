@@ -122,7 +122,7 @@ describe('B2 - signed MAE triggers the regime-trap detections', () => {
 });
 
 describe('B3 - shadowGate sends real history to the programmatic gate', () => {
-    it('the second fetchGateInputData argument contains only real rows', async () => {
+    it('the second fetchGateInput argument contains only real rows', async () => {
         let seen = null as { symbol: string; history: unknown[] } | null;
         await shadowGate(
             {

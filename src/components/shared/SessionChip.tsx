@@ -8,7 +8,7 @@ import { ActivityIcon } from './Icons';
 import {
     getSessionContext, getAllSessionsStatus,
     SessionContext, SessionStatus,
-} from '../../services/infrastructure/SessionService';
+} from '../../services/market/tradingSession';
 
 /** The short names on the button. In an overlap both are named; outside all sessions it shows when the next one opens. */
 const SESSION_CHIP_LABEL: Record<SessionContext['currentSession'], string> = {

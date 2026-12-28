@@ -3,7 +3,7 @@ import { getHarnessSettings } from '../../../utils/harnessSettings';
 import { isVisionModel } from '../../../utils/modelUtils';
 import { intersectGoalPolicy, isBlockedInPlanMode, type SeatToolGrant } from '../../../utils/toolKinds';
 import { resolveEffectivePromptProfile } from '../../../constants/prompts/tradingKernel';
-import { confirmedForgedToolDefinitions } from '../../tools/toolForge';
+import { confirmedForgedToolDefinitions } from '../../tools/forgedTools/callForgedTool';
 import { CHART_ACTION_TOOL_DEFS } from './toolSchemas/chartToolSchemas';
 import { PANEL_MAIL_TOOLS } from '../PanelMailbox';
 import { DESK_TOOL_DEFINITIONS, buildDeskToolCatalogue, initialChartActionNamesFor, initialDeskToolNamesFor, loadableDeskToolNamesFor, turnOneMcpToolNamesFor, withQuantEngineSetting } from './definitions';

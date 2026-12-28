@@ -5,7 +5,14 @@
 
 import React from 'react';
 import { Check, Trash2, Ban } from '../shared/Icons';
-import { ForgedTool, loadForgedTools, approveForgedTool, retireForgedTool, deleteForgedTool, forgedToolStats, FORGED_PROPOSAL_EVENT } from '../../services/tools/toolForge';
+import {
+    approveForgedTool,
+    deleteForgedTool,
+    FORGED_PROPOSAL_EVENT,
+    loadForgedTools,
+    retireForgedTool,
+} from '../../services/tools/forgedTools/forgedToolStore';
+import type { ForgedTool } from '../../services/tools/forgedTools/types';
 import { toneClass, TONE } from '../../utils/runStatus';
 
 const StatusBadge: React.FC<{ tool: ForgedTool }> = ({ tool }) => {
@@ -20,6 +27,8 @@ const StatusBadge: React.FC<{ tool: ForgedTool }> = ({ tool }) => {
         </span>
     );
 };
+
+const successPercent = ({ uses, successes }: ForgedTool): number => (uses > 0 ? Math.round(successes / uses * 100) : 0);
 
 /** Are the lists the same? loadForgedTools returns a new list each time, so compare id, state and use. */
 const sameTools = (a: ForgedTool[], b: ForgedTool[]): boolean =>
@@ -75,60 +84,57 @@ export const ToolForgeManager: React.FC = () => {
                     No forged tools yet. Models propose one by calling <code className="text-zinc-400">forge_tool</code> when the desk lacks a lookup they need.
                 </p>
             )}
-            {tools.map(tool => {
-                const stats = forgedToolStats(tool.id);
-                return (
-                    <div
-                        key={tool.id}
-                        className="rounded-control border border-hairline bg-surface-panel/40 p-3"
-                        data-testid={`forged-tool-${tool.id}`}
-                    >
-                        <div className="flex items-center gap-2">
-                            <code className="text-ui-sm font-semibold text-zinc-200">{tool.id}</code>
-                            <StatusBadge tool={tool} />
-                            {tool.status === 'confirmed' && (
-                                <span className="ml-auto shrink-0 text-ui-xs text-zinc-500">
-                                    {stats.uses} calls · {Math.round(stats.successRate * 100)}% ok
-                                </span>
-                            )}
-                        </div>
-                        <p className="mt-1 text-ui-dense leading-snug text-zinc-400">{tool.proposal.description}</p>
-                        <p className="mt-1 truncate text-ui-xs text-zinc-600" title={`${tool.proposal.method ?? 'GET'} ${tool.proposal.urlTemplate}${tool.proposal.extractPath ? ` → ${tool.proposal.extractPath}` : ''}`}>
-                            {tool.proposal.method ?? 'GET'} {tool.proposal.urlTemplate}
-                            {tool.proposal.extractPath ? ` → ${tool.proposal.extractPath}` : ''}
-                        </p>
-                        <div className="mt-2 flex items-center gap-2">
-                            {tool.status === 'candidate' && (
-                                <button
-                                    type="button"
-                                    onClick={() => act(() => approveForgedTool(tool.id))}
-                                    data-testid={`approve-forged-${tool.id}`}
-                                    className="flex items-center gap-1 rounded-control border border-hairline px-2 py-1 text-ui-dense font-semibold text-zinc-200 hover:bg-zinc-800"
-                                >
-                                    <Check className="h-3 w-3" aria-hidden="true" /> Approve network access
-                                </button>
-                            )}
-                            {tool.status === 'confirmed' && (
-                                <button
-                                    type="button"
-                                    onClick={() => act(() => retireForgedTool(tool.id))}
-                                    className="flex items-center gap-1 rounded-control px-2 py-1 text-ui-dense text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
-                                >
-                                    <Ban className="h-3 w-3" aria-hidden="true" /> Retire
-                                </button>
-                            )}
+            {tools.map(tool => (
+                <div
+                    key={tool.id}
+                    className="rounded-control border border-hairline bg-surface-panel/40 p-3"
+                    data-testid={`forged-tool-${tool.id}`}
+                >
+                    <div className="flex items-center gap-2">
+                        <code className="text-ui-sm font-semibold text-zinc-200">{tool.id}</code>
+                        <StatusBadge tool={tool} />
+                        {tool.status === 'confirmed' && (
+                            <span className="ml-auto shrink-0 text-ui-xs text-zinc-500">
+                                {tool.uses} calls · {successPercent(tool)}% ok
+                            </span>
+                        )}
+                    </div>
+                    <p className="mt-1 text-ui-dense leading-snug text-zinc-400">{tool.proposal.description}</p>
+                    <p className="mt-1 truncate text-ui-xs text-zinc-600" title={`${tool.proposal.method ?? 'GET'} ${tool.proposal.urlTemplate}${tool.proposal.extractPath ? ` → ${tool.proposal.extractPath}` : ''}`}>
+                        {tool.proposal.method ?? 'GET'} {tool.proposal.urlTemplate}
+                        {tool.proposal.extractPath ? ` → ${tool.proposal.extractPath}` : ''}
+                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                        {tool.status === 'candidate' && (
                             <button
                                 type="button"
-                                onClick={() => act(() => deleteForgedTool(tool.id))}
-                                aria-label={`Delete ${tool.id}`}
-                                className={`ml-auto rounded-control p-1 text-zinc-600 hover:bg-zinc-800 ${TONE.negative.hoverSoftText}`}
+                                onClick={() => act(() => approveForgedTool(tool.id))}
+                                data-testid={`approve-forged-${tool.id}`}
+                                className="flex items-center gap-1 rounded-control border border-hairline px-2 py-1 text-ui-dense font-semibold text-zinc-200 hover:bg-zinc-800"
                             >
-                                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                <Check className="h-3 w-3" aria-hidden="true" /> Approve network access
                             </button>
-                        </div>
+                        )}
+                        {tool.status === 'confirmed' && (
+                            <button
+                                type="button"
+                                onClick={() => act(() => retireForgedTool(tool.id))}
+                                className="flex items-center gap-1 rounded-control px-2 py-1 text-ui-dense text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                            >
+                                <Ban className="h-3 w-3" aria-hidden="true" /> Retire
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => act(() => deleteForgedTool(tool.id))}
+                            aria-label={`Delete ${tool.id}`}
+                            className={`ml-auto rounded-control p-1 text-zinc-600 hover:bg-zinc-800 ${TONE.negative.hoverSoftText}`}
+                        >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        </button>
                     </div>
-                );
-            })}
+                </div>
+            ))}
         </div>
     );
 };
