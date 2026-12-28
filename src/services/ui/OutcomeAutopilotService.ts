@@ -11,7 +11,8 @@ import type { TradeAnalysis } from '../../types';
 import { getActiveUsername } from '../../utils/activeUser';
 import { LEGACY_LEVERAGE } from '../../utils/conversationUtils';
 import { devLog } from '../../utils/devLog';
-import { extractSymbolFromAnalysis, verifyHistoricalOutcome } from './AutoCaptureService';
+import { symbolOfPlan } from '../analysis/marketData/symbolFromText';
+import { checkPastOutcome } from '../backtesting/pastOutcome';
 import { HandledPlans } from './autopilotHandled';
 import { isPlanExpired, resolutionFor, type AutopilotPlan, type AutopilotResolution } from './autopilotResolution';
 import { PriceAlertService } from './PriceAlertService';
@@ -32,7 +33,7 @@ type Listener = (messageId: string, resolution: AutopilotResolution) => void;
 type TickListener = (messageId: string, price: number, previousPrice?: number) => void;
 
 const followPrices = (analysis: TradeAnalysis): (() => void) | undefined => {
-    const symbol = extractSymbolFromAnalysis(analysis);
+    const symbol = symbolOfPlan(analysis);
     return symbol ? PriceAlertService.acquireSymbol(symbol) : undefined;
 };
 
@@ -119,7 +120,7 @@ class OutcomeAutopilotServiceClass {
     }
 
     private updateRegistration(registration: Registration, plan: AutopilotPlan): void {
-        const isSameCoin = extractSymbolFromAnalysis(registration.analysis) === extractSymbolFromAnalysis(plan.analysis);
+        const isSameCoin = symbolOfPlan(registration.analysis) === symbolOfPlan(plan.analysis);
         Object.assign(registration, plan);
         if (isSameCoin) return;
         registration.releasePrices?.();
@@ -240,14 +241,14 @@ class OutcomeAutopilotServiceClass {
 
     private async check(registration: Registration): Promise<void> {
         const { messageId, analysis, registeredAt } = registration;
-        const symbol = extractSymbolFromAnalysis(analysis);
+        const symbol = symbolOfPlan(analysis);
         if (!symbol) return this.unregister(messageId);
 
-        const result = await verifyHistoricalOutcome(
-            analysis, symbol, analysis.createdAt || registeredAt, undefined, { excludeFormingCandle: false },
+        const result = await checkPastOutcome(
+            analysis, symbol, analysis.createdAt || registeredAt, { excludeFormingCandle: false },
         );
         const isTooOld = Date.now() - new Date(registeredAt).getTime() > MAX_WATCH_MS;
-        if (!result.verified && result.outcome === 'INSUFFICIENT_DATA') {
+        if (result.outcome === 'NO_DATA') {
             if (isTooOld || isPlanExpired(analysis)) this.giveUp(messageId, 'there were no candles to check');
             return;
         }

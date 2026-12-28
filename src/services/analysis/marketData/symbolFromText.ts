@@ -1,4 +1,6 @@
-/** Finds the coin a message is about. */
+/** Finds the coin a message or a plan is about. */
+
+import { normalizeSymbol } from './symbols';
 
 const COMMON_COINS = [
     'BTC', 'ETH', 'BNB', 'SOL', 'XRP', 'DOGE', 'ADA', 'AVAX', 'DOT', 'MATIC', 'LINK', 'ATOM',
@@ -32,6 +34,13 @@ export const extractSymbolFromPrompt = (prompt: string): string | null => {
         if (word && !NOT_COINS.has(word)) return `${word}USDT`;
     }
     return null;
+};
+
+/** The trading pair of a plan, or null when the plan names no coin. */
+export const symbolOfPlan = ({ coinName }: { coinName?: string }): string | null => {
+    const coin = coinName?.toUpperCase().trim();
+    // Without a plain "USD" at the end: `normalizeSymbol` would make BTCUSDUSDT of BTCUSD.
+    return coin ? normalizeSymbol(coin.endsWith('USD') ? coin.slice(0, -3) : coin) : null;
 };
 
 /** The coin of the first text that names one. */
