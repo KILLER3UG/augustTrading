@@ -2,7 +2,7 @@
 
 import { getActiveUsername } from '../../../utils/activeUser';
 import { computeNEffective } from '../../analysis/journalTools';
-import { MIN_HOLDOUT_SAMPLE } from '../../selfMod/harnessOptimization';
+import { MIN_HOLDOUT_SAMPLE } from '../../selfMod/promptRevision/types';
 import { readSignals, signalEndedAt } from '../../signals/signalLedger';
 import { resolveProvenance, type ProvenanceInput } from '../rejectedFingerprints';
 import type { SkillManageUndoSnapshot } from './manageSkill';

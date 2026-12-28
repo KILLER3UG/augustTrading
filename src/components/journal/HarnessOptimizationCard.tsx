@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Undo2 } from '../shared/Icons';
 import {
-    approveHarnessRevision, dismissHarnessRevision, loadHarnessOptimizationState,
-    revertHarnessRevision, rollbackToParent, rankParents,
-    HOLDOUT_MIN_FILLS,
-    type HarnessOptimizationState,
-} from '../../services/selfMod/harnessOptimization';
+    approvePromptRevision, dismissPromptRevision, revertPromptRevision, rollbackToVersion,
+} from '../../services/selfMod/promptRevision/decisions';
+import { rankVersions } from '../../services/selfMod/promptRevision/measure';
+import { loadPromptRevisions } from '../../services/selfMod/promptRevision/store';
+import { HOLDOUT_MIN_FILLS, type PromptRevisionState } from '../../services/selfMod/promptRevision/types';
 import { getSelfModMode } from '../../services/selfMod/SelfModificationService';
 
 /**
@@ -15,7 +15,7 @@ import { getSelfModMode } from '../../services/selfMod/SelfModificationService';
  * those colours are for trades.
  */
 export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ username }) => {
-    const [state, setState] = useState<HarnessOptimizationState | null>(null);
+    const [state, setState] = useState<PromptRevisionState | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
     useEffect(() => {
         aliveRef.current.value = true;
         let alive = true;
-        void loadHarnessOptimizationState(username).then(s => {
+        void loadPromptRevisions(username).then(s => {
             if (alive) setState(s);
         });
         return () => {
@@ -41,7 +41,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
             .then(res => {
                 if (!res.ok) setError(res.error ?? 'the change was refused');
                 else if (okNote) setNotice(okNote);
-                return loadHarnessOptimizationState(username);
+                return loadPromptRevisions(username);
             })
             .then(s => { if (aliveRef.current.value) setState(s); })
             .catch(e => setError(e instanceof Error ? e.message : String(e)))
@@ -49,7 +49,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
     }, [username]);
 
     const pool = state?.parentPool ?? [];
-    const ranked = rankParents(pool);
+    const ranked = rankVersions(pool);
     const bestParent = ranked[0] ?? null;
     const p = state?.proposal;
     if (!p && pool.length === 0) return null;
@@ -128,7 +128,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
                                 type="button"
                                 data-testid="harness-opt-approve"
                                 disabled={busy}
-                                onClick={() => act(() => approveHarnessRevision(username))}
+                                onClick={() => act(() => approvePromptRevision(username))}
                                 className="rounded-control bg-zinc-100 px-3.5 py-1.5 text-ui-dense font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-50"
                             >
                                 Approve & apply
@@ -137,7 +137,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
                                 type="button"
                                 data-testid="harness-opt-dismiss"
                                 disabled={busy}
-                                onClick={() => act(() => dismissHarnessRevision(username))}
+                                onClick={() => act(() => dismissPromptRevision(username))}
                                 className="rounded-control border border-hairline px-3.5 py-1.5 text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800 disabled:opacity-50"
                             >
                                 Dismiss
@@ -165,7 +165,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
                                 type="button"
                                 data-testid="harness-opt-revert"
                                 disabled={busy}
-                                onClick={() => act(() => revertHarnessRevision(username))}
+                                onClick={() => act(() => revertPromptRevision(username))}
                                 className="mt-2 flex items-center gap-1.5 rounded-control border border-hairline px-3 py-1.5 text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800 disabled:opacity-50"
                             >
                                 <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -199,7 +199,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
                             type="button"
                             data-testid="harness-opt-rollback"
                             disabled={busy}
-                            onClick={() => act(() => rollbackToParent(username), `Rolled back to the ${bestParent.kind} parent (${deltaLabel(bestParent.deltaPp)}).`)}
+                            onClick={() => act(() => rollbackToVersion(username), `Rolled back to the ${bestParent.kind} parent (${deltaLabel(bestParent.deltaPp)}).`)}
                             className="mt-2.5 flex items-center gap-1.5 rounded-control border border-hairline px-3 py-1.5 text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800 disabled:opacity-50"
                         >
                             <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />

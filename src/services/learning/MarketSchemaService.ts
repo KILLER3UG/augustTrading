@@ -3,7 +3,7 @@
  * regime words, and what made past trades on this coin lose. August writes the files; the model reads them first.
  */
 
-import { LoggedTrade, TradeOutcome } from '../../types';
+import { LoggedTrade, TradeOutcome, type MemoryFile } from '../../types';
 import { baseOf } from '../../utils/symbol';
 import { upsertHarnessFileUnlocked } from './notebook/notebookFiles';
 import { findFolderByName, getMemoryFiles } from './notebook/notebookState';
@@ -89,18 +89,24 @@ export const buildMarketSchemaContent = (coin: string, facts: MarketSchemaFacts)
     return text();
 };
 
-/** Empty when the coin has no file or the trader turned it off. "BTC" also finds "BTCUSDT.md". */
-export const readMarketSchema = (coin: string): string => {
-    const wanted = cleanName(coin);
+/** "btc" also finds "BTCUSDT.md". */
+export const findMarketSchemaFile = (coin: string): MemoryFile | undefined => {
+    const wanted = cleanName(coin).toUpperCase();
     const folder = wanted ? findFolderByName(MARKET_SCHEMA_FOLDER) : undefined;
-    if (!folder) return '';
+    if (!folder) return undefined;
     const files = getMemoryFiles().files
         .filter(f => f.folderId === folder.id)
-        .map(file => ({ file, name: cleanName(file.name.replace(/\.md$/i, '')) }));
+        .map(file => ({ file, name: cleanName(file.name.replace(/\.md$/i, '')).toUpperCase() }));
     const match = files.find(f => f.name === wanted)
         ?? files.find(f => f.name === `${wanted}USDT`)
         ?? files.find(f => f.name.startsWith(wanted));
-    return !match || match.file.enabled === false ? '' : (match.file.content ?? '');
+    return match?.file;
+};
+
+/** Empty when the coin has no file or the trader turned it off. */
+export const readMarketSchema = (coin: string): string => {
+    const file = findMarketSchemaFile(coin);
+    return !file || file.enabled === false ? '' : (file.content ?? '');
 };
 
 /** Reads the traps back out of the saved file. */

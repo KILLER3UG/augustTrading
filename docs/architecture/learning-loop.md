@@ -206,11 +206,10 @@ tally are real-only; a paper diary entry is marked `[SIMULATED]` by
 
 ### 8. The harness-optimization pass (O-150, Meta-RAM upgrade)
 
-`src/services/selfMod/harnessOptimization.ts` › `runHarnessOptimizationPass`
-consolidates evidence in three deterministic map-reduce steps —
-`summarizeResolutions` (per trade), `diagnoseSessions` (per UTC session),
-`consolidateDiagnoses` (cross-session) — and stages AT MOST ONE trader-gated
-proposal at the N ≥ 2 floor. Beyond the placement kinds it can indict the
+`src/services/selfMod/promptRevision/pass.ts` › `runPromptRevisionPass` lists the
+trades of the last 30 days (`listFinishedTrades`), looks for a mistake that
+happened at least twice (`findRepeatedMistakes`), and stages AT MOST ONE proposal
+for the trader. Beyond the placement kinds it can indict the
 memory policy itself: `regime-trap`, `schema-gap` (the pass backfills the
 missing schemas as notebook maintenance) and `recipe-blindspot` (a LOAD recipe
 hitting materially below the window base rate, from the E-5 attribution).
@@ -220,7 +219,7 @@ seat resolves that block through the override store
 revision steers the live turn.
 
 Every approved revision enters a **ranked parent pool** with its measured
-holdout delta; `rankParents` orders by delta and `rollbackToParent` is the
+holdout delta; `rankVersions` orders by delta and `rollbackToVersion` is the
 trader's one tap back to the best prior parent — ledgered with the previous
 text, actor `owner`. The card (`src/components/journal/HarnessOptimizationCard.tsx`)
 prints the diagnosis strip, the evidence and the pool. `check:contracts` pins

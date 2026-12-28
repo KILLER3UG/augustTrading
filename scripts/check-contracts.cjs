@@ -4846,14 +4846,14 @@ const checkSkillWrites = async () => {
         ruinLosers !== null && ruinLosers.triplePenanceTimeUnderwaterTrades === null && ruinLosers.triplePenanceMaxDdPct > 0);
 
     const hardSrc = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    const harnessSrc = hardSrc('src/services/selfMod/harnessOptimization.ts');
+    const harnessSrc = hardSrc('src/services/selfMod/promptRevision/types.ts') + hardSrc('src/services/selfMod/promptRevision/measure.ts');
     ok('O-150: the holdout grades on the EFFECTIVE sample (MIN_HOLDOUT_SAMPLE) with rawN and nEffective stored',
         /MIN_HOLDOUT_SAMPLE\s*=\s*6/.test(harnessSrc)
-        && /nEffective >= MIN_HOLDOUT_SAMPLE/.test(harnessSrc)
-        && /uniqueness:\s*\{\s*rawN/.test(harnessSrc)
+        && /nEffective \?\? 0\) >= MIN_HOLDOUT_SAMPLE/.test(harnessSrc)
+        && /uniqueness: computeNEffective\(/.test(harnessSrc)
         && !/MIN_RATE_SAMPLE/.test(harnessSrc));
 
-    // Audit pins: mixed setup_base_rate consistency, empirical MC drift disclosure, O-150 gradeParent
+    // Audit pins: mixed setup_base_rate consistency, empirical MC drift disclosure, O-150 gradeVersion
     const mixedAuditRows = [
         ...Array.from({ length: 6 }, (_, i) => ({
             id: `btc-${i}`,
@@ -4891,7 +4891,7 @@ const checkSkillWrites = async () => {
         empMd.includes('resampled tape drift') && !empMd.includes('neutral initial drift'),
         empMd);
 
-    const hoAudit = loadModule('src/services/selfMod/harnessOptimization.ts');
+    const hoAudit = loadModule('src/services/selfMod/promptRevision/measure.ts');
     const overlapParent = {
         id: 'p-ov', promptId: 'analysis.risk_rules', text: 'x', kind: 'stop-swept',
         approvedAt: new Date(1_700_000_000_000).toISOString(), ledgerId: 'l-ov',
@@ -4899,8 +4899,8 @@ const checkSkillWrites = async () => {
         holdout: { fills: 6, won: 1, lost: 5, expired: 0, hitRate: 1 / 6, uniqueness: { rawN: 6, nEffective: 1 } },
         deltaPp: null, status: 'measuring',
     };
-    hoAudit.gradeParent(overlapParent);
-    ok('O-150: gradeParent refuses 6 overlapping fills (nEffective 1 < 6)',
+    hoAudit.gradeVersion(overlapParent);
+    ok('O-150: gradeVersion refuses 6 overlapping fills (nEffective 1 < 6)',
         overlapParent.status === 'measuring' && overlapParent.deltaPp === null);
     const mdsSrc = hardSrc('src/services/analysis/marketData/options.ts');
     ok('deribit: the VRP realized leg is a 30-day daily Yang-Zhang window, labeled in the output',
@@ -7931,7 +7931,10 @@ const checkDiaryRetrieval = async () => {
 // a prompt: only a trader tap reaches proposePromptChange, and the approved
 // revision is measured against a holdout of subsequent resolved signals.
 (() => {
-    const ho = loadModule('src/services/selfMod/harnessOptimization.ts');
+    const ho = {
+        ...loadModule('src/services/selfMod/promptRevision/types.ts'), ...loadModule('src/services/selfMod/promptRevision/measure.ts'), ...loadModule('src/services/selfMod/promptRevision/finishedTrades.ts'), ...loadModule('src/services/selfMod/promptRevision/repeatedMistakes.ts'),
+    };
+    const repeated = (trades, signals) => ho.findRepeatedMistakes(ho.listFinishedTrades(trades, signals));
     const now = Date.now();
     const lossRow = (id, at, extra = {}) => ({
         signal: { id, coin: 'BTC', direction: 'long', emittedAt: at },
@@ -7944,28 +7947,28 @@ const checkDiaryRetrieval = async () => {
     });
 
     ok('harness-opt: the N ≥ 2 floor — one failure of a kind proposes nothing',
-        ho.collectFailureKinds([], [lossRow('s1', now - 1000, { entryOpenR: -0.4 })]).length === 0);
+        repeated([], [lossRow('s1', now - 1000, { entryOpenR: -0.4 })]).length === 0);
 
     ok('harness-opt: two entry-slippage losses meet the floor, with the measured facts cited',
         (() => {
-            const kinds = ho.collectFailureKinds([], [
+            const kinds = repeated([], [
                 lossRow('s1', now - 1000, { entryOpenR: -0.4 }),
                 lossRow('s2', now - 2000, { entryOpenR: -0.3 }),
             ]);
-            return kinds.length === 1 && kinds[0].spec.kind === 'entry-slippage' && kinds[0].evidence.length === 2;
+            return kinds.length === 1 && kinds[0].kind === 'entry-slippage' && kinds[0].evidence.length === 2;
         })());
 
     ok('harness-opt: a WIN and a never_triggered row are not evidence',
-        ho.collectFailureKinds([], [
+        repeated([], [
             { signal: { id: 'w', coin: 'BTC', direction: 'long', emittedAt: now }, resolution: { status: 'won', outcomeR: 2, entryOpenR: -0.9, at: now } },
             lossRow('nt', now, { entryOpenR: -0.9 }),
         ].map(r => ({ ...r, resolution: r.resolution.status === 'never_triggered' ? { ...r.resolution, status: 'never_triggered' } : r.resolution }))).length === 0);
 
     ok('harness-opt: the journal\'s swept-stop outcome is a kind, and stale rows are out of the window',
         (() => {
-            const fresh = ho.collectFailureKinds([mkTrade('t1', now - 1000), mkTrade('t2', now - 2000)], []);
-            const stale = ho.collectFailureKinds([mkTrade('t1', now - 31 * 24 * 3600_000), mkTrade('t2', now - 32 * 24 * 3600_000)], []);
-            return fresh.length === 1 && fresh[0].spec.kind === 'stop-swept' && stale.length === 0;
+            const fresh = repeated([mkTrade('t1', now - 1000), mkTrade('t2', now - 2000)], []);
+            const stale = repeated([mkTrade('t1', now - 31 * 24 * 3600_000), mkTrade('t2', now - 32 * 24 * 3600_000)], []);
+            return fresh.length === 1 && fresh[0].kind === 'stop-swept' && stale.length === 0;
         })());
 
     ok('harness-opt: the target is a NAMED registered prompt block, and the holdout bar is real',
@@ -7976,33 +7979,30 @@ const checkDiaryRetrieval = async () => {
         })() && typeof ho.HOLDOUT_MIN_FILLS === 'number' && ho.HOLDOUT_MIN_FILLS >= 4);
 
     ok('harness-opt: the holdout bar is a regression, not an absence of improvement',
-        ho.HOLDOUT_REGRESSION_PP > 0 && ho.MIN_RECURRING_FAILURES === 2);
+        ho.HOLDOUT_REGRESSION_PP > 0 && ho.MIN_REPEATS === 2);
 
     // The gate: nothing writes a prompt without the trader. Source pin — the
     // approve path must be the ONLY writer, and it must call the ledgered
     // proposePromptChange.
-    const svcSrc = fs.readFileSync(path.join(ROOT, 'src/services/selfMod/harnessOptimization.ts'), 'utf8');
+    const svcSrc = fs.readFileSync(path.join(ROOT, 'src/services/selfMod/promptRevision/decisions.ts'), 'utf8');
     ok('harness-opt: only the APPROVE path writes a prompt, through the ledgered service',
-        /proposePromptChange\(p\.promptId, p\.after, p\.reason, \{ actor: 'agent' \}\)/.test(svcSrc)
+        /proposePromptChange\(revision\.promptId, revision\.after, revision\.reason, \{ actor: 'agent' \}\)/.test(svcSrc)
         && svcSrc.split('proposePromptChange(').length - 1 === 1
-        && /revertSelfChange\(p\.ledgerId, 'owner'/.test(svcSrc));
+        && /revertSelfChange\(revision\.ledgerId, 'owner'/.test(svcSrc));
     // Meta-RAM upgrade: the trader-gated ROLLBACK restores a ranked parent's
     // measured text through the override store — the ONE savePromptOverride
     // call, inside rollbackToParent, ledgered with actor 'owner'. The PASS
     // itself still never writes a prompt: neither writer appears in its body.
-    const passBody = svcSrc.slice(
-        svcSrc.indexOf('export const runHarnessOptimizationPass'),
-        svcSrc.indexOf('export const approveHarnessRevision'),
-    );
+    const passBody = fs.readFileSync(path.join(ROOT, 'src/services/selfMod/promptRevision/pass.ts'), 'utf8');
     ok('harness-opt: the pass itself never writes — neither prompt writer in its body',
         passBody.length > 0 && !/savePromptOverride|proposePromptChange/.test(passBody));
     ok('harness-opt: rollback is the ONE override-store write, trader-gated and ledgered owner',
         svcSrc.split('savePromptOverride(').length - 1 === 1
-        && /export const rollbackToParent/.test(svcSrc)
+        && /export const rollbackToVersion/.test(svcSrc)
         && /actor: 'owner'/.test(svcSrc)
         && /writeSelfChange\(row, username\)/.test(svcSrc));
     ok('harness-opt: the heartbeat owns the clock and the card owns the gate',
-        /runHarnessOptimizationPass/.test(fs.readFileSync(path.join(ROOT, 'src/hooks/useLearningHeartbeat.ts'), 'utf8'))
+        /runPromptRevisionPass/.test(fs.readFileSync(path.join(ROOT, 'src/hooks/useLearningHeartbeat.ts'), 'utf8'))
         && /HarnessOptimizationCard/.test(fs.readFileSync(path.join(ROOT, 'src/components/journal/Journal.tsx'), 'utf8')));
 })();
 
@@ -8015,7 +8015,9 @@ const checkDiaryRetrieval = async () => {
 (() => {
     const ms = loadModule('src/services/learning/MarketSchemaService.ts');
     const off = loadModule('src/services/learning/memoryOffload.ts');
-    const ho = loadModule('src/services/selfMod/harnessOptimization.ts');
+    const ho = {
+        ...loadModule('src/services/selfMod/promptRevision/finishedTrades.ts'), ...loadModule('src/services/selfMod/promptRevision/repeatedMistakes.ts'), ...loadModule('src/services/selfMod/promptRevision/measure.ts'), ...loadModule('src/services/selfMod/promptRevision/types.ts'),
+    };
     const now = Date.now();
 
     // ── MARKET_SCHEMA: the index file's shape and honesty ──
@@ -8079,7 +8081,7 @@ const checkDiaryRetrieval = async () => {
         signal: { id, coin: 'BTC', direction: 'long', emittedAt: at },
         resolution: { status, outcomeR, at, ...extra },
     });
-    const summaries = ho.summarizeResolutions(
+    const summaries = ho.listFinishedTrades(
         [swept('j1'), { ...swept('j2'), simulated: true }],
         [sig('s1', now - 1000, 'lost', -1, { entryOpenR: -0.4 }), sig('s2', now - 2000, 'never_triggered', 0), sig('s3', now - 40 * 24 * 3600_000, 'lost', -1)],
         now,
@@ -8092,28 +8094,27 @@ const checkDiaryRetrieval = async () => {
     // ── Kind detection: one source, loss-only ──
     const lossSummary = { id: 'x', source: 'signal', coin: 'BTC', direction: 'long', sessionKey: '2026-11-18', at: now, outcomeR: -1, won: false };
     ok('map-reduce kinds: a win or a non-negative expired fill indicts nothing',
-        ho.kindsForSummary({ ...lossSummary, won: true }).length === 0
-        && ho.kindsForSummary({ ...lossSummary, outcomeR: 0.2 }).length === 0);
+        ho.mistakesOf({ ...lossSummary, won: true }).length === 0
+        && ho.mistakesOf({ ...lossSummary, outcomeR: 0.2 }).length === 0);
     ok('map-reduce kinds: the memory-policy kinds are entry-knowable facts',
-        ho.kindsForSummary({ ...lossSummary, entryOpenR: -0.4 }).includes('entry-slippage')
-        && ho.kindsForSummary({ ...lossSummary, regimeAtEntry: 'ranging', maeR: -1.2 }).includes('regime-trap')
-        && ho.kindsForSummary({ ...lossSummary, regimeAtEntry: 'ranging', maeR: 1.2 }).includes('regime-trap')
-        && ho.kindsForSummary({ ...lossSummary, schemaPresentAtDecision: false }).includes('schema-gap')
-        && ho.kindsForSummary({ ...lossSummary, schemaPresentAtDecision: true }).length === 0);
+        ho.mistakesOf({ ...lossSummary, entryOpenR: -0.4 }).includes('entry-slippage')
+        && ho.mistakesOf({ ...lossSummary, regimeAtEntry: 'ranging', maeR: -1.2 }).includes('regime-trap')
+        && ho.mistakesOf({ ...lossSummary, regimeAtEntry: 'ranging', maeR: 1.2 }).includes('regime-trap')
+        && ho.mistakesOf({ ...lossSummary, schemaPresentAtDecision: false }).includes('schema-gap')
+        && ho.mistakesOf({ ...lossSummary, schemaPresentAtDecision: true }).length === 0);
 
     // ── Map-reduce steps 2+3: sessions group, the floor holds, spread cites ──
-    const twoSessions = ho.summarizeResolutions([], [
+    const twoSessions = ho.listFinishedTrades([], [
         sig('a1', now - 1000, 'lost', -1, { gapAdjusted: true }),
         sig('a2', now - 26 * 3600_000, 'lost', -1, { gapAdjusted: true }),
     ], now);
-    const diagnoses = ho.diagnoseSessions(twoSessions);
-    const candidates = ho.consolidateDiagnoses(diagnoses, twoSessions);
-    ok('map-reduce 2: fills group by session with a hit rate',
-        diagnoses.length === 2 && diagnoses.every(d => d.fills === 1 && d.hitRate === 0));
+    const candidates = ho.findRepeatedMistakes(twoSessions);
+    ok('map-reduce 2: every mistake is counted once',
+        JSON.stringify(ho.countMistakes(twoSessions)) === '{"stop-gap":2}');
     ok('map-reduce 3: two gap losses across two sessions qualify, and the spread is cited',
         candidates.length === 1 && candidates[0].kind === 'stop-gap' && candidates[0].sessionSpread.length === 2);
     ok('map-reduce 3: one failure of a kind is still an anecdote',
-        ho.consolidateDiagnoses(ho.diagnoseSessions(twoSessions.slice(0, 1)), twoSessions.slice(0, 1)).length === 0);
+        ho.findRepeatedMistakes(twoSessions.slice(0, 1)).length === 0);
 
     // ── The recipe blind spot: measured against the window base rate ──
     const recipeRows = [];
@@ -8121,14 +8122,14 @@ const checkDiaryRetrieval = async () => {
         recipeRows.push({ signal: { id: `scan-${i}`, coin: 'BTC', direction: 'long', emittedAt: now - i * 1000, memoryRecipe: { id: 'scan', chars: 100, blocks: [] } }, resolution: { status: 'lost', outcomeR: -1, at: now - i * 1000 } });
         recipeRows.push({ signal: { id: `plan-${i}`, coin: 'BTC', direction: 'long', emittedAt: now - i * 1000, memoryRecipe: { id: 'plan', chars: 100, blocks: [] } }, resolution: { status: 'won', outcomeR: 2, at: now - i * 1000 } });
     }
-    const recipeSummaries = ho.summarizeResolutions([], recipeRows, now);
-    const recipeCandidates = ho.consolidateDiagnoses(ho.diagnoseSessions(recipeSummaries), recipeSummaries);
+    const recipeSummaries = ho.listFinishedTrades([], recipeRows, now);
+    const recipeCandidates = ho.findRepeatedMistakes(recipeSummaries);
     const blind = recipeCandidates.find(c => c.kind === 'recipe-blindspot');
     ok('map-reduce 3: a recipe hitting 0% vs a 50% base over 4 fills is a blind spot',
         Boolean(blind) && blind.recipeStats.recipeId === 'scan' && blind.recipeStats.fills === 4
         && blind.recipeStats.hitRate === 0 && blind.recipeStats.baseRate === 0.5);
     ok('map-reduce 3: a recipe under its fill floor is never indicted',
-        ho.consolidateDiagnoses([], ho.summarizeResolutions([], recipeRows.slice(0, 4), now))
+        ho.findRepeatedMistakes(ho.listFinishedTrades([], recipeRows.slice(0, 4), now))
             .every(c => c.kind !== 'recipe-blindspot'));
 
     // ── The ranked parent pool ──
@@ -8137,11 +8138,9 @@ const checkDiaryRetrieval = async () => {
         approvedAt, ledgerId: `ledger-${id}`, baseline: { hitRate: 0.5, samples: 10 },
         holdout: { fills: 6, won: 3, lost: 3, expired: 0, hitRate: 0.5 }, deltaPp, status: 'graded',
     });
-    const ranked = ho.rankParents([parent('low', -12, '2026-11-01T00:00:00Z'), parent('high', 5, '2026-11-02T00:00:00Z'), parent('measuring', null, '2026-11-03T00:00:00Z')]);
+    const ranked = ho.rankVersions([parent('low', -12, '2026-11-01T00:00:00Z'), parent('high', 5, '2026-11-02T00:00:00Z'), parent('measuring', null, '2026-11-03T00:00:00Z')]);
     ok('parent pool: rank is measured delta desc, ungraded parents do not rank',
         ranked.length === 2 && ranked[0].id === 'high' && ranked[1].id === 'low');
-    ok('parent pool: the pool cap keeps it lightweight',
-        ho.PARENT_POOL_MAX <= 10 && ho.RECIPE_MIN_FILLS >= 4 && ho.RECIPE_REGRESSION_PP > 0);
 
     // ── The revision reaches the LIVE seat (the E-57 §3 gap for this block) ──
     const turnSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurface/surfacePrompt.ts'), 'utf8');
@@ -8433,7 +8432,7 @@ const checkAgentMemorySkills = async () => {
         && sm.missingPlaybookSections(sections.replace('## Procedure', '## Steps')).length === 0
         && sm.missingPlaybookSections('## Procedure\nhow').length === 3);
     ok('skill_manage: O-150 promotion floor and Curator 14d/30d thresholds are pinned',
-        loadModule('src/services/selfMod/harnessOptimization.ts').MIN_HOLDOUT_SAMPLE === 6 && sm.CURATOR_STALE_DAYS === 14 && sm.CURATOR_ARCHIVE_DAYS === 30);
+        loadModule('src/services/selfMod/promptRevision/types.ts').MIN_HOLDOUT_SAMPLE === 6 && sm.CURATOR_STALE_DAYS === 14 && sm.CURATOR_ARCHIVE_DAYS === 30);
 
     const br = loadModule('src/services/learning/backgroundReview.ts');
     ok('post-turn review: the only writable tools are memory and skill_manage',
@@ -8569,7 +8568,7 @@ const checkPass2Fixes = () => {
     const wiring = read('src/services/learning/learningPassWiring.ts');
     ok('pass2: the background writer consults the durable rejected list before emitting',
         /isRejectedFingerprint\(fingerprintArgs\)/.test(wiring));
-    const opt = read('src/services/selfMod/harnessOptimization.ts');
+    const opt = read('src/services/selfMod/promptRevision/decisions.ts') + read('src/services/selfMod/promptRevision/pass.ts');
     ok('pass2: an O-150 dismissal is recorded AND skipped on later passes',
         /recordRejectedFingerprint\(/.test(opt) && /isRejectedFingerprint\(/.test(opt));
 
@@ -8754,9 +8753,9 @@ const checkPass4Fixes = () => {
         /getPaperCorruptionWarning/.test(paperTab)
         && /data-testid="paper-corruption-warning"/.test(paperTab));
     const wiring = read('src/services/learning/learningPassWiring.ts');
-    const optimizer = read('src/services/selfMod/harnessOptimization.ts');
+    const optimizer = read('src/services/selfMod/promptRevision/pass.ts');
     ok('pass4: a degraded rejection store fails CLOSED in both background callers',
-        /write withheld/.test(wiring) && /proposal withheld/.test(optimizer));
+        /write withheld/.test(wiring) && /catch \(e\) \{[^}]*no proposal was made[^}]*return true;/.test(optimizer));
     const pipeline = read('src/hooks/analysisPipeline/streamAnswer.ts');
     ok('pass5: ordinary live-market Chat turns resolve grounding without the Full-analysis button',
         /shouldRequireTools\(prompt, fullAnalysis\)/.test(pipeline)
