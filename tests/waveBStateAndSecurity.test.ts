@@ -86,7 +86,7 @@ test('active conversation pointer: profile wins, legacy cache is a one-time migr
 });
 
 const require = createRequire(import.meta.url);
-const policy = require('../shared/providerRequestPolicy.cjs') as {
+const policy = require('../shared/providerAddress.cjs') as {
     isPrivateOrReservedIp: (ip: string) => boolean;
     assertSafeResolvedUrl: (
         url: string,

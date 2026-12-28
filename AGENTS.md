@@ -116,7 +116,9 @@ src-tauri/                        the Tauri desktop shell (commands, updater, bu
 crates/                           august-core (pure logic), august-runtime (store, provider wire,
                                   agent bridge, MCP host), august-cli (august-cli + august-mcp exes)
 agentClient/                      the shipped agent signal skill (`skills/august-signal/SKILL.md`)
-shared/providerRequestPolicy.cjs  the ONE JS wire policy: renderer + Vite proxy (Rust port: august-core › policy)
+shared/providerAddress.cjs        which hosts and URLs may be called: renderer + Vite proxy (Rust port: august-core › policy)
+shared/providerRequestPolicy.cjs  Gemini's thinking and the fixed request values (same Rust port)
+shared/reasoningFields.cjs        where each gateway puts a model's reasoning
 shared/claudeRequestPolicy.cjs    its Claude half: thinking, effort, temperature, prompt cache (same Rust port)
 shared/anthropicMessages.cjs      chat history and tools ↔ Anthropic's shape (Rust port: august-core › anthropic_messages)
 scripts/                          gates, probes, dev instruments

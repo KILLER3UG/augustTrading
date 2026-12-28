@@ -2,7 +2,7 @@
  * Finds LM Studio and Ollama on this computer or in the home network and adds them as providers. For Ollama it can also
  * download models; LM Studio does that itself. It looks for the local entries in `PROVIDER_PRESETS`.
  */
-import { isLocalBaseUrl } from '../../../shared/providerRequestPolicy.cjs';
+import { isLocalBaseUrl } from '../../../shared/providerAddress.cjs';
 import { discoverProviderModelCatalog } from './discovery/discoverModels';
 import { PROVIDER_PRESETS, type ProviderPresetDef } from './catalog/presets';
 import type { ProviderConfig } from '../../types/provider';

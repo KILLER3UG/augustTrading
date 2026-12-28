@@ -1,14 +1,10 @@
-import { isPrivateOrLoopbackHost } from '../../shared/providerRequestPolicy.cjs';
+import { isPrivateOrLoopbackHost } from '../../shared/providerAddress.cjs';
 
 type ProviderUrlValidation =
     | { valid: true; normalizedUrl: string }
     | { valid: false; message: string };
 
-// The host policy (loopback + RFC1918 + link-local HTTP exemption) lives in
-// shared/providerRequestPolicy.cjs — the single source consumed by the
-// renderer, the vite dev proxy, and the Electron main process alike. This
-// module is the UX layer on top of it: normalization + the per-rule error
-// messages the Settings forms display.
+// shared/providerAddress.cjs decides which hosts are allowed. This file adds the messages that the Settings forms show.
 
 export const ALLOWED_LOCAL_CLI_URLS = new Set<string>([
     'cli://claude',

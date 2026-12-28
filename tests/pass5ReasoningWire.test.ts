@@ -7,7 +7,11 @@ import {
 } from '../src/services/providers/reasoningControls';
 import { createThinkingStreamGate } from '../src/utils/thinkingSplit';
 import { createBrowserSseParser, readWireBody, reasoningPreambleMessages, unstreamedReasoningTail } from '../src/services/providers/GenericProviderService';
-import { extractReasoningPayload, requestReasoningSideChannel, splitChatContentPayload } from '../shared/providerRequestPolicy.cjs';
+import {
+    extractReasoningPayload,
+    requestReasoningSideChannel,
+    splitChatContentPayload,
+} from '../shared/reasoningFields.cjs';
 import { CHAT_SURFACE_SYSTEM_PROMPT, REASONING_CHANNEL_PROMPT } from '../src/constants/prompts/chatPrompts';
 import { TRADE_CHAT_SYSTEM_PROMPT } from '../src/services/trade/tradeChatContext';
 

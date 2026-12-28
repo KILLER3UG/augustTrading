@@ -1,5 +1,5 @@
 import { ProviderConfig } from '../types/provider';
-import { isLocalBaseUrl } from '../../shared/providerRequestPolicy.cjs';
+import { isLocalBaseUrl } from '../../shared/providerAddress.cjs';
 import { ALLOWED_LOCAL_CLI_URLS } from './providerUrlValidation';
 
 /**

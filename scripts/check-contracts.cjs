@@ -2258,7 +2258,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // a filter sees it: `[::ffff:127.0.0.1]` arrives as `[::ffff:7f00:1]`.
     // A filter that matched the hostname STRING with dotted-quad regexes
     // therefore classified loopback and cloud-metadata hosts as public ones.
-    const policy = require(path.join(ROOT, 'shared/providerRequestPolicy.cjs'));
+    const policy = require(path.join(ROOT, 'shared/providerAddress.cjs'));
     ok('host policy: an IPv4-mapped loopback is loopback',
         policy.isPrivateOrLoopbackHost('[::ffff:7f00:1]')
         && policy.isPrivateOrLoopbackHost('[::ffff:127.0.0.1]'));
@@ -8897,7 +8897,7 @@ const checkPass5Fixes = () => {
         tradeChatContext.TRADE_CHAT_SYSTEM_PROMPT.includes(chatPrompts.REASONING_CHANNEL_PROMPT)
         && /think before calling them as well/.test(chatPrompts.REASONING_CHANNEL_PROMPT));
 
-    const policy = require(path.join(ROOT, 'shared/providerRequestPolicy.cjs'));
+    const policy = require(path.join(ROOT, 'shared/reasoningFields.cjs'));
     const rc = loadModule('src/services/providers/reasoningControls.ts');
     const generic = { id: 'custom-generic', baseUrl: 'https://custom.example/v1', apiFormat: 'chat_completions', selectedModel: 'ernie-5.5-fl' };
     const genericParams = {};

@@ -1,6 +1,7 @@
 //! The rules for requests to AI providers: which addresses are allowed, how a base URL is cleaned
-//! up, and which thinking fields a model gets. Twin of `shared/providerRequestPolicy.cjs` and
-//! `shared/claudeRequestPolicy.cjs`: change both, error texts included.
+//! up, and which thinking fields a model gets. Twin of `shared/providerAddress.cjs`,
+//! `shared/providerRequestPolicy.cjs` and `shared/claudeRequestPolicy.cjs`: change both, error
+//! texts included.
 //!
 //! [`assert_safe_resolved_url`] gets the DNS lookup from its caller, so this file does no network
 //! calls.

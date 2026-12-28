@@ -1,9 +1,9 @@
 /** Asks a provider for its list of models and returns the raw answer. */
 
+import { normalizeProviderUrl } from '../../../../shared/providerAddress.cjs';
 import {
     ANTHROPIC_API_VERSION,
     DEV_PROVIDER_PROXY_PATH,
-    normalizeProviderUrl,
     PROVIDER_DISCOVERY_TIMEOUT_MS,
 } from '../../../../shared/providerRequestPolicy.cjs';
 import type { ApiFormat } from '../../../types/provider';

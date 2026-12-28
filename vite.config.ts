@@ -14,22 +14,26 @@ import {
 } from './src/utils/googleGeminiFormat';
 import { modelListUrls } from './src/utils/modelListRequest';
 import {
-  geminiThinkingParams,
-  isLocalBaseUrl,
-  normalizeProviderUrl,
-  fetchFollowingSafeRedirects,
-  assertSafeResolvedUrl,
-  extractReasoningFields,
-  mergeReasoningParts,
-  splitChatContentPayload,
-  isEventStreamResponse,
-  requestReasoningSideChannel,
-  ANTHROPIC_API_VERSION,
-  DEV_PROVIDER_PROXY_PATH,
-  PROVIDER_REQUEST_TIMEOUT_MS,
-  PROVIDER_STREAM_TIMEOUT_MS,
-  PROVIDER_DISCOVERY_TIMEOUT_MS,
+    isLocalBaseUrl,
+    normalizeProviderUrl,
+    fetchFollowingSafeRedirects,
+    assertSafeResolvedUrl,
+} from './shared/providerAddress.cjs';
+import {
+    geminiThinkingParams,
+    ANTHROPIC_API_VERSION,
+    DEV_PROVIDER_PROXY_PATH,
+    PROVIDER_REQUEST_TIMEOUT_MS,
+    PROVIDER_STREAM_TIMEOUT_MS,
+    PROVIDER_DISCOVERY_TIMEOUT_MS,
 } from './shared/providerRequestPolicy.cjs';
+import {
+    extractReasoningFields,
+    mergeReasoningParts,
+    splitChatContentPayload,
+    isEventStreamResponse,
+    requestReasoningSideChannel,
+} from './shared/reasoningFields.cjs';
 import {
   anthropicCachedSystem,
   applyAnthropicCachePolicy,
@@ -39,48 +43,44 @@ import {
 } from './shared/claudeRequestPolicy.cjs';
 import { anthropicConversation } from './shared/anthropicMessages.cjs';
 
-// shared/*.cjs is the single wire-policy source for this dev proxy (Node) AND
-// the bundled renderer (ES import). Node
-// handles the CJS natively (this config's own import above); the browser
-// pipeline cannot execute `module.exports`, so this transform appends the ESM
-// named-export list — the guarded `module.exports = …` assignment in the file
-// then simply no-ops in the browser (where `typeof module === 'undefined'`).
-// Vitest consumes the same file as plain CJS through vite-node's interop, so
-// the module needs no second copy and the three transports ship ONE policy
-// implementation.
-const PROVIDER_POLICY_EXPORTS = [
-  'geminiThinkingParams',
-  'isPrivateOrLoopbackHost',
-  'isLinkLocalHost',
-  'isPrivateOrReservedIp',
-  'hostAddresses',
-  'httpAllowedForHost',
-  'isSafeProviderTargetUrl',
-  'assertSafeResolvedUrl',
-  'fetchFollowingSafeRedirects',
-  'MAX_REDIRECT_HOPS',
-  'isLocalBaseUrl',
-  'normalizeProviderUrl',
-  'GEMINI_THINKING_BUDGETS',
-  'classifyReasoningGateway',
-  'extractReasoningPayload',
-  'extractReasoningFields',
-  'mergeReasoningParts',
-  'splitChatContentPayload',
-  'isEventStreamResponse',
-  'requestReasoningSideChannel',
-  'ANTHROPIC_API_VERSION',
-  'DEV_PROVIDER_PROXY_PATH',
-  'OLLAMA_TAGS_PATH',
-  'GOOGLE_GEMINI_DEFAULT_BASE',
-  'isGoogleGeminiBaseUrl',
-  'PROVIDER_REQUEST_TIMEOUT_MS',
-  'PROVIDER_STREAM_TIMEOUT_MS',
-  'PROVIDER_DISCOVERY_TIMEOUT_MS',
-];
-
+// shared/*.cjs is used by this dev proxy, where Node reads it as it is, and by the app. The browser has no
+// `module.exports`, so sharedProviderPolicyEsmInterop adds these names as ES exports.
 const SHARED_POLICY_EXPORTS: Record<string, string[]> = {
-  '/shared/providerRequestPolicy.cjs': PROVIDER_POLICY_EXPORTS,
+  '/shared/providerAddress.cjs': [
+    'hostAddresses',
+    'isPrivateOrLoopbackHost',
+    'isLinkLocalHost',
+    'isPrivateOrReservedIp',
+    'isSafeProviderTargetUrl',
+    'isLocalBaseUrl',
+    'normalizeProviderUrl',
+    'assertSafeResolvedUrl',
+    'fetchFollowingSafeRedirects',
+    'PROVIDER_URL_PATH_SUFFIXES',
+    'MAX_REDIRECT_HOPS',
+  ],
+  '/shared/providerRequestPolicy.cjs': [
+    'geminiThinkingParams',
+    'geminiThinkingBudget',
+    'GEMINI_THINKING_BUDGETS',
+    'GOOGLE_GEMINI_DEFAULT_BASE',
+    'isGoogleGeminiBaseUrl',
+    'ANTHROPIC_API_VERSION',
+    'DEV_PROVIDER_PROXY_PATH',
+    'OLLAMA_TAGS_PATH',
+    'PROVIDER_REQUEST_TIMEOUT_MS',
+    'PROVIDER_STREAM_TIMEOUT_MS',
+    'PROVIDER_DISCOVERY_TIMEOUT_MS',
+  ],
+  '/shared/reasoningFields.cjs': [
+    'classifyReasoningGateway',
+    'requestReasoningSideChannel',
+    'extractReasoningFields',
+    'extractReasoningPayload',
+    'mergeReasoningParts',
+    'splitChatContentPayload',
+    'isEventStreamResponse',
+  ],
   '/shared/claudeRequestPolicy.cjs': [
     'isExtendedThinkingModel',
     'claudeModelTraits',
