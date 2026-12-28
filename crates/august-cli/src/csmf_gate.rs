@@ -20,259 +20,204 @@ pub const ALLOWED_VETO_CATEGORIES: [&str; 6] = [
     "TOKEN_MIGRATION_HALT",
 ];
 
-fn norm_upper(raw: Option<&str>) -> String {
-    raw.unwrap_or("").trim().to_uppercase()
+fn norm_upper(raw: &Value) -> String {
+    raw.as_str().unwrap_or("").trim().to_uppercase()
 }
 
-fn expected_direction(signal: &str) -> Option<&'static str> {
-    match signal {
-        "LONG_ENTRY" => Some("Long"),
-        "SHORT_ENTRY" => Some("Short"),
-        _ => None,
-    }
-}
-
-fn opposing_direction(dir: &str) -> &'static str {
-    if dir == "Long" { "Short" } else { "Long" }
-}
-
-fn norm_direction(raw: &str) -> Option<&'static str> {
-    match raw.trim().to_ascii_lowercase().as_str() {
+fn norm_direction(raw: &Value) -> Option<&'static str> {
+    match raw.as_str()?.trim().to_ascii_lowercase().as_str() {
         "long" | "buy" => Some("Long"),
         "short" | "sell" => Some("Short"),
         _ => None,
     }
 }
 
+/// A direction as the agent wrote it, for an error text.
+fn shown_direction(raw: &Value) -> &str {
+    raw.as_str().map(str::trim).filter(|text| !text.is_empty()).unwrap_or("unset")
+}
+
+fn null_if_empty(text: &str) -> Value {
+    if text.is_empty() { Value::Null } else { json!(text) }
+}
+
 /// Whether `text` has `symbol` as a whole word, so `OPUSDT` does not match `POPUSDT`. It moves by
 /// whole characters, so non-ASCII text cannot panic.
 fn contains_symbol_token(text: &str, symbol_upper: &str) -> bool {
-    if symbol_upper.is_empty() {
-        return false;
-    }
     let upper = text.to_uppercase();
-    let needle_len = symbol_upper.len();
-    let mut start = 0;
-    while let Some(pos) = upper[start..].find(symbol_upper) {
-        let abs_start = start + pos;
-        let abs_end = abs_start + needle_len;
-        let left_ok = upper[..abs_start]
-            .chars()
-            .next_back()
-            .is_none_or(|c| !c.is_ascii_alphanumeric());
-        let right_ok = upper[abs_end..]
-            .chars()
-            .next()
-            .is_none_or(|c| !c.is_ascii_alphanumeric());
-        if left_ok && right_ok {
-            return true;
-        }
-        let step = upper[abs_start..].chars().next().map_or(1, char::len_utf8);
-        start = abs_start + step;
-    }
-    false
+    let is_edge = |c: Option<char>| c.is_none_or(|c| !c.is_ascii_alphanumeric());
+    upper.char_indices().any(|(at, _)| {
+        upper[at..].strip_prefix(symbol_upper).is_some_and(|after| {
+            is_edge(upper[..at].chars().next_back()) && is_edge(after.chars().next())
+        })
+    })
 }
 
-/// Evaluate a trade proposal or decline against a strictly causal CSMF signal.
-pub fn evaluate_csmf_gate(input: &Value) -> Result<Value, String> {
-    let action = input
-        .get("action")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .unwrap_or("");
+/// The parts of the CSMF signal that the rules use.
+struct Csmf {
+    signal: String,
+    /// The direction of an entry signal, `None` for any other signal.
+    direction: Option<&'static str>,
+    /// The coin to hedge with, empty when the signal names none.
+    hedge: String,
+    rank: Option<u64>,
+}
 
-    let csmf = input.get("csmf").and_then(Value::as_object);
-    let raw_signal = norm_upper(csmf.and_then(|c| c.get("signal")).and_then(Value::as_str));
-    let signal = if raw_signal.is_empty() {
-        "DECLINE_NEUTRAL".to_owned()
-    } else {
-        raw_signal
-    };
-    let hedge_sym = norm_upper(
-        csmf.and_then(|c| {
-            c.get("recommendedHedgeSymbol")
-                .and_then(Value::as_str)
-                .or_else(|| {
-                    c.get("recommended_hedge")
-                        .and_then(|h| h.get("symbol"))
-                        .and_then(Value::as_str)
-                })
-        }),
-    );
-    let rank = csmf.and_then(|c| {
-        c.get("rankInTop30")
-            .and_then(Value::as_u64)
-            .or_else(|| c.get("rank_in_top30").and_then(Value::as_u64))
-    });
-
-    match action {
-        "present_trade" => {
-            let Some(exp_dir) = expected_direction(&signal) else {
-                return Ok(json!({
-                    "ok": false,
-                    "held": true,
-                    "errorCode": "csmf_neutral_gate",
-                    "signal": signal,
-                    "repairHint": format!("Blocked: causal K2-CSMF signal is {signal} (no positive-EV entry edge). Call decline_trade instead."),
-                }));
-            };
-
-            let raw_dir = input.get("direction").and_then(Value::as_str);
-            let dir = raw_dir.and_then(norm_direction);
-            if dir != Some(exp_dir) {
-                let shown = dir.unwrap_or_else(|| {
-                    raw_dir
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or("unset")
-                });
-                let mut out = json!({
-                    "ok": false,
-                    "held": true,
-                    "errorCode": "csmf_direction_mismatch",
-                    "signal": signal,
-                    "expectedDirection": exp_dir,
-                    "repairHint": format!("Blocked: causal K2-CSMF signal is {signal} ({exp_dir}), not {shown}. Align direction and re-run trade_math."),
-                });
-                if let Some(d) = dir {
-                    out["direction"] = json!(d);
-                }
-                return Ok(out);
-            }
-            let dir = exp_dir;
-
-            let exp_hedge_dir = opposing_direction(dir);
-            let hedge_obj = input.get("hedgeLeg").and_then(Value::as_object);
-            let structured_sym = norm_upper(
-                hedge_obj
-                    .and_then(|h| h.get("symbol"))
-                    .and_then(Value::as_str),
-            );
-            let has_direction_key = hedge_obj.is_some_and(|h| h.contains_key("direction"));
-            if let Some(h) = hedge_obj {
-                if !structured_sym.is_empty() || has_direction_key {
-                    let hd_raw = h.get("direction").and_then(Value::as_str);
-                    let hd = hd_raw.and_then(norm_direction);
-                    if hd != Some(exp_hedge_dir) {
-                        let shown = hd_raw
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .unwrap_or("unset");
-                        return Ok(json!({
-                            "ok": false,
-                            "held": true,
-                            "errorCode": "csmf_missing_hedge",
-                            "signal": signal,
-                            "direction": dir,
-                            "expectedDirection": exp_dir,
-                            "requiredHedgeSymbol": if hedge_sym.is_empty() { Value::Null } else { json!(hedge_sym) },
-                            "repairHint": format!("Invalid hedgeLeg direction \"{shown}\": a {dir} trade requires an opposing {exp_hedge_dir} hedge leg."),
-                        }));
-                    }
-                }
-            }
-
-            let structured_match = if !hedge_sym.is_empty() {
-                !structured_sym.is_empty() && structured_sym == hedge_sym
-            } else {
-                !structured_sym.is_empty()
-            };
-
-            if !hedge_sym.is_empty() {
-                let rationale = input.get("rationale").and_then(Value::as_str).unwrap_or("");
-                let rationale_has_hedge = contains_symbol_token(rationale, &hedge_sym);
-                if !structured_match && !rationale_has_hedge {
-                    return Ok(json!({
-                        "ok": false,
-                        "held": true,
-                        "errorCode": "csmf_missing_hedge",
-                        "signal": signal,
-                        "direction": dir,
-                        "expectedDirection": exp_dir,
-                        "requiredHedgeSymbol": hedge_sym,
-                        "repairHint": format!("Market-neutral pair hedge required: attach opposing {exp_hedge_dir} hedgeLeg.symbol=\"{hedge_sym}\" (or cite {hedge_sym} in rationale)."),
-                    }));
-                }
-            }
-
-            let resolved_hedge = if structured_match {
-                json!(structured_sym)
-            } else if !hedge_sym.is_empty() {
-                json!(hedge_sym)
-            } else {
-                Value::Null
-            };
-
-            Ok(json!({
-                "ok": true,
-                "held": false,
-                "gateStatus": "ALIGNED",
-                "signal": signal,
-                "direction": dir,
-                "expectedDirection": exp_dir,
-                "requiredHedgeSymbol": if hedge_sym.is_empty() { Value::Null } else { json!(hedge_sym) },
-                "hedgeSymbol": resolved_hedge,
-                "hedgeStructured": structured_match,
-            }))
+impl Csmf {
+    fn read(csmf: &Value) -> Self {
+        let mut signal = norm_upper(&csmf["signal"]);
+        if signal.is_empty() {
+            signal = "DECLINE_NEUTRAL".into();
         }
-        "decline_trade" => {
-            if let Some(exp_dir) = expected_direction(&signal) {
-                let held_once = input.get("heldOnce").and_then(Value::as_bool).unwrap_or(false);
-                let veto_cat = norm_upper(input.get("vetoCategory").and_then(Value::as_str));
-                let catalyst_reason = input
-                    .get("catalystReason")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .unwrap_or("");
-                let has_hard_catalyst = ALLOWED_VETO_CATEGORIES.contains(&veto_cat.as_str())
-                    && catalyst_reason.chars().count() >= 12;
-
-                if !held_once && !has_hard_catalyst {
-                    let hedge_note = if hedge_sym.is_empty() {
-                        "with a market-neutral hedge".to_owned()
-                    } else {
-                        format!("citing {hedge_sym}")
-                    };
-                    return Ok(json!({
-                        "ok": false,
-                        "held": true,
-                        "errorCode": "csmf_positive_ev_hold",
-                        "signal": signal,
-                        "expectedDirection": exp_dir,
-                        "rankInTop30": rank,
-                        "requiredHedgeSymbol": if hedge_sym.is_empty() { Value::Null } else { json!(hedge_sym) },
-                        "allowedVetoCategories": ALLOWED_VETO_CATEGORIES,
-                        "repairHint": format!(
-                            "Look-Before-You-Leap hold: causal K2-CSMF signal is {signal} ({exp_dir}). Present the paired trade {hedge_note} unless a verified hard catalyst invalidates it."
-                        ),
-                    }));
-                }
-
-                return Ok(json!({
-                    "ok": true,
-                    "held": false,
-                    "gateStatus": if has_hard_catalyst { "HARD_CATALYST_VETO" } else { "DECLINE_AFTER_HOLD" },
-                    "signal": signal,
-                    "expectedDirection": exp_dir,
-                    "vetoCategory": if veto_cat.is_empty() { Value::Null } else { json!(veto_cat) },
-                }));
-            }
-
-            Ok(json!({
-                "ok": true,
-                "held": false,
-                "gateStatus": "NEUTRAL_DECLINED",
-                "signal": signal,
-            }))
+        let hedge = match &csmf["recommendedHedgeSymbol"] {
+            symbol @ Value::String(_) => symbol,
+            _ => &csmf["recommended_hedge"]["symbol"],
+        };
+        Csmf {
+            direction: match signal.as_str() {
+                "LONG_ENTRY" => Some("Long"),
+                "SHORT_ENTRY" => Some("Short"),
+                _ => None,
+            },
+            hedge: norm_upper(hedge),
+            rank: csmf["rankInTop30"].as_u64().or_else(|| csmf["rank_in_top30"].as_u64()),
+            signal,
         }
-        other => Ok(json!({
+    }
+}
+
+/// Checks a trade, or a refusal of one, against the signal.
+pub fn evaluate_csmf_gate(input: &Value) -> Value {
+    let csmf = Csmf::read(&input["csmf"]);
+    match input["action"].as_str().unwrap_or("").trim() {
+        "present_trade" => check_trade(input, &csmf),
+        "decline_trade" => check_decline(input, &csmf),
+        other => json!({
             "ok": false,
             "held": false,
             "errorCode": "invalid_action",
-            "signal": signal,
+            "signal": csmf.signal,
             "repairHint": format!("Unknown action \"{other}\" (expected \"present_trade\" or \"decline_trade\")."),
-        })),
+        }),
     }
+}
+
+fn check_trade(input: &Value, csmf: &Csmf) -> Value {
+    let Csmf { signal, hedge, .. } = csmf;
+    let Some(expected) = csmf.direction else {
+        return json!({
+            "ok": false,
+            "held": true,
+            "errorCode": "csmf_neutral_gate",
+            "signal": signal,
+            "repairHint": format!("Blocked: causal K2-CSMF signal is {signal} (no positive-EV entry edge). Call decline_trade instead."),
+        });
+    };
+
+    let direction = norm_direction(&input["direction"]);
+    if direction != Some(expected) {
+        let shown = direction.unwrap_or_else(|| shown_direction(&input["direction"]));
+        let mut out = json!({
+            "ok": false,
+            "held": true,
+            "errorCode": "csmf_direction_mismatch",
+            "signal": signal,
+            "expectedDirection": expected,
+            "repairHint": format!("Blocked: causal K2-CSMF signal is {signal} ({expected}), not {shown}. Align direction and re-run trade_math."),
+        });
+        if let Some(direction) = direction {
+            out["direction"] = json!(direction);
+        }
+        return out;
+    }
+
+    let opposite = if expected == "Long" { "Short" } else { "Long" };
+    let missing_hedge = |hint: String| {
+        json!({
+            "ok": false,
+            "held": true,
+            "errorCode": "csmf_missing_hedge",
+            "signal": signal,
+            "direction": expected,
+            "expectedDirection": expected,
+            "requiredHedgeSymbol": null_if_empty(hedge),
+            "repairHint": hint,
+        })
+    };
+    let leg = &input["hedgeLeg"];
+    let leg_symbol = norm_upper(&leg["symbol"]);
+    let has_leg = !leg_symbol.is_empty() || leg.get("direction").is_some();
+    if has_leg && norm_direction(&leg["direction"]) != Some(opposite) {
+        let shown = shown_direction(&leg["direction"]);
+        return missing_hedge(format!(
+            "Invalid hedgeLeg direction \"{shown}\": a {expected} trade requires an opposing {opposite} hedge leg."
+        ));
+    }
+    let is_structured = if hedge.is_empty() { !leg_symbol.is_empty() } else { leg_symbol == *hedge };
+    let rationale = input["rationale"].as_str().unwrap_or("");
+    if !hedge.is_empty() && !is_structured && !contains_symbol_token(rationale, hedge) {
+        return missing_hedge(format!(
+            "Market-neutral pair hedge required: attach opposing {opposite} hedgeLeg.symbol=\"{hedge}\" (or cite {hedge} in rationale)."
+        ));
+    }
+
+    json!({
+        "ok": true,
+        "held": false,
+        "gateStatus": "ALIGNED",
+        "signal": signal,
+        "direction": expected,
+        "expectedDirection": expected,
+        "requiredHedgeSymbol": null_if_empty(hedge),
+        "hedgeSymbol": null_if_empty(if is_structured { &leg_symbol } else { hedge }),
+        "hedgeStructured": is_structured,
+    })
+}
+
+fn check_decline(input: &Value, csmf: &Csmf) -> Value {
+    let Csmf { signal, hedge, .. } = csmf;
+    let Some(expected) = csmf.direction else {
+        return json!({
+            "ok": true,
+            "held": false,
+            "gateStatus": "NEUTRAL_DECLINED",
+            "signal": signal,
+        });
+    };
+
+    let veto = norm_upper(&input["vetoCategory"]);
+    let reason = input["catalystReason"].as_str().unwrap_or("").trim();
+    let has_hard_catalyst =
+        ALLOWED_VETO_CATEGORIES.contains(&veto.as_str()) && reason.chars().count() >= 12;
+    if !has_hard_catalyst && input["heldOnce"] != json!(true) {
+        let hedge_note = if hedge.is_empty() {
+            "with a market-neutral hedge".to_owned()
+        } else {
+            format!("citing {hedge}")
+        };
+        return json!({
+            "ok": false,
+            "held": true,
+            "errorCode": "csmf_positive_ev_hold",
+            "signal": signal,
+            "expectedDirection": expected,
+            "rankInTop30": csmf.rank,
+            "requiredHedgeSymbol": null_if_empty(hedge),
+            "allowedVetoCategories": ALLOWED_VETO_CATEGORIES,
+            "repairHint": format!(
+                "Look-Before-You-Leap hold: causal K2-CSMF signal is {signal} ({expected}). Present the paired trade {hedge_note} unless a verified hard catalyst invalidates it."
+            ),
+        });
+    }
+
+    json!({
+        "ok": true,
+        "held": false,
+        "gateStatus": if has_hard_catalyst { "HARD_CATALYST_VETO" } else { "DECLINE_AFTER_HOLD" },
+        "signal": signal,
+        "expectedDirection": expected,
+        "vetoCategory": null_if_empty(&veto),
+    })
 }
 
 #[cfg(test)]
@@ -287,8 +232,7 @@ mod tests {
             "direction": "Long",
             "rationale": "looks bullish",
             "csmf": { "signal": "DECLINE_NEUTRAL" }
-        }))
-        .unwrap();
+        }));
         assert_eq!(out["ok"], false);
         assert_eq!(out["held"], true);
         assert_eq!(out["errorCode"], "csmf_neutral_gate");
@@ -301,8 +245,7 @@ mod tests {
             "direction": "Short",
             "rationale": "hedge BTCUSDT",
             "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "BTCUSDT" }
-        }))
-        .unwrap();
+        }));
         assert_eq!(out["ok"], false);
         assert_eq!(out["errorCode"], "csmf_direction_mismatch");
     }
@@ -314,8 +257,7 @@ mod tests {
             "direction": "Long",
             "hedgeLeg": { "symbol": "ETHUSDT", "direction": "Long" },
             "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "ETHUSDT" }
-        }))
-        .unwrap();
+        }));
         assert_eq!(same_dir["ok"], false);
         assert_eq!(same_dir["errorCode"], "csmf_missing_hedge");
 
@@ -324,8 +266,7 @@ mod tests {
             "direction": "Long",
             "hedgeLeg": { "symbol": "ETHUSDT" },
             "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "ETHUSDT" }
-        }))
-        .unwrap();
+        }));
         assert_eq!(omitted_dir["ok"], false);
         assert_eq!(omitted_dir["errorCode"], "csmf_missing_hedge");
 
@@ -334,8 +275,7 @@ mod tests {
             "direction": "Long",
             "rationale": "Watching POPUSDT momentum",
             "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "OPUSDT" }
-        }))
-        .unwrap();
+        }));
         assert_eq!(substr["ok"], false);
         assert_eq!(substr["errorCode"], "csmf_missing_hedge");
     }
@@ -347,8 +287,7 @@ mod tests {
             "direction": "Long",
             "rationale": "A\u{00e9}USDT1 vs \u{00e9}USDT",
             "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "\u{00e9}USDT" }
-        }))
-        .unwrap();
+        }));
         assert_eq!(out["ok"], true);
         assert_eq!(out["gateStatus"], "ALIGNED");
     }
@@ -367,8 +306,7 @@ mod tests {
                 "rankInTop30": null,
                 "rank_in_top30": 3
             }
-        }))
-        .unwrap();
+        }));
         assert_eq!(out["ok"], true);
         assert_eq!(out["hedgeStructured"], false);
         assert_eq!(out["hedgeSymbol"], "ETHUSDT");
@@ -381,7 +319,7 @@ mod tests {
         assert!(cases.len() >= 10);
         for case in cases {
             let name = case["name"].as_str().unwrap_or("unnamed");
-            let actual = evaluate_csmf_gate(&case["input"]).unwrap();
+            let actual = evaluate_csmf_gate(&case["input"]);
             assert_eq!(actual, case["expected"], "parity mismatch on case: {name}");
         }
     }

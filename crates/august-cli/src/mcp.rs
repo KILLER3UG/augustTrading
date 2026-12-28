@@ -348,7 +348,7 @@ impl<D: Desk> McpServer<D> {
                 str_arg(args, "interval").unwrap_or("1h"),
                 str_arg(args, "setup"),
             ),
-            "august_offline_csmf_gate" => csmf_gate::evaluate_csmf_gate(args),
+            "august_offline_csmf_gate" => Ok(csmf_gate::evaluate_csmf_gate(args)),
             "august_offline_amt_snapshot" => call_amt_snapshot(args),
             other => Err(format!("no offline tool \"{other}\"")),
         }

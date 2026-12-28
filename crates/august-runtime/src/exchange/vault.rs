@@ -13,7 +13,7 @@ use std::fmt;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rand::RngCore;
@@ -23,7 +23,7 @@ use crate::secrets::{decrypt_secret, encrypt_secret, is_encrypted};
 
 use super::{
     ExchangeConnectionMeta, ExchangeMode, ExchangeVenue, RealOrderDraft, RealOrderPreview,
-    SaveExchangeConnectionInput,
+    RealOrderSide, RealOrderType, SaveExchangeConnectionInput,
 };
 
 const VAULT_FILE: &str = "exchange-vault.json";
@@ -53,7 +53,7 @@ struct VaultFile {
     connections: Vec<StoredConnection>,
 }
 
-/// Decrypted credentials — lives ONLY in Rust memory during one signed request.
+/// The keys, decrypted. Kept only while one request is signed, and never sent to the screen.
 #[derive(Clone)]
 pub struct DecryptedCredentials {
     pub id: String,
@@ -98,7 +98,7 @@ pub struct PendingOrderConfirmation {
 
 pub struct ExchangeVault {
     path: PathBuf,
-    /// Only used in non-Windows unit tests where DPAPI is unavailable.
+    /// For tests outside Windows, where the encryption is missing.
     allow_test_plaintext: bool,
     io_lock: Mutex<()>,
     pending: Mutex<HashMap<String, PendingOrderConfirmation>>,
@@ -265,162 +265,114 @@ impl ExchangeVault {
         }
     }
 
+    fn lock_file(&self) -> Result<MutexGuard<'_, ()>, String> {
+        self.io_lock.lock().map_err(|_| "exchange vault lock poisoned".to_owned())
+    }
+
     pub fn list_connections(&self) -> Result<Vec<ExchangeConnectionMeta>, String> {
-        let _io = self
-            .io_lock
-            .lock()
-            .map_err(|_| "exchange vault lock poisoned".to_owned())?;
+        let _io = self.lock_file()?;
         let vault = self.read_file()?;
         Ok(vault.connections.iter().map(Self::to_meta).collect())
     }
 
+    /// Adds a connection, or changes the one with `input.id`. A key left empty keeps the saved one.
     pub fn save_connection(
         &self,
         input: SaveExchangeConnectionInput,
     ) -> Result<ExchangeConnectionMeta, String> {
-        let _io = self
-            .io_lock
-            .lock()
-            .map_err(|_| "exchange vault lock poisoned".to_owned())?;
+        let _io = self.lock_file()?;
         let mut vault = self.read_file()?;
-        let existing_idx = input
+        let index = input
             .id
             .as_deref()
             .and_then(|id| vault.connections.iter().position(|c| c.id == id));
-
-        let ts = now_ms();
-        let needs_passphrase = matches!(input.venue, ExchangeVenue::Bitget | ExchangeVenue::Okx);
-
-        let updated = if let Some(idx) = existing_idx {
-            let prev = &vault.connections[idx];
-            let api_key_raw = input.api_key.as_deref().map(str::trim).unwrap_or("");
-            let api_secret_raw = input.api_secret.as_deref().map(str::trim).unwrap_or("");
-            let passphrase_raw = input.passphrase.as_deref().map(str::trim).unwrap_or("");
-
-            let (api_key_enc, api_key_last4) = if !api_key_raw.is_empty() {
-                (self.seal(api_key_raw)?, last4(api_key_raw))
-            } else {
-                (prev.api_key_enc.clone(), prev.api_key_last4.clone())
-            };
-            let api_secret_enc = if !api_secret_raw.is_empty() {
-                self.seal(api_secret_raw)?
-            } else {
-                prev.api_secret_enc.clone()
-            };
-            let passphrase_enc = if !passphrase_raw.is_empty() {
-                Some(self.seal(passphrase_raw)?)
-            } else if needs_passphrase {
-                prev.passphrase_enc.clone()
-            } else {
-                None
-            };
-            if needs_passphrase && passphrase_enc.is_none() {
-                return Err(format!("{} requires an API passphrase", input.venue.label()));
-            }
-            let label = input
-                .label
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .unwrap_or_else(|| prev.label.clone());
-            StoredConnection {
-                id: prev.id.clone(),
-                venue: input.venue,
-                mode: input.mode,
-                label,
-                api_key_enc,
-                api_key_last4,
-                api_secret_enc,
-                passphrase_enc,
-                enabled: input.enabled.unwrap_or(prev.enabled),
-                max_risk_pct: clamp_risk_pct(input.max_risk_pct.or(Some(prev.max_risk_pct))),
-                max_leverage: clamp_leverage(input.max_leverage.or(Some(prev.max_leverage))),
-                max_notional_usd: clamp_notional(
-                    input.max_notional_usd.or(Some(prev.max_notional_usd)),
-                ),
-                updated_at: ts,
-            }
-        } else {
-            let api_key_raw = input.api_key.as_deref().map(str::trim).unwrap_or("");
-            let api_secret_raw = input.api_secret.as_deref().map(str::trim).unwrap_or("");
-            let passphrase_raw = input.passphrase.as_deref().map(str::trim).unwrap_or("");
-            if api_key_raw.is_empty() || api_secret_raw.is_empty() {
-                return Err("API key and API secret are both required".into());
-            }
-            if needs_passphrase && passphrase_raw.is_empty() {
-                return Err(format!("{} requires an API passphrase", input.venue.label()));
-            }
-            let label = input
-                .label
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .unwrap_or_else(|| format!("{} ({})", input.venue.label(), input.mode.label()));
-            StoredConnection {
-                id: format!("exch-{}", random_hex(6)),
-                venue: input.venue,
-                mode: input.mode,
-                label,
-                api_key_enc: self.seal(api_key_raw)?,
-                api_key_last4: last4(api_key_raw),
-                api_secret_enc: self.seal(api_secret_raw)?,
-                passphrase_enc: if needs_passphrase {
-                    Some(self.seal(passphrase_raw)?)
-                } else {
-                    None
-                },
-                enabled: input.enabled.unwrap_or(true),
-                max_risk_pct: clamp_risk_pct(input.max_risk_pct),
-                max_leverage: clamp_leverage(input.max_leverage),
-                max_notional_usd: clamp_notional(input.max_notional_usd),
-                updated_at: ts,
-            }
-        };
-
-        let meta = Self::to_meta(&updated);
-        let updated_id = updated.id.clone();
-        if let Some(idx) = existing_idx {
-            vault.connections[idx] = updated;
-        } else {
-            vault.connections.push(updated);
+        let saved = self.connection_from(&input, index.map(|i| &vault.connections[i]))?;
+        let meta = Self::to_meta(&saved);
+        match index {
+            Some(i) => vault.connections[i] = saved,
+            None => vault.connections.push(saved),
         }
         vault.version = 1;
         self.write_file(&vault)?;
-        // Invalidate any armed confirmation tokens whenever a connection is
-        // edited (e.g. Demo -> Live, caps lowered, disabled).
-        if existing_idx.is_some() {
-            if let Ok(mut pending) = self.pending.lock() {
-                pending.retain(|_, p| p.connection_id != updated_id);
-            }
-        }
+        // An order previewed before the change was checked against the old limits.
+        self.drop_confirmations(&meta.id);
         Ok(meta)
     }
 
+    fn connection_from(
+        &self,
+        input: &SaveExchangeConnectionInput,
+        previous: Option<&StoredConnection>,
+    ) -> Result<StoredConnection, String> {
+        let typed = |field: &Option<String>| {
+            field.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned)
+        };
+        let api_key = typed(&input.api_key);
+        let api_secret = typed(&input.api_secret);
+        let needs_passphrase = matches!(input.venue, ExchangeVenue::Bitget | ExchangeVenue::Okx);
+        let passphrase =
+            typed(&input.passphrase).filter(|_| needs_passphrase || previous.is_some());
+        let saved_passphrase = previous.and_then(|p| p.passphrase_enc.clone()).filter(|_| needs_passphrase);
+
+        if previous.is_none() && (api_key.is_none() || api_secret.is_none()) {
+            return Err("API key and API secret are both required".into());
+        }
+        if needs_passphrase && passphrase.is_none() && saved_passphrase.is_none() {
+            return Err(format!("{} requires an API passphrase", input.venue.label()));
+        }
+        let seal_or_keep = |typed: &Option<String>, saved: Option<&String>| match typed {
+            Some(secret) => self.seal(secret),
+            None => Ok(saved.cloned().unwrap_or_default()),
+        };
+        Ok(StoredConnection {
+            id: previous.map_or_else(|| format!("exch-{}", random_hex(6)), |p| p.id.clone()),
+            venue: input.venue,
+            mode: input.mode,
+            label: typed(&input.label)
+                .or_else(|| previous.map(|p| p.label.clone()))
+                .unwrap_or_else(|| format!("{} ({})", input.venue.label(), input.mode.label())),
+            api_key_enc: seal_or_keep(&api_key, previous.map(|p| &p.api_key_enc))?,
+            api_key_last4: api_key
+                .as_deref()
+                .map(last4)
+                .or_else(|| previous.map(|p| p.api_key_last4.clone()))
+                .unwrap_or_default(),
+            api_secret_enc: seal_or_keep(&api_secret, previous.map(|p| &p.api_secret_enc))?,
+            passphrase_enc: match passphrase {
+                Some(passphrase) => Some(self.seal(&passphrase)?),
+                None => saved_passphrase,
+            },
+            enabled: input.enabled.or(previous.map(|p| p.enabled)).unwrap_or(true),
+            max_risk_pct: clamp_risk_pct(input.max_risk_pct.or(previous.map(|p| p.max_risk_pct))),
+            max_leverage: clamp_leverage(input.max_leverage.or(previous.map(|p| p.max_leverage))),
+            max_notional_usd: clamp_notional(
+                input.max_notional_usd.or(previous.map(|p| p.max_notional_usd)),
+            ),
+            updated_at: now_ms(),
+        })
+    }
+
+    fn drop_confirmations(&self, connection_id: &str) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.retain(|_, order| order.connection_id != connection_id);
+        }
+    }
+
     pub fn delete_connection(&self, connection_id: &str) -> Result<bool, String> {
-        let _io = self
-            .io_lock
-            .lock()
-            .map_err(|_| "exchange vault lock poisoned".to_owned())?;
+        let _io = self.lock_file()?;
         let mut vault = self.read_file()?;
         let before = vault.connections.len();
         vault.connections.retain(|c| c.id != connection_id);
         let removed = vault.connections.len() < before;
         if removed {
             self.write_file(&vault)?;
-            if let Ok(mut pending) = self.pending.lock() {
-                pending.retain(|_, p| p.connection_id != connection_id);
-            }
+            self.drop_confirmations(connection_id);
         }
         Ok(removed)
     }
 
     pub fn load_credentials(&self, connection_id: &str) -> Result<DecryptedCredentials, String> {
-        let _io = self
-            .io_lock
-            .lock()
-            .map_err(|_| "exchange vault lock poisoned".to_owned())?;
+        let _io = self.lock_file()?;
         let vault = self.read_file()?;
         let conn = vault
             .connections
@@ -434,10 +386,7 @@ impl ExchangeVault {
             label: conn.label,
             api_key: self.unseal(&conn.api_key_enc)?,
             api_secret: self.unseal(&conn.api_secret_enc)?,
-            passphrase: match conn.passphrase_enc {
-                Some(enc) => Some(self.unseal(&enc)?),
-                None => None,
-            },
+            passphrase: conn.passphrase_enc.map(|sealed| self.unseal(&sealed)).transpose()?,
             enabled: conn.enabled,
             max_risk_pct: conn.max_risk_pct,
             max_leverage: conn.max_leverage,
@@ -445,7 +394,7 @@ impl ExchangeVault {
         })
     }
 
-    /// Check an order against the connection's risk limits and give out a token that works once,
+    /// Checks an order against the connection's risk limits and gives out a token that works once,
     /// for 60 seconds. No network.
     pub fn preview_order(
         &self,
@@ -453,128 +402,52 @@ impl ExchangeVault {
         now: u64,
     ) -> Result<RealOrderPreview, String> {
         let creds = self.load_credentials(&draft.connection_id)?;
-        if !creds.enabled {
-            return Err(format!(
-                "exchange connection '{}' is disabled in Settings",
-                creds.label
-            ));
-        }
-        let symbol = draft.symbol.trim().to_uppercase();
-        if symbol.len() < 4 || symbol.len() > 24 || !symbol.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return Err("symbol must be a 4-24 character alphanumeric futures pair like BTCUSDT".into());
-        }
-        if !draft.quantity.is_finite() || draft.quantity <= 0.0 {
-            return Err("order quantity must be a finite positive number".into());
-        }
-        let ref_price = match draft.order_type {
-            super::RealOrderType::Limit => draft.price.unwrap_or(0.0),
-            super::RealOrderType::Market => draft.reference_price.or(draft.price).unwrap_or(0.0),
-        };
-        if !ref_price.is_finite() || ref_price <= 0.0 {
-            return Err(
-                "limit price (or reference price for market orders) must be finite and positive"
-                    .into(),
-            );
-        }
-        if matches!(draft.order_type, super::RealOrderType::Limit)
-            && !draft.price.is_some_and(|p| p.is_finite() && p > 0.0)
-        {
-            return Err("limit orders require an explicit positive price".into());
-        }
-        let leverage = draft.leverage.unwrap_or(1);
-        if !draft.reduce_only && (leverage < 1 || leverage > creds.max_leverage) {
-            return Err(format!(
-                "leverage {leverage}x exceeds this connection's {}x cap",
-                creds.max_leverage
-            ));
-        }
-        let est_notional = draft.quantity * ref_price;
-        if !est_notional.is_finite() || est_notional <= 0.0 {
-            return Err("estimated order notional is not finite".into());
-        }
-        if !draft.reduce_only && est_notional > creds.max_notional_usd {
-            return Err(format!(
-                "estimated notional ${est_notional:.2} exceeds this connection's ${:.2} cap",
-                creds.max_notional_usd
-            ));
-        }
-        if !draft.reduce_only {
-            // Every non-reduce-only entry across Binance, Bitget, and OKX must carry a stop-loss.
-            if draft.stop_loss.is_none() {
-                return Err(format!("a {} entry needs a stop-loss", creds.venue.label()));
-            }
-            if let Some(sl) = draft.stop_loss {
-                if !sl.is_finite() || sl <= 0.0 {
-                    return Err("stop_loss must be finite and positive".into());
-                }
-                let valid = match draft.side {
-                    super::RealOrderSide::Buy => sl < ref_price,
-                    super::RealOrderSide::Sell => sl > ref_price,
-                };
-                if !valid {
-                    return Err("stop_loss sits on the wrong side of the entry price".into());
-                }
-            }
-            if let Some(tp) = draft.take_profit {
-                if !tp.is_finite() || tp <= 0.0 {
-                    return Err("take_profit must be finite and positive".into());
-                }
-                let valid = match draft.side {
-                    super::RealOrderSide::Buy => tp > ref_price,
-                    super::RealOrderSide::Sell => tp < ref_price,
-                };
-                if !valid {
-                    return Err("take_profit sits on the wrong side of the entry price".into());
-                }
-            }
-        }
-
-        let normalized = RealOrderDraft {
-            symbol: symbol.clone(),
-            leverage: Some(leverage),
+        let draft = RealOrderDraft {
+            symbol: draft.symbol.trim().to_uppercase(),
+            leverage: Some(draft.leverage.unwrap_or(1)),
             ..draft
         };
-        let token = format!("confirm-{}", random_hex(16));
-        let expires_at = now.saturating_add(TOKEN_TTL_MS);
-        let mut guard = self
-            .pending
-            .lock()
-            .map_err(|_| "confirmation store lock poisoned".to_owned())?;
-        // Prune expired tokens on every preview.
-        guard.retain(|_, v| v.expires_at_ms > now);
-        guard.insert(
-            token.clone(),
-            PendingOrderConfirmation {
-                connection_id: creds.id.clone(),
-                venue: creds.venue,
-                mode: creds.mode,
-                draft: normalized.clone(),
-                reference_price: ref_price,
-                expires_at_ms: expires_at,
-            },
-        );
-        Ok(RealOrderPreview {
-            confirmation_token: token,
-            expires_at_ms: expires_at,
-            connection_id: creds.id,
+        let reference_price = check_order(&draft, &creds)?;
+        let preview = RealOrderPreview {
+            confirmation_token: format!("confirm-{}", random_hex(16)),
+            expires_at_ms: now.saturating_add(TOKEN_TTL_MS),
+            connection_id: creds.id.clone(),
             venue: creds.venue,
             mode: creds.mode,
             label: creds.label,
-            symbol,
-            side: normalized.side,
-            order_type: normalized.order_type,
-            quantity: normalized.quantity,
-            price: normalized.price,
-            reference_price: ref_price,
-            estimated_notional_usd: (est_notional * 100.0).round() / 100.0,
-            leverage,
-            stop_loss: normalized.stop_loss,
-            take_profit: normalized.take_profit,
-            reduce_only: normalized.reduce_only,
-        })
+            symbol: draft.symbol.clone(),
+            side: draft.side,
+            order_type: draft.order_type,
+            quantity: draft.quantity,
+            price: draft.price,
+            reference_price,
+            estimated_notional_usd: (draft.quantity * reference_price * 100.0).round() / 100.0,
+            leverage: draft.leverage.unwrap_or(1),
+            stop_loss: draft.stop_loss,
+            take_profit: draft.take_profit,
+            reduce_only: draft.reduce_only,
+        };
+
+        let mut pending = self
+            .pending
+            .lock()
+            .map_err(|_| "confirmation store lock poisoned".to_owned())?;
+        pending.retain(|_, order| order.expires_at_ms > now);
+        pending.insert(
+            preview.confirmation_token.clone(),
+            PendingOrderConfirmation {
+                connection_id: creds.id,
+                venue: creds.venue,
+                mode: creds.mode,
+                draft,
+                reference_price,
+                expires_at_ms: preview.expires_at_ms,
+            },
+        );
+        Ok(preview)
     }
 
-    /// Consume a confirmation token ONCE. Replay or expired tokens are rejected.
+    /// The order behind a token. The token is used up, also when it has expired.
     pub fn consume_confirmation(
         &self,
         token: &str,
@@ -592,4 +465,71 @@ impl ExchangeVault {
         }
         Ok(item)
     }
+}
+
+/// Refuses an order that is incomplete or over the limits of its connection. Returns the price the
+/// checks used. A reduce-only order can only make a position smaller, so it needs no stop and has no
+/// caps.
+fn check_order(draft: &RealOrderDraft, creds: &DecryptedCredentials) -> Result<f64, String> {
+    let is_price = |price: f64| price.is_finite() && price > 0.0;
+    if !creds.enabled {
+        return Err(format!("exchange connection '{}' is disabled in Settings", creds.label));
+    }
+    if !(4..=24).contains(&draft.symbol.len())
+        || !draft.symbol.chars().all(|c| c.is_ascii_alphanumeric())
+    {
+        return Err("symbol must be a 4-24 character alphanumeric futures pair like BTCUSDT".into());
+    }
+    if !is_price(draft.quantity) {
+        return Err("order quantity must be a finite positive number".into());
+    }
+    let price = match draft.order_type {
+        RealOrderType::Limit => draft.price,
+        RealOrderType::Market => draft.reference_price.or(draft.price),
+    };
+    let price = price.filter(|price| is_price(*price)).ok_or(
+        "limit price (or reference price for market orders) must be finite and positive",
+    )?;
+    let notional = draft.quantity * price;
+    if draft.reduce_only {
+        return if is_price(notional) { Ok(price) } else { Err(NO_NOTIONAL.into()) };
+    }
+
+    let leverage = draft.leverage.unwrap_or(1);
+    if leverage < 1 || leverage > creds.max_leverage {
+        return Err(format!(
+            "leverage {leverage}x exceeds this connection's {}x cap",
+            creds.max_leverage
+        ));
+    }
+    if !is_price(notional) {
+        return Err(NO_NOTIONAL.into());
+    }
+    if notional > creds.max_notional_usd {
+        return Err(format!(
+            "estimated notional ${notional:.2} exceeds this connection's ${:.2} cap",
+            creds.max_notional_usd
+        ));
+    }
+    let Some(stop) = draft.stop_loss else {
+        return Err(format!("a {} entry needs a stop-loss", creds.venue.label()));
+    };
+    let is_buy = matches!(draft.side, RealOrderSide::Buy);
+    check_exit("stop_loss", stop, if is_buy { stop < price } else { stop > price })?;
+    if let Some(target) = draft.take_profit {
+        check_exit("take_profit", target, if is_buy { target > price } else { target < price })?;
+    }
+    Ok(price)
+}
+
+const NO_NOTIONAL: &str = "estimated order notional is not finite";
+
+fn check_exit(name: &str, price: f64, is_right_side: bool) -> Result<(), String> {
+    if !price.is_finite() || price <= 0.0 {
+        return Err(format!("{name} must be finite and positive"));
+    }
+    if !is_right_side {
+        return Err(format!("{name} sits on the wrong side of the entry price"));
+    }
+    Ok(())
 }
