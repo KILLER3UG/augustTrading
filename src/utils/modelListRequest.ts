@@ -3,7 +3,8 @@
  * model. Rust has its own version in `august-runtime`, provider.rs.
  */
 
-import { isLocalBaseUrl, OLLAMA_TAGS_PATH } from '../../shared/providerRequestPolicy.cjs';
+import { isLocalBaseUrl } from '../../shared/providerAddress.cjs';
+import { OLLAMA_TAGS_PATH } from '../../shared/providerRequestPolicy.cjs';
 import { googleModelsUrl } from './googleGeminiFormat';
 
 const isAnthropicHost = (baseUrl: string): boolean => {

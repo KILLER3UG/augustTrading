@@ -460,7 +460,9 @@ four dialects, `google` included.
 ### F.1 The window, the compactor and the error
 
 The provider layer is four formats (`types/provider.ts`) behind one policy
-(`shared/providerRequestPolicy.cjs`, with Claude's settings in
+(`shared/providerRequestPolicy.cjs`, with the allowed addresses in
+`shared/providerAddress.cjs`, the reasoning fields in
+`shared/reasoningFields.cjs`, Claude's settings in
 `shared/claudeRequestPolicy.cjs` and its message and tool shape in
 `shared/anthropicMessages.cjs`): thinking gates, temperature, host rules and
 the redirect walker are shared by the renderer and the Vite dev proxy, and the
@@ -988,7 +990,7 @@ card that forgets it was clicked offers a second journal row.
 
 **Provider secrets** never ride in the notebook: `providerKeys.ts` encrypts
 each key with Windows DPAPI on desktop (`crates/august-runtime/src/secrets.rs`) and fails closed to a not-ready
-provider when decryption fails; `shared/providerRequestPolicy.cjs` is the one host
+provider when decryption fails; `shared/providerAddress.cjs` is the one host
 policy shared by the renderer and the dev proxy (the desktop's Rust port mirrors it). AI output is
 sanitized and zod-validated at the boundary (`src/schemas/`), never
 rendered as raw provider JSON.

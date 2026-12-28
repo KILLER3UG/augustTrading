@@ -1,6 +1,6 @@
 /** Which models a provider has. */
 
-import { isLocalBaseUrl } from '../../../../shared/providerRequestPolicy.cjs';
+import { isLocalBaseUrl } from '../../../../shared/providerAddress.cjs';
 import type { ModelCatalogEntry } from '../../../types/provider';
 import { isPartOfAList } from '../../../utils/modelListRequest';
 import { assertValidProviderUrl } from '../../../utils/providerUrlValidation';

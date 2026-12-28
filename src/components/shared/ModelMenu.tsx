@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { Box, Check, ChevronRight, RefreshIcon, Search, StarIcon, X } from './Icons';
 import StatusPill from '../ui/StatusPill';
 import type { ProviderConfig, RefreshModelsFn } from '../../types/provider';
-import { isLocalBaseUrl } from '../../../shared/providerRequestPolicy.cjs';
+import { isLocalBaseUrl } from '../../../shared/providerAddress.cjs';
 import {
     isProviderReady,
     readStarredModels,

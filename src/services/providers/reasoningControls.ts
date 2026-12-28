@@ -16,7 +16,7 @@
 import type { ProviderConfig, ReasoningEffort, WireAuditEntry } from '../../types/provider';
 import type { ChatRequestOptions } from './request/types';
 import { getHarnessSettings } from '../../utils/harnessSettings';
-import { classifyReasoningGateway } from '../../../shared/providerRequestPolicy.cjs';
+import { classifyReasoningGateway } from '../../../shared/reasoningFields.cjs';
 
 /** The type lives in types/provider.ts because the stored answer carries it too. */
 export type { WireAuditEntry, WireAuditRoute } from '../../types/provider';

@@ -5,7 +5,7 @@
  * that is downloaded is ever run. The result goes through `importSkillFiles`, like a folder that the trader picks.
  */
 
-import { fetchFollowingSafeRedirects } from '../../../../shared/providerRequestPolicy.cjs';
+import { fetchFollowingSafeRedirects } from '../../../../shared/providerAddress.cjs';
 import { SKILL_SUPPORT_REF_MAX, resolveSiblingUrl, skillSupportRefs } from '../../../utils/skillFrontmatter';
 import { slugifyName } from '../notebook/notebookState';
 import { looksBinary, type ReadableSkillFile } from './importSkillFiles';

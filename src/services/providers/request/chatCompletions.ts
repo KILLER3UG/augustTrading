@@ -3,7 +3,11 @@
 import OpenAI from 'openai';
 import type { ProviderConfig } from '../../../types/provider';
 import { dropUnsupportedClaudeParams } from '../../../../shared/claudeRequestPolicy.cjs';
-import { extractReasoningFields, mergeReasoningParts, requestReasoningSideChannel } from '../../../../shared/providerRequestPolicy.cjs';
+import {
+    extractReasoningFields,
+    mergeReasoningParts,
+    requestReasoningSideChannel,
+} from '../../../../shared/reasoningFields.cjs';
 import { normalizeFinishReason, type FinishReason } from '../../../utils/finishReason';
 import { createThinkingStreamGate } from '../../../utils/thinkingSplit';
 import { applyGatewayChatCompletionsCache, resolveCacheTargets } from '../cachePolicyCore';

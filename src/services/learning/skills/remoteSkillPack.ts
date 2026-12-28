@@ -5,7 +5,7 @@
  * that a part of its procedure is missing. The other skills of the pack are still added.
  */
 
-import { fetchFollowingSafeRedirects } from '../../../../shared/providerRequestPolicy.cjs';
+import { fetchFollowingSafeRedirects } from '../../../../shared/providerAddress.cjs';
 import { SKILL_SUPPORT_REF_MAX, SKILL_SUPPORT_ROLES } from '../../../utils/skillFrontmatter';
 import { EXTRA_FILE_MAX_CHARS, HEAD_TIMEOUT_MS, fetchFailure, readTextCapped } from './downloadSkill';
 import { importSkillFiles, looksBinary, type ReadableSkillFile, type SkillImportResult } from './importSkillFiles';

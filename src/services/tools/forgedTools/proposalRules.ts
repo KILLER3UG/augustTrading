@@ -1,6 +1,6 @@
 /** What a proposed tool may ask for. The address is checked when it is saved and again before every request. */
 
-import { hostAddresses, isPrivateOrReservedIp, isSafeProviderTargetUrl } from '../../../../shared/providerRequestPolicy.cjs';
+import { hostAddresses, isPrivateOrReservedIp, isSafeProviderTargetUrl } from '../../../../shared/providerAddress.cjs';
 import type { ToolForgeProposal } from './types';
 
 const MAX_URL_LENGTH = 600;

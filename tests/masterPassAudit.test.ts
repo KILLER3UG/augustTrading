@@ -10,7 +10,7 @@ const { storage: storageShim, backing } = installStorageShim({
 installWindowShim({ localStorage: storageShim });
 installDocumentShim();
 
-const policy = await import('../shared/providerRequestPolicy.cjs');
+const policy = await import('../shared/reasoningFields.cjs');
 const providerSvc = await import('../src/services/providers/GenericProviderService');
 const reasoning = await import('../src/services/providers/reasoningControls');
 const autonomy = await import('../src/services/trade/autonomySettings');

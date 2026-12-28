@@ -16,7 +16,7 @@ import {
     sortModelsFreeFirst,
 } from '../utils/providerUtils';
 import { findProviderPreset } from '../services/providers/catalog/presets';
-import { isLocalBaseUrl } from '../../shared/providerRequestPolicy.cjs';
+import { isLocalBaseUrl } from '../../shared/providerAddress.cjs';
 
 const LAST_SWEEP_KEY = 'model_catalog_sweep_v1';
 /** Minimum gap between periodic background sweeps (6h) while app stays open. */

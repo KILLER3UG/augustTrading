@@ -2,7 +2,7 @@
 
 import type { ProviderConfig } from '../../../types/provider';
 import type { DesktopBridge } from '../../../bridge/desktopBridge';
-import { mergeReasoningParts } from '../../../../shared/providerRequestPolicy.cjs';
+import { mergeReasoningParts } from '../../../../shared/reasoningFields.cjs';
 import { normalizeFinishReason, truncatesOutput } from '../../../utils/finishReason';
 import { createThinkingStreamGate, extractAndStripThinkBlocks } from '../../../utils/thinkingSplit';
 import { providerError } from './errors';

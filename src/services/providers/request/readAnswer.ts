@@ -1,7 +1,7 @@
 /** Reads the text, the thinking and the tool calls from an answer. Providers put the thinking in many places. */
 
 import type { ProviderConfig } from '../../../types/provider';
-import { extractReasoningFields, mergeReasoningParts } from '../../../../shared/providerRequestPolicy.cjs';
+import { extractReasoningFields, mergeReasoningParts } from '../../../../shared/reasoningFields.cjs';
 import { parseGeminiResponse } from '../../../utils/googleGeminiFormat';
 import { extractAndStripThinkBlocks } from '../../../utils/thinkingSplit';
 import { parseTolerantJsonObject } from '../../analysis/toolArgCoercionCore';
