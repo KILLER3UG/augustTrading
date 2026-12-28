@@ -2054,6 +2054,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         deskTitleLine.trim());
 
     const card = read('src/components/settings/ProfileMemoryCard.tsx');
+    const memoryList = read('src/components/settings/profileMemory/MemoryList.tsx');
     // The behavior switches live on the Memory PAGE — the behavior card in
     // MemoryTab plus the entries card — so the page-level claims scan both.
     const memoryPage = card + read('src/components/settings/tabs/MemoryTab.tsx');
@@ -2063,13 +2064,13 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         /saveHarnessSettings\(\{ sensitiveMemoryEnabled: next \}\)/.test(memoryPage)
         && /getHarnessSettings\(\)\.sensitiveMemoryEnabled/.test(memoryPage));
     ok('memory page: entries are grouped by the section label, including new ones',
-        /memorySectionOf\(entry\)/.test(card) && /memorySectionSlug\(label\)/.test(card)
-        && /memory-group-/.test(card));
+        /memorySectionOf\(entry\)/.test(memoryList) && /memorySectionSlug\(label\)/.test(memoryList)
+        && /memory-group-/.test(memoryList));
     ok('memory tool: the model can name a new section',
         /section: \{ type: 'string', description: 'The display section/.test(readDeskSources())
         && /section: fact\.section/.test(read('src/services/learning/traderLearner.ts')));
     ok('memory page: export is a real download, not a dead button',
-        /exportTextAsFile\(memoryExportMarkdown\(entries\)/.test(card));
+        /exportTextAsFile\(memoryExportMarkdown\(entries\)/.test(read('src/components/settings/profileMemory/useProfileMemories.ts')));
     ok('memory page: the notebook is one door, not a second browser',
         /onOpenNotebook/.test(read('src/components/settings/tabs/MemoryTab.tsx')));
 
