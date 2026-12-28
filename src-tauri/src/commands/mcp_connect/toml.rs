@@ -152,63 +152,29 @@ fn is_august_inline_or_dotted_key(place: Place, parts: &[String]) -> bool {
 /// Follow whether a line opens or closes a multi-line string (`"""` or `'''`). Comments must be
 /// removed already. `'"""'` opens nothing.
 fn update_multiline_state(uncommented: &str, in_multiline: &mut Option<&'static str>) {
-    let bytes = uncommented.as_bytes();
-    let mut i = 0;
-    let mut in_double = false;
-    let mut in_single = false;
-    let mut escaped = false;
-
-    while i < bytes.len() {
-        if let Some(delim) = *in_multiline {
-            if uncommented[i..].starts_with(delim) {
+    // The quote of the one-line string we are in.
+    let mut quote: Option<char> = None;
+    let mut rest = uncommented;
+    while let Some(ch) = rest.chars().next() {
+        let mut step = ch.len_utf8();
+        if ch == '\\' && (quote == Some('"') || *in_multiline == Some("\"\"\"")) {
+            step += rest[step..].chars().next().map_or(0, char::len_utf8);
+        } else if let Some(delim) = *in_multiline {
+            if rest.starts_with(delim) {
                 *in_multiline = None;
-                i += 3;
-                continue;
+                step = delim.len();
             }
-            if delim == "\"\"\"" && bytes[i] == b'\\' {
-                i += 2;
-                continue;
-            }
-            i += 1;
-            continue;
+        } else if quote.is_some() {
+            quote = quote.filter(|open| *open != ch);
+        } else if let Some(delim) =
+            ["\"\"\"", "'''"].into_iter().find(|delim| rest.starts_with(delim))
+        {
+            *in_multiline = Some(delim);
+            step = delim.len();
+        } else if matches!(ch, '"' | '\'') {
+            quote = Some(ch);
         }
-        if escaped {
-            escaped = false;
-            i += 1;
-            continue;
-        }
-        if in_double {
-            if bytes[i] == b'\\' {
-                escaped = true;
-            } else if bytes[i] == b'"' {
-                in_double = false;
-            }
-            i += 1;
-            continue;
-        }
-        if in_single {
-            if bytes[i] == b'\'' {
-                in_single = false;
-            }
-            i += 1;
-            continue;
-        }
-        if uncommented[i..].starts_with("\"\"\"") {
-            *in_multiline = Some("\"\"\"");
-            i += 3;
-            continue;
-        }
-        if uncommented[i..].starts_with("'''") {
-            *in_multiline = Some("'''");
-            i += 3;
-            continue;
-        }
-        if bytes[i] == b'"' {
-            in_double = true;
-        } else if bytes[i] == b'\'' {
-            in_single = true;
-        }
-        i += 1;
+        rest = &rest[step..];
     }
 }
 
