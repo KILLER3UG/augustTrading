@@ -6,8 +6,8 @@ import {
     registerWireRoutePins,
 } from '../src/services/providers/reasoningControls';
 import { createThinkingStreamGate } from '../src/utils/thinkingSplit';
-import { createBrowserSseParser, extractReasoning, readWireBody, reasoningPreambleMessages, unstreamedReasoningTail } from '../src/services/providers/GenericProviderService';
-import { requestReasoningSideChannel, splitChatContentPayload } from '../shared/providerRequestPolicy.cjs';
+import { createBrowserSseParser, readWireBody, reasoningPreambleMessages, unstreamedReasoningTail } from '../src/services/providers/GenericProviderService';
+import { extractReasoningPayload, requestReasoningSideChannel, splitChatContentPayload } from '../shared/providerRequestPolicy.cjs';
 import { CHAT_SURFACE_SYSTEM_PROMPT, REASONING_CHANNEL_PROMPT } from '../src/constants/prompts/chatPrompts';
 import { TRADE_CHAT_SYSTEM_PROMPT } from '../src/services/trade/tradeChatContext';
 
@@ -272,8 +272,8 @@ describe('reasoning-channel prompt', () => {
 
 describe('buffered reasoning fallback', () => {
     it('keeps distinct co-populated reasoning fields without repeating shared text', () => {
-        assert.equal(extractReasoning({ text: '', summary: 'Summary only.' }), 'Summary only.');
-        assert.equal(extractReasoning({ text: 'Text only.', summary: 'Summary only.' }), 'Text only.Summary only.');
+        assert.equal(extractReasoningPayload({ text: '', summary: 'Summary only.' }), 'Summary only.');
+        assert.equal(extractReasoningPayload({ text: 'Text only.', summary: 'Summary only.' }), 'Text only.Summary only.');
         const result = readWireBody('chat_completions', {
             choices: [{
                 message: {

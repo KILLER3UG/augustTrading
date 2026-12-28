@@ -261,10 +261,8 @@ history and the current line. Before it goes on the wire:
 5. The transport retries transient failures with backoff, caps each attempt at
    its timeout, and recovers once from a context-length rejection: it reads the
    provider's stated limit, compacts to it, remembers it as measured, and retries
-   (`sendChatRequest`/`contextRecoveryMessages`,
-   `sendChatRequest` at `src/services/providers/GenericProviderService.ts › sendChatRequest`,
-   `contextRecoveryMessages` at `src/services/providers/GenericProviderService.ts › contextRecoveryMessages`, `streamChatRequest` at
-   `src/services/providers/GenericProviderService.ts › sendChatTurnOnce`). The provider's real cause chain is what
+   (`src/services/providers/request/send.ts › withContextRecovery`,
+   `src/services/providers/request/contextRecovery.ts › contextRecoveryMessages`). The provider's real cause chain is what
    `toFriendlyProviderError` preserves; a failed turn becomes
    `Message.error` and a `ChatFailureRow`, not an answer.
 6. The wire's per-call decision is `WireAuditEntry` — route, effort, applied and
@@ -476,9 +474,8 @@ The provider layer is four formats (`types/provider.ts`) behind one policy
 `shared/claudeRequestPolicy.cjs` and its message and tool shape in
 `shared/anthropicMessages.cjs`): thinking gates, temperature, host rules and
 the redirect walker are shared by the renderer and the Vite dev proxy, and the
-desktop's Rust port (`crates/august-core/src/policy.rs`) mirrors them. `GenericProviderService` is the one transport: `sendChatRequest`
-(`src/services/providers/GenericProviderService.ts › sendChatTurn`), `sendChatTurn` (`src/services/providers/GenericProviderService.ts › sendChatTurn`) and
-`streamChatRequest` all use the same retry/timeout wrapper. A
+desktop's Rust port (`crates/august-core/src/policy.rs`) mirrors them. `GenericProviderService` is the one transport: `sendChatRequest`,
+`sendChatTurn` and `streamChatRequest` (`src/services/providers/request/send.ts › sendChatTurn`) all use the same retry/timeout wrapper. A
 context-length rejection is the one error that teaches the app a fact: the
 provider states its limit, `contextRecoveryMessages` compacts to that
 limit and retries once, and `recordMeasuredContextWindow`
@@ -951,7 +948,7 @@ it says which legs are still open.
   and the “Reset all (N)” count ignores the ghosts too
   (`src/components/settings/PromptManager.tsx › PromptManager`).
 - **Harness lessons** — recorded and listed in Settings, and read live by
-  the provider request path (`src/services/providers/GenericProviderService.ts`) and the reasoning
+  the provider request path (`src/services/providers/request/send.ts`) and the reasoning
   controls. There is no prompt reader, and E-57 deleted the two
   functions that pretended there was one (see G.5), so this is a stated limit
   rather than a gap: a wire lesson is evidence for a human and for a pin, not a
@@ -1328,7 +1325,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 64 | ~~draft → gates → auto-apply~~ | DELETED with the skill ledger: `skill_write` is the only writer and it runs the duplicate scan itself |
 | 65 | skill document → notebook → prompt | `writeSkillFile src/services/learning/skills/writeSkill.ts › writeSkillFile` writes the file; `skillIndexRows src/services/learning/skills/skillIndex.ts › skillIndexRows` returns the rows the next prompt may name |
 | 66 | heartbeat → hygiene | `useLearningHeartbeat src/hooks/useLearningHeartbeat.ts › useLearningHeartbeat` → `runMemoryHygiene src/services/learning/memoryHygiene.ts › runMemoryHygiene` — writes review suggestions, purges tombstones and reports cross-store overlap; it does not rewrite skill bodies or run the sidecar lifecycle |
-| 67 | failure → failure row | `toFriendlyProviderError src/services/providers/GenericProviderService.ts › errorCauseChain` preserves the cause chain → `Message.error` → `ChatFailureRow`, in both homes |
+| 67 | failure → failure row | `toFriendlyProviderError src/services/providers/request/errors.ts › errorCauseChain` preserves the cause chain → `Message.error` → `ChatFailureRow`, in both homes |
 | 68 | model control → tier | `ModelChip`/`ModelMenu`; `nextEffortTier src/components/shared/effortScale.ts › nextEffortTier`; `effortDialUp src/components/shared/effortDial.ts › effortDialUp` guards the chord |
 | 69 | run → corpus version | `promptCorpusVersion src/services/infrastructure/PromptOverrideService.ts › promptCorpusVersion` — stamped ONLY by the runs that resolve overrides (post-mortem diagnosis, settlement reflection); the A/B lane and its journal stamps are removed (O-140) |
 | 70 | Settings → tool catalogue | `DESK_TOOL_DEFINITIONS src/services/analysis/DeskToolsService.ts › DESK_TOOL_DEFINITIONS` + `toolLabel src/services/analysis/DeskToolsService.ts › toolLabel` → `DeskToolCatalogue`, grouped by `toolKinds` |

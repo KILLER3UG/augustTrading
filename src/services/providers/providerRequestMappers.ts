@@ -3,7 +3,7 @@
  * `utils/googleGeminiFormat`, Anthropic's in `shared/anthropicMessages.cjs`.
  */
 
-import type { ChatMessage, ContentPart } from './GenericProviderService';
+import type { ChatMessage, ContentPart } from './request/types';
 
 /** One OpenAI `responses` input item (system rows travel in `instructions`). */
 export interface ResponsesInputItem {

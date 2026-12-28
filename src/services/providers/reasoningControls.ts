@@ -14,7 +14,7 @@
  */
 
 import type { ProviderConfig, ReasoningEffort, WireAuditEntry } from '../../types/provider';
-import type { ChatRequestOptions } from './GenericProviderService';
+import type { ChatRequestOptions } from './request/types';
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { classifyReasoningGateway } from '../../../shared/providerRequestPolicy.cjs';
 
@@ -410,15 +410,6 @@ export const buildReasoningPatch = (
     }
     return { patch: {}, audit: { route: 'none', effort, applied: false, reason: 'no verified reasoning route for this wire shape (fail closed)' } };
 };
-
-declare module './GenericProviderService' {
-    interface ChatRequestOptions {
-        /** How hard to think in this call. 'auto' changes nothing. */
-        reasoningEffort?: ReasoningEffort;
-        /** Gets one entry per call: what was sent. */
-        onWireAudit?: (entry: WireAuditEntry) => void;
-    }
-}
 
 /** Adds the effort's fields to a chat-completions request. The entry comes back whether something was applied or not. */
 export const applyReasoningToChatParams = (
