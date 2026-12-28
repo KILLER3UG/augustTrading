@@ -28,6 +28,7 @@ mod request;
 mod request_formats;
 mod send;
 mod stream;
+mod usage;
 #[cfg(test)]
 mod tests;
 

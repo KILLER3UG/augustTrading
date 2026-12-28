@@ -103,22 +103,96 @@ const median = (xs: number[]): number | null => {
 export const isSupportedReplaySetup = (name: string): name is ReplaySetupName =>
     (REPLAY_SUPPORTED_SETUPS as readonly string[]).includes(name);
 
-const emptyContext = (candles: Kline[], atr: number): PlaybookContext => ({
-    candles,
-    atr,
-    regime: null,
-    structure: null,
-    wyckoff: null,
-    flow: null,
-    ib: null,
-    failedExtension: null,
-    rotation: null,
-    dayOpen: null,
-    profile: null,
-    sessionVwap: null,
-    sweeps: [],
-    keyLevels: [],
-});
+/** The fewest candles the detector of a setup needs. */
+const MIN_BARS: Record<ReplaySetupName, number> = {
+    turtle_soup: 25,
+    vwap_reclaim: 25,
+    absorption_reversal: 30,
+    wyckoff_spring: 40,
+    wyckoff_utad: 40,
+    sweep_structure_shift: 60,
+    trend_pullback: 80,
+};
+
+/** What a detector adds to an empty context. Null when the setup can't be on the last candle. */
+type ContextPart = Pick<PlaybookContext, 'candles'> & Partial<PlaybookContext>;
+
+/** `candles` with the last one twice, for the detectors that ignore their last candle. */
+const withLastTwice = (candles: Kline[]): Kline[] => [...candles, candles[candles.length - 1]];
+
+const trendContext = (prefix: Kline[]): ContextPart | null => {
+    const candles = prefix.slice(-120);
+    const regime = regimeRead(candles);
+    return regime && { candles, regime };
+};
+
+/** The spring or upthrust must be on the last candle. */
+const wyckoffContext = (prefix: Kline[], atr: number, wanted: 'spring' | 'upthrust'): ContextPart | null => {
+    const candles = prefix.slice(-50);
+    const lastTime = candles[candles.length - 1].time;
+    const read = readWyckoff(withLastTwice(candles), atr);
+    if (!read?.range) return null;
+    const events = read.events.filter(e => e.time === lastTime);
+    if (!events.some(e => e.kind === wanted && e.confidence === 'medium')) return null;
+    return { candles, wyckoff: { ...read, events } };
+};
+
+/** The sweep of an equal high or low must be confirmed on the last candle. */
+const sweepContext = (prefix: Kline[], atr: number): ContextPart | null => {
+    const candles = prefix.slice(-80);
+    const structure = readStructure(candles);
+    // `detectEqualLevels` ignores its last candle, which is right here: the levels must be from before it.
+    const { equalHighs, equalLows } = detectEqualLevels(candles, 60);
+    const levels = [
+        ...equalHighs.map(h => ({ price: h.level, label: 'equal_highs' })),
+        ...equalLows.map(l => ({ price: l.level, label: 'equal_lows' })),
+    ];
+    if (levels.length === 0 || !structure) return null;
+    const sweeps = detectSweepReversals(withLastTwice(candles), levels, { atr }).filter(
+        s => s.status === 'confirmed' && s.confirmIndex === candles.length - 1,
+    );
+    return sweeps.length > 0 ? { candles, structure, sweeps } : null;
+};
+
+/** The absorption must be on the last candle. */
+const absorptionContext = (prefix: Kline[], atr: number): ContextPart | null => {
+    const candles = prefix.slice(-65);
+    const lastTime = candles[candles.length - 1].time;
+    const flow = flowEvents(candles, atr, Math.min(60, candles.length));
+    const events = flow?.events.filter(e => e.time === lastTime) ?? [];
+    if (!flow || !events.some(e => e.kind === 'absorption')) return null;
+    const zones = readSrZones(candles, atr)?.zones ?? [];
+    return { candles, flow: { ...flow, events }, keyLevels: zones.slice(0, 4).flatMap(z => [z.top, z.bottom]) };
+};
+
+/**
+ * Price must have crossed the VWAP of the UTC day on the last candle or the one before. Early in the day the last 24
+ * candles are used.
+ */
+const vwapContext = (prefix: Kline[]): ContextPart | null => {
+    // Some feeds give seconds.
+    const msOf = (candle: Kline): number => (candle.time > 1e11 ? candle.time : candle.time * 1000);
+    const last = prefix[prefix.length - 1];
+    const dayStart = utcDayStart(msOf(last));
+    const today = prefix.filter(c => msOf(c) >= dayStart);
+    const window = today.length >= 6 ? today : prefix.slice(-24);
+    const vwap = computeVwap(window);
+    const position = vwap ? vwapPosition(vwap, window, last.close) : null;
+    if (!vwap || !position || position.barsSinceCross === null || position.barsSinceCross > 1) return null;
+    return { candles: prefix.slice(-30), sessionVwap: { vwap, position } };
+};
+
+const contextFor = (setup: ReplaySetupName, prefix: Kline[], atr: number): ContextPart | null => {
+    switch (setup) {
+        case 'turtle_soup': return { candles: prefix.slice(-26) };
+        case 'trend_pullback': return trendContext(prefix);
+        case 'wyckoff_spring': return wyckoffContext(prefix, atr, 'spring');
+        case 'wyckoff_utad': return wyckoffContext(prefix, atr, 'upthrust');
+        case 'sweep_structure_shift': return sweepContext(prefix, atr);
+        case 'absorption_reversal': return absorptionContext(prefix, atr);
+        case 'vwap_reclaim': return vwapContext(prefix);
+    }
+};
 
 /** Whether `setup` triggers on the last candle of `prefix`. */
 export const evaluateSetupAtPrefix = (
@@ -126,94 +200,26 @@ export const evaluateSetupAtPrefix = (
     prefix: Kline[],
     atr: number,
 ): PlaybookMatch | null => {
-    if (prefix.length < 25 || !(atr > 0)) return null;
-    const lastBar = prefix[prefix.length - 1];
-    const ctx = emptyContext(prefix, atr);
-
-    if (setup === 'turtle_soup') {
-        const slice = prefix.length > 26 ? prefix.slice(-26) : prefix;
-        ctx.candles = slice;
-        return scanPlaybooks(ctx).find(m => m.playbook === 'turtle_soup') ?? null;
-    }
-
-    if (setup === 'trend_pullback') {
-        if (prefix.length < 80) return null;
-        const slice = prefix.length > 120 ? prefix.slice(-120) : prefix;
-        ctx.candles = slice;
-        ctx.regime = regimeRead(slice);
-        if (!ctx.regime) return null;
-        return scanPlaybooks(ctx).find(m => m.playbook === 'trend_pullback') ?? null;
-    }
-
-    if (setup === 'wyckoff_spring' || setup === 'wyckoff_utad') {
-        if (prefix.length < 40) return null;
-        const slice = prefix.length > 50 ? prefix.slice(-50) : prefix;
-        // `readWyckoff` ignores its last candle, so it is given twice.
-        const wy = readWyckoff([...slice, lastBar], atr);
-        if (!wy || !wy.range) return null;
-        const wantedKind = setup === 'wyckoff_spring' ? 'spring' : 'upthrust';
-        const freshEvent = wy.events.some(
-            e => e.kind === wantedKind && e.confidence === 'medium' && e.time === lastBar.time,
-        );
-        if (!freshEvent) return null;
-        ctx.candles = slice;
-        ctx.wyckoff = {
-            ...wy,
-            events: wy.events.filter(e => e.time === lastBar.time),
-        };
-        return scanPlaybooks(ctx).find(m => m.playbook === setup) ?? null;
-    }
-
-    if (setup === 'sweep_structure_shift') {
-        if (prefix.length < 60) return null;
-        const slice = prefix.length > 80 ? prefix.slice(-80) : prefix;
-        ctx.candles = slice;
-        ctx.structure = readStructure(slice);
-        // `detectEqualLevels` ignores its last candle, which is right here: the levels must be from before it.
-        const eq = detectEqualLevels(slice, 60);
-        const poolLevels = [
-            ...eq.equalHighs.map(h => ({ price: h.level, label: 'equal_highs' })),
-            ...eq.equalLows.map(l => ({ price: l.level, label: 'equal_lows' })),
-        ];
-        if (poolLevels.length === 0 || !ctx.structure) return null;
-        // `detectSweepReversals` ignores its last candle, so it is given twice, and only a result on the real last one
-        // counts.
-        const padded = [...slice, lastBar];
-        const sweeps = detectSweepReversals(padded, poolLevels, { atr }).filter(
-            s => s.status === 'confirmed' && s.confirmIndex === slice.length - 1,
-        );
-        if (sweeps.length === 0) return null;
-        ctx.sweeps = sweeps;
-        return scanPlaybooks(ctx).find(m => m.playbook === 'sweep_structure_shift') ?? null;
-    }
-
-    if (setup === 'absorption_reversal') {
-        if (prefix.length < 30) return null;
-        const slice = prefix.length > 65 ? prefix.slice(-65) : prefix;
-        const flow = flowEvents(slice, atr, Math.min(60, slice.length));
-        if (!flow || !flow.events.some(e => e.kind === 'absorption' && e.time === lastBar.time)) {
-            return null;
-        }
-        const zones = readSrZones(slice, atr);
-        ctx.candles = slice;
-        ctx.flow = { ...flow, events: flow.events.filter(e => e.time === lastBar.time) };
-        ctx.keyLevels = (zones?.zones ?? []).slice(0, 4).flatMap(z => [z.top, z.bottom]);
-        return scanPlaybooks(ctx).find(m => m.playbook === 'absorption_reversal') ?? null;
-    }
-
-    // Only `vwap_reclaim` is left.
-    const dayStart = utcDayStart(lastBar.time > 1e11 ? lastBar.time : lastBar.time * 1000);
-    const daySlice = prefix.filter(c => {
-        const ms = c.time > 1e11 ? c.time : c.time * 1000;
-        return ms >= dayStart;
-    });
-    const vwapWindow = daySlice.length >= 6 ? daySlice : prefix.slice(-Math.min(24, prefix.length));
-    const vwap = computeVwap(vwapWindow);
-    const pos = vwap ? vwapPosition(vwap, vwapWindow, lastBar.close) : null;
-    if (!vwap || !pos || pos.barsSinceCross === null || pos.barsSinceCross > 1) return null;
-    ctx.candles = prefix.slice(-30);
-    ctx.sessionVwap = { vwap, position: pos };
-    return scanPlaybooks(ctx).find(m => m.playbook === 'vwap_reclaim') ?? null;
+    if (prefix.length < MIN_BARS[setup] || !(atr > 0)) return null;
+    const part = contextFor(setup, prefix, atr);
+    if (!part) return null;
+    const context: PlaybookContext = {
+        atr,
+        regime: null,
+        structure: null,
+        wyckoff: null,
+        flow: null,
+        ib: null,
+        failedExtension: null,
+        rotation: null,
+        dayOpen: null,
+        profile: null,
+        sessionVwap: null,
+        sweeps: [],
+        keyLevels: [],
+        ...part,
+    };
+    return scanPlaybooks(context).find(m => m.playbook === setup) ?? null;
 };
 
 const ATR_BARS = 14;

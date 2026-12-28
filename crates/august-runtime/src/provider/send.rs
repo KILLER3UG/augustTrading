@@ -3,9 +3,10 @@
 use august_core::js::js_truthy;
 
 use super::*;
-use super::answer::{extract_token_usage, read_answer, read_chat_message, refusal_message};
+use super::answer::{read_answer, read_chat_message, refusal_message};
 use super::request::header_text;
 use super::stream::{consume_provider_stream, is_event_stream_content_type, StreamOutcome};
+use super::usage::extract_token_usage;
 
 /// Send one provider chat request, streaming deltas to `sender` when asked.
 pub async fn send_provider_request(

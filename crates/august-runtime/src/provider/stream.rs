@@ -1,6 +1,6 @@
 //! Reads a streamed answer and passes each piece on as it arrives.
 
-use super::answer::extract_stop_reason_from_sse;
+use super::usage::extract_stop_reason_from_sse;
 use super::*;
 
 /// UTF-8 decoder that keeps an incomplete character until the next chunk or the end.
