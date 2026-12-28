@@ -3,6 +3,7 @@
  * and rules, with the time they were taken. Pure functions, so it can be tested without a network.
  */
 
+import { priceDecimals } from '../../utils/formatters';
 import { phtFullStamp, phtStamp } from '../../utils/timezone';
 import { clipNote, dataUnavailable } from '../../utils/harnessMarks';
 import { charsForTokens, windowBudgetTokens } from '../../utils/tokenEstimate';
@@ -56,7 +57,7 @@ export interface FormingCandle {
 }
 
 /** Price formatting tiers shared with the packet's own rendering. */
-const fmtPx = (v: number): string => (v >= 1000 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toFixed(6));
+const fmtPx = (v: number): string => v.toFixed(v >= 1000 ? 0 : priceDecimals(v));
 
 /** One line with the chart's live price. get_market_packet uses it too. */
 export const formatLiveMarkStamp = (price: number): string =>

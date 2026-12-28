@@ -1,11 +1,12 @@
 /** Writes the drawings down for the model, one line each. */
 
+import { priceDecimals } from '../../../utils/formatters';
 import { fmtRiskReward, plannedRiskReward, plannedRiskRewardSigned, type PlannedRiskDirection } from '../../../utils/riskReward';
 import { phtStamp } from '../../../utils/timezone';
 import { evaluateChartDrawings, type ChartEvaluationContext, type DrawingEvaluatedAtNow } from './evaluate';
 import { FIB_EXTENSION_RATIOS, FIB_RATIOS, type ChartDrawing } from './types';
 
-const fmt = (n: number): string => Number.isInteger(n) ? String(n) : n.toFixed(2);
+const fmt = (n: number): string => Number.isInteger(n) ? String(n) : n.toFixed(priceDecimals(n));
 const fmtRatio = (ratio: number): string => `${(ratio * 100).toFixed(1).replace(/\.0$/, '')}%`;
 const fmtLevels = (levels: ReadonlyArray<{ ratio: number; price: number }>): string =>
     levels.map(l => `${fmtRatio(l.ratio)}=${fmt(l.price)}`).join(', ');
