@@ -264,10 +264,10 @@ mod tests {
             .unwrap();
         assert_eq!(meta.api_key_last4, "5678");
         assert!(meta.has_passphrase);
-        // Raw JSON on disk must NEVER contain the plaintext secret or passphrase.
-        let disk = std::fs::read_to_string(dir.path().join("exchange-vault.json")).unwrap();
+        // Only Windows can encrypt, so only there the file is free of the secret.
         #[cfg(windows)]
         {
+            let disk = std::fs::read_to_string(dir.path().join("exchange-vault.json")).unwrap();
             assert!(!disk.contains("bg_secret_super"));
             assert!(!disk.contains("bg_pass"));
             assert!(disk.contains("enc:v1:"));
