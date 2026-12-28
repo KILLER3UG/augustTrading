@@ -130,7 +130,7 @@ describe('desk_state', () => {
 
     it('every storage key it checks belongs to the store it reads', () => {
         const root = new URL('../src/services/', import.meta.url);
-        const owners = fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !/deskState|ExportService/.test(f))
+        const owners = fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !/deskState|backupKeys/.test(f))
             .map(f => fs.readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8')).join('\n');
         const names = deskStateKeys('').map(k => k.replace(/[:_]$/, ''));
         assert.ok(names.length >= 16, `${names.length}`);

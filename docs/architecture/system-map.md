@@ -424,7 +424,7 @@ the single owner of "not without a human".
 
 Stored automation data was left alone deliberately: `automations_v1_`,
 `automation_runs_v1_` and `automation_last_seen_v1_` stay allow-listed for restore
-(`src/services/infrastructure/ExportService.ts › RESTORABLE_PREFERENCE_KEY_PREFIXES`) so a backup taken before the
+(`src/services/infrastructure/export/backupKeys.ts › RESTORABLE_PREFERENCE_KEY_PREFIXES`) so a backup taken before the
 removal still comes back without dropping keys it names.
 
 **The Agents surface is a launch list, not a roster form.** A row says what the
@@ -549,7 +549,7 @@ Health tab reads it through `NotebookWriteFailurePanel`
 (`src/components/learn/NotebookWriteFailurePanel.tsx › NotebookWriteFailurePanel`), which renders nothing while writes are
 reaching disk. Backup/export carries the notebook with the profile
 (`createBackup`, `src/services/infrastructure/BackupService.ts › createBackup`; export namespaces in
-`src/services/infrastructure/ExportService.ts › RAW_LOCAL_STORAGE_PREFIXES`).
+`src/services/infrastructure/export/backupKeys.ts › RAW_LOCAL_STORAGE_PREFIXES`).
 
 ### G.2 Profile, global and pattern memory
 
@@ -963,7 +963,7 @@ backup/restore behaviour for `trade_chat_sessions_v1_<user>` and `trade_chat_act
 | dock sessions · active id · tool payloads | `trade_chat_sessions_v1_` · `trade_chat_active_v1_` · `trade_tool_payloads_v1_` |
 | notebook · journal rules | `memory_files_v1_` · `memory_files_v2_` (skills and diary are sharded) · `approval_rules_v1:` |
 | roster · providers · legacy automations | `agents_bots_v1` · `provider_configs_v1` (keys `enc:v1:` via safeStorage) · `automations_v1_` (legacy: nothing writes it since 2026-10-24, still restorable) |
-| profile memory (the collaboration facts) | `profile_memory_v1_<user>` — raw localStorage by design (`ExportService.RAW_LOCAL_STORAGE_PREFIXES`, `src/services/infrastructure/ExportService.ts › RAW_LOCAL_STORAGE_PREFIXES`), exported/restored through the prefix list, not Preferences |
+| profile memory (the collaboration facts) | `profile_memory_v1_<user>` — raw localStorage by design (`backupKeys.RAW_LOCAL_STORAGE_PREFIXES`, `src/services/infrastructure/export/backupKeys.ts › RAW_LOCAL_STORAGE_PREFIXES`), exported/restored through the prefix list, not Preferences |
 | learning rules · calibration stats · harness lessons | `learning_rules_v2_` · `model_confidence_calibration`/`confidence_calibration` · `august_harness_lessons_v1_` — the rest of the raw-localStorage family the export fallback reads |
 | screenshots · reasoning traces | IDB store `images` (`services/infrastructure/messageImageStore.ts`) — the reasoning-trace store was deleted (nothing ever read it; the trace rides on the chat row only) |
 | reduce-motion preference | `desk_idle_motion_v1_&lt;user&gt;` — the desk floor is deleted, the key is not, renaming it silently resets every profile |
@@ -1003,7 +1003,7 @@ turns cannot page or delete each other's bytes.
 
 **Backups are namespaced, not assumed.** `BackupService.createBackup`
 (`src/services/infrastructure/BackupService.ts › createBackup`) carries the profile/notebook/trades;
-`RAW_LOCAL_STORAGE_PREFIXES` (`src/services/infrastructure/ExportService.ts › RAW_LOCAL_STORAGE_PREFIXES`) names the raw-localStorage prefixes for stores that
+`RAW_LOCAL_STORAGE_PREFIXES` (`src/services/infrastructure/export/backupKeys.ts › RAW_LOCAL_STORAGE_PREFIXES`) names the raw-localStorage prefixes for stores that
 bypass Preferences, because on native Preferences and the WebView origin are two
 different places. There is no generic AI-response cache — only the desk-tool
 result cache with its 30-second TTL — so a "refresh" cannot silently serve an

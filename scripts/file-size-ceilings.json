@@ -14,7 +14,6 @@
   "src/schemas/tradeAnalysis.ts": 914,
   "src/services/analysis/marketTools.ts": 2169,
   "src/services/infrastructure/BackupService.ts": 803,
-  "src/services/infrastructure/ExportService.ts": 1024,
   "src/services/infrastructure/ProviderConfigService.ts": 676,
   "src/services/infrastructure/SessionService.ts": 499,
   "src/services/infrastructure/SqliteService.ts": 677,
