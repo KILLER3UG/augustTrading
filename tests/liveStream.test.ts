@@ -40,9 +40,11 @@ const { getPreference, setPreference } = await import('../src/services/infrastru
 const sleep = (ms: number): Promise<void> => new Promise(done => { setTimeout(done, ms); });
 
 const MINUTE = 60_000;
-/** Minutes count from now, so minute 1 and later open while the test is watching. */
+/** The running minute when the test starts. Read once, or a test that runs across a full minute gets two different candles. */
+let startMinute = 0;
+/** Minutes count from the start of the test, so minute 1 and later open while it is watching. */
 const candle = (minute: number, high: number, low: number, close: number) =>
-    ({ openTime: (Math.floor(Date.now() / MINUTE) + minute) * MINUTE, open: 0.2, high, low, close, volume: 1, closed: false });
+    ({ openTime: (startMinute + minute) * MINUTE, open: 0.2, high, low, close, volume: 1, closed: false });
 const envelope = () => {
     const frame = streams.consumePaperLiveFrame('DIAUSDT');
     return frame && [frame.high, frame.low];
@@ -53,6 +55,7 @@ const openLong = () => broker.submitPaperOrder(
 );
 
 beforeEach(() => {
+    startMinute = Math.floor(Date.now() / MINUTE);
     storage.clear();
     storage.setItem('last_active_user', `live-stream-${Math.random()}`);
     streams.resetPaperFrameCache();
