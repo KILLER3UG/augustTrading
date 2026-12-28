@@ -66,7 +66,7 @@ it('a load that is replaced before the chart is shown never moves the view', () 
 // The first load that succeeds opens the view, also when it is a retry. Otherwise the chart stays on its oldest bar and
 // looks empty.
 it('any load that succeeds first opens the view, a retry included', () => {
-    const chart = readFileSync(new URL('../src/components/trade/TradingChart.tsx', import.meta.url), 'utf8');
+    const chart = readFileSync(new URL('../src/components/trade/chart/hooks/useChartCandles.ts', import.meta.url), 'utf8');
     const load = chart.slice(chart.indexOf('const load = async ('), chart.indexOf('void load(fittedViewRef.current'));
     assert.match(load, /if \(fittedViewRef\.current !== view\) \{ fittedViewRef\.current = view; setLoadSeq\(/);
     assert.equal(chart.match(/setLoadSeq\(/g)?.length, 1, 'one place opens the view');
@@ -81,12 +81,13 @@ it('a live bar waits for its own history and never lands behind the last bar', (
 });
 
 it('every live update of the candles asks first, and a cleared chart holds nothing', () => {
-    const chart = readFileSync(new URL('../src/components/trade/TradingChart.tsx', import.meta.url), 'utf8');
-    const live = chart.slice(chart.indexOf('// Live candle: update'), chart.indexOf('// The dotted last-price line'));
-    const pieces = live.split(/(?:candlesRef\.current|\bcs)\.update\(/);
-    assert.equal(pieces.length, 3);
-    for (const before of pieces.slice(0, -1)) assert.match(before, /if \(!takesLiveBar\(/);
+    const chart = readFileSync(new URL('../src/components/trade/chart/hooks/useChartCandles.ts', import.meta.url), 'utf8');
+    const live = chart.slice(chart.indexOf('// Live candle: update'), chart.indexOf('return { status, loadSeq'));
+    assert.equal(live.match(/\bcs\.update\(/g)?.length, 1, 'only putRow writes a candle');
+    const calls = live.split(/^ +putRow\(\{/m);
+    assert.equal(calls.length, 3);
+    for (const before of calls.slice(0, -1)) assert.match(before, /if \(!takesLiveBar\(/);
     assert.ok(live.indexOf('lastTickRef.current = Date.now()') > live.indexOf('if (!takesLiveBar('), 'a refused bar must not quiet the stall watchdog');
-    const clear = chart.slice(chart.indexOf('candlesRef.current?.setData([]);'));
+    const clear = chart.slice(chart.indexOf('refs.candles.current?.setData([]);'));
     assert.ok(clear.indexOf("fittedViewRef.current = '';") < clear.indexOf('let cancelled'));
 });
