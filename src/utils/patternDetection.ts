@@ -72,7 +72,7 @@ const anchorOf = (klines: Kline[], p: { price: number; index: number }): Pattern
     ({ price: p.price, index: p.index, time: klines[p.index]?.time ?? 0 });
 
 /** Two swings can line up by chance. With fewer touches than this the pattern is called an assumption. */
-const TOUCHES_TO_CONFIRM = 3;
+export const TOUCHES_TO_CONFIRM = 3;
 
 export const patternStatus = (pattern: DetectedPattern): 'confirmed' | 'assumption' =>
     pattern.touches >= TOUCHES_TO_CONFIRM ? 'confirmed' : 'assumption';

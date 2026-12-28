@@ -8,7 +8,7 @@ import {
     plannedRiskRewardSigned,
     type PlannedRiskDirection,
 } from '../../utils/riskReward';
-import type { DrawPoint } from './chartDrawings';
+import type { DrawPoint } from './drawings/types';
 
 export type PositionBoxKind = 'long_position' | 'short_position';
 

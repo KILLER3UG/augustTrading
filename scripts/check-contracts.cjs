@@ -5940,8 +5940,8 @@ const runCaptureChecks = async () => {
         geo.computeAtr14(tape.slice(0, 1)) === null && proj.averageTrueRange(tape.slice(0, 1)) === 0
         && geo.computeAtr14(Array.from({ length: 20 }, () => ({ high: 5, low: 5, close: 5 }))) === null
         && geo.computeAtr14(tape.map((k, i) => (i === 20 ? { ...k, high: NaN } : k))) === null);
-    ok('O-164: chartGeometry and priceProjection keep no private true-range loop',
-        ['src/services/trade/chartGeometry.ts', 'src/services/trade/priceProjection.ts']
+    ok('O-164: the drawings and priceProjection keep no private true-range loop',
+        ['src/services/trade/drawings/evaluate.ts', 'src/services/trade/priceProjection.ts']
             .every(f => !/Math\.abs\([a-z.]*high - prev/.test(readSource(f)) && /atrOrMeanTrueRangeOf/.test(readSource(f))));
 
     // ── divergenceCore.macdHistogramSeries (detect_divergences' MACD leg) ──
@@ -6411,7 +6411,7 @@ const runCaptureChecks = async () => {
     ok('studies: the chart consumes the desk cores (volumeProfileCore, orderFlowCore) instead of copying them',
         /from '\.\.\/\.\.\/\.\.\/services\/market\/volumeProfileCore'/.test(readSource('src/components/trade/chart/plotPainters.ts'))
         && /from '\.\.\/\.\.\/\.\.\/services\/market\/orderFlowCore'/.test(readSource('src/components/trade/chart/studies.ts')));
-    const drawingSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chartDrawings.ts'), 'utf8');
+    const drawingSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/drawings/store.ts'), 'utf8');
     ok('drawings: a failed merge read never writes the partial mirror (16b5f909 left the clobber path)',
         /if \(!res\.ok\) return false;/.test(drawingSrc));
 })();
