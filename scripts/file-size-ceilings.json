@@ -12,7 +12,6 @@
   "src/components/trade/TradeChatPanel.tsx": 572,
   "src/hooks/useUserProfileLoader.ts": 541,
   "src/services/analysis/marketTools.ts": 2169,
-  "src/services/infrastructure/BackupService.ts": 803,
   "src/services/infrastructure/ProviderConfigService.ts": 676,
   "src/services/infrastructure/SessionService.ts": 499,
   "src/services/infrastructure/SqliteService.ts": 677,

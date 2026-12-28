@@ -122,7 +122,7 @@ They are the repo's copy of the `prove-it` skill, applied to the tools this repo
      `resetAllPromptOverrides`, hold to confirm), and a journal bulk delete once its 60-second undo
      has closed (`bulk-delete-gate-card`: review, reason, arm, confirm).
    - Not one-way, so the gates carry them: a backup restore
-     (`src/services/infrastructure/BackupService.ts` › `restoreBackup` takes a safety backup of the
+     (`src/services/infrastructure/backup/restoreBackup.ts` › `restoreBackup` takes a safety backup of the
      current profile first), a model's skill change (`skill_manage` keeps an undo snapshot), and the
      Start at login switch.
    - Granting Agent access **full** scope is the trader's decision, every time. Its hard block is
