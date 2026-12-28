@@ -8925,10 +8925,10 @@ const checkPass5Fixes = () => {
     ok('reasoning wire: custom Kilocode asks for the separate reasoning channel',
         kiloParams.include_reasoning === true && kiloParams.reasoning_effort === 'high');
 
-    // The desktop parser is Rust now: crates/august-core/src/sse.rs ›
+    // The desktop parser is Rust now: crates/august-core/src/sse/tests.rs ›
     // chat_completions_detail_arrays_survive_an_empty_alias_beside_tool_calls.
     ok('reasoning SSE: the desktop parser keeps its detail-array contract test',
-        /fn chat_completions_detail_arrays_survive_an_empty_alias_beside_tool_calls\(\)/.test(readSource('crates/august-core/src/sse.rs')));
+        /fn chat_completions_detail_arrays_survive_an_empty_alias_beside_tool_calls\(\)/.test(readSource('crates/august-core/src/sse/tests.rs')));
 
     const coPopulated = policy.extractReasoningFields({
         reasoning: 'Shared.',
