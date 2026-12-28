@@ -1,6 +1,6 @@
 import { getActiveUsername } from '../../../utils/activeUser';
 import { readTrackingSnapshot } from '../../tracking/positionStore';
-import { PROFILE_KEY_PREFIX } from '../dbService';
+import { PROFILE_KEY_PREFIX } from '../profileStore/filesStore';
 import { getAllKeys, listedKeyFor, PREF_KEYS } from '../PreferencesService';
 import { readStore } from '../storeBackend';
 import { DRAWING_PREFIXES, EXPORT_KEY_CAPS } from './backupKeys';

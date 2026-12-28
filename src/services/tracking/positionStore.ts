@@ -25,7 +25,8 @@ import {
     type JsonStoreKey,
 } from '../infrastructure/jsonStore';
 import { isNativePlatform } from '../infrastructure/runtimePlatform';
-import { getSqliteDb, runExclusiveWrite } from '../infrastructure/SqliteServiceHelpers';
+import { getSqliteDb } from '../infrastructure/profileStore/sqlite/connection';
+import { runExclusiveWrite } from '../infrastructure/writeLock';
 import { getPreference, removePreference } from '../infrastructure/PreferencesService';
 import { isTerminal } from './positionBasics';
 
@@ -57,7 +58,7 @@ const nativeRead = async (
     kind: TrackingKind,
     username: string,
 ): Promise<{ ok: true; value: string | null } | { ok: false; error: string }> => {
-    const db = await getSqliteDb();
+    const db = getSqliteDb();
     if (!db) return { ok: false, error: 'SQLite is not initialized' };
     try {
         const result = await db.query(
@@ -91,7 +92,7 @@ const nativeWrite = async (
     username: string,
     payload: string,
 ): Promise<TrackingWrite> => {
-    const db = await getSqliteDb();
+    const db = getSqliteDb();
     if (!db) return { ok: false, error: 'SQLite is not initialized' };
     try {
         await runExclusiveWrite(async () => {
@@ -283,7 +284,7 @@ export const readTrackingSnapshot = async (
 export const __clearTrackingForTests = async (username: string): Promise<void> => {
     for (const kind of ['positions', 'diagnoses', 'diagnosis_queue'] as const) {
         if (isNativePlatform()) {
-            const db = await getSqliteDb();
+            const db = getSqliteDb();
             if (db) {
                 try {
                     await runExclusiveWrite(async () => {
