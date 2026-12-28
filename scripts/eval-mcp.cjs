@@ -300,7 +300,7 @@ const createMoment = ({ m, md, symbol, asOf, harness = null, momentId = null, re
             };
         },
 
-        // The same levels as `src/services/analysis/marketTools.ts` › `buildSessionLevels`, on bars closed at or before
+        // The same levels as `src/services/analysis/marketTools/sessionLevels.ts` › `buildSessionLevels`, on bars closed at or before
         // T: session, earlier periods, round numbers, without near repeats (0.15 ATR).
         get_levels: async () => {
             const tape = await closed('1h', LEVEL_BARS);

@@ -8,7 +8,7 @@ import {
     fetchOrderBookDepth,
     verifySymbolAgainstUniverse,
 } from '../src/services/analysis/MarketDataService';
-import { fetchRangeDetailed, runNakedPocsTool, runVwapTool, runTradeMathTool, runDerivativesStateTool, runRegimeTool, runImbalancesTool } from '../src/services/analysis/marketTools';
+import { fetchRangeDetailed, runNakedPocsTool, runVwapTool, runTradeMathTool, runDerivativesStateTool, runRegimeTool, runStructureTool } from '../src/services/analysis/marketTools';
 import { evaluateDrawingAtNow } from '../src/services/trade/chartGeometry';
 import { FIB_RATIOS as DRAW_FIB_RATIOS } from '../src/services/trade/chartDrawings';
 import { anchoredSlice } from '../src/services/market/vwapCore';
@@ -757,7 +757,7 @@ describe('Wave A/B/C audit pins — universe gate, fib OTE parity, adversary Sho
             assert.equal(reg.data_quality.available, true);
             assert.ok(Array.isArray(reg.values.quant.trendScan.byHorizon) && reg.values.quant.trendScan.byHorizon.length === 4);
 
-            const imb = JSON.parse(await runImbalancesTool('BTCUSDT', '1h', NOW));
+            const imb = JSON.parse(await runStructureTool('imbalances', 'BTCUSDT', '1h', NOW));
             assert.equal(imb.data_quality.available, true);
             assert.ok(imb.values.gaps.length >= 1 && typeof imb.values.gaps[0].midpoint === 'number');
         });

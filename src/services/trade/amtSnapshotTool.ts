@@ -12,7 +12,8 @@ import type { Kline } from '../../types/message';
 import { isPartlyClosed } from '../../utils/countedResult';
 import { computeJournalStats } from '../../utils/journalAnalytics';
 import { AMT_SETUP_TIMEFRAMES, AMT_TRIGGER_TIMEFRAMES, intervalMsOf } from '../../utils/chartIntervals';
-import { fetchRecentForTools, refusalEnvelope } from '../analysis/marketTools';
+import { fetchRecentCandles } from '../analysis/marketTools/closedCandles';
+import { refuse as refusal } from '../analysis/marketTools/toolAnswer';
 import { normalizeSymbol } from '../analysis/marketData/symbols';
 import { runAmtSnapshot } from './rustQuantBridge';
 
@@ -56,18 +57,10 @@ export const journalStreak = (trades: readonly LoggedTrade[], asofMs: number): n
 
 export const runAmtSnapshotTool = async (symbolInput: string, options: AmtSnapshotToolOptions = {}): Promise<string> => {
     const symbol = normalizeSymbol(symbolInput);
-    const { tfSetup = '30m', tfTrigger = '15m', trades = [], asofMs = Date.now(), fetchCandles = fetchRecentForTools } = options;
-    const refuse = (reason: string): string => JSON.stringify(refusalEnvelope({
-        tool: 'amt_auction_snapshot',
-        asof: asofMs,
-        symbol,
-        tf: tfSetup,
-        params: { tf_trigger: tfTrigger },
-        barsUsed: 0,
-        notes: [],
-        evidence: 'structural',
-        reason,
-    }));
+    const { tfSetup = '30m', tfTrigger = '15m', trades = [], asofMs = Date.now(), fetchCandles = fetchRecentCandles } = options;
+    const refuse = (reason: string): string => refusal({
+        tool: 'amt_auction_snapshot', asof: asofMs, symbol, tf: tfSetup, params: { tf_trigger: tfTrigger }, notes: [], evidence: 'structural',
+    }, 0, reason);
     if (!AMT_SETUP_TIMEFRAMES.includes(tfSetup)) return refuse(`setup timeframe "${tfSetup}" is not supported (${AMT_SETUP_TIMEFRAMES.join(', ')})`);
     if (!AMT_TRIGGER_TIMEFRAMES.includes(tfTrigger)) return refuse(`trigger timeframe "${tfTrigger}" is not supported (${AMT_TRIGGER_TIMEFRAMES.join(', ')})`);
     if ((intervalMsOf(tfTrigger) ?? Infinity) > (intervalMsOf(tfSetup) ?? 0)) {
