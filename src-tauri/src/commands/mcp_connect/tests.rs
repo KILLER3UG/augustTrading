@@ -125,3 +125,12 @@ fn install_creates_backup_and_preserves_peers_on_disk() {
     assert_eq!(saved["mcpServers"]["august"]["command"], "C:/bin/august-mcp.exe");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn codex_toml_with_accents_in_a_multiline_text_is_read() {
+    let existing = "notes = \"\"\"Réponds en français → court\n\"\"\"\n\n[other]\nk = 1\n";
+    assert!(!is_toml_connected_str(existing));
+    let merged = merge_codex_toml_config(Some(existing), "C:/app/august-mcp.exe").unwrap();
+    assert!(merged.starts_with(existing));
+    assert!(is_toml_connected_str(&merged));
+}
