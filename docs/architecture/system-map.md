@@ -986,7 +986,7 @@ card that forgets it was clicked offers a second journal row.
 
 ### G.8 Boundaries that keep the stores honest
 
-**Provider secrets** never ride in the notebook: `ProviderConfigService` encrypts
+**Provider secrets** never ride in the notebook: `providerKeys.ts` encrypts
 each key with Windows DPAPI on desktop (`crates/august-runtime/src/secrets.rs`) and fails closed to a not-ready
 provider when decryption fails; `shared/providerRequestPolicy.cjs` is the one host
 policy shared by the renderer and the dev proxy (the desktop's Rust port mirrors it). AI output is

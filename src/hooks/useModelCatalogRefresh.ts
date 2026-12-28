@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ProviderConfig, type ModelRefreshOutcome } from '../types/provider';
-import { discoverProviderModelCatalog } from '../services/infrastructure/ProviderConfigService';
+import { discoverProviderModelCatalog } from '../services/providers/discovery/discoverModels';
 import { getPreferenceObject, setPreferenceObject } from '../services/infrastructure/PreferencesService';
 import {
     appendDiscoveredModels,
