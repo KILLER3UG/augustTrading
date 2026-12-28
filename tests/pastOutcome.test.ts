@@ -48,3 +48,43 @@ test('a past check gives the exit, its time and the result in R', async () => {
     assert.equal(lost.slHit?.price, 92.5, 'the hard stop, at one and a half times the distance');
     assert.ok((lost.excursions?.maePercent ?? 0) > 7);
 });
+
+test('candles change size without a hole, so a stop hit just after the change is found', async () => {
+    const { fetchCandlesSince } = await import('../src/services/backtesting/candlesSince');
+    const { checkPastOutcome } = await import('../src/services/backtesting/pastOutcome');
+    const sizes: Record<string, number> = { '1m': MINUTE, '15m': 15 * MINUTE, '1h': 60 * MINUTE };
+    const madeAt = START + 7 * MINUTE;
+    /** Every minute is calm but the first, which enters, and the one that hits the stop. */
+    const exchange = (stopAt: number, now: number) => {
+        __futuresRateLimitTestHooks.reset();
+        __futuresRateLimitTestHooks.setFetchImpl(async url => {
+            if (!url.includes('klines')) return Response.json({ symbols: [{ symbol: 'BTCUSDT', status: 'TRADING' }] });
+            const query = new URL(url, 'https://x').searchParams;
+            const size = sizes[query.get('interval')!];
+            const rows = [];
+            for (let t = Math.ceil(Number(query.get('startTime')) / size) * size; t < now && rows.length < 1500; t += size) {
+                const has = (moment: number) => moment >= t && moment < t + size;
+                const low = has(stopAt) ? 90 : has(madeAt) ? 100 : 101;
+                rows.push([t, '102', '104', String(low), '102', '1', t + size - 1]);
+            }
+            return Response.json(rows);
+        });
+    };
+
+    const days = 8 * 24 * 60 * MINUTE;
+    exchange(0, START + days);
+    const candles = await fetchCandlesSince('BTCUSDT', madeAt);
+    const lengths = candles.slice(1).map((candle, i) => candle.time - candles[i].time);
+    const steps = candles.map((candle, i) => ({ time: candle.time, length: lengths[i] })).slice(0, -1);
+    assert.equal(candles[0].time, madeAt);
+    assert.deepEqual([...new Set(lengths)], [MINUTE, 15 * MINUTE, 60 * MINUTE]);
+    for (const { time, length } of steps) assert.equal(time % length, 0);
+
+    // The minutes around both changes of size.
+    for (const { time } of steps.filter((_, i) => i > 0 && lengths[i] !== lengths[i - 1])) {
+        for (const stopAt of [time - MINUTE, time, time + 14 * MINUTE]) {
+            exchange(stopAt, START + days);
+            assert.equal((await checkPastOutcome(PLAN as never, 'BTCUSDT', new Date(madeAt).toISOString())).outcome, 'SL_HIT');
+        }
+    }
+});
