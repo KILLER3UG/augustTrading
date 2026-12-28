@@ -8002,7 +8002,7 @@ const checkDiaryRetrieval = async () => {
         && /writeSelfChange\(row, username\)/.test(svcSrc));
     ok('harness-opt: the heartbeat owns the clock and the card owns the gate',
         /runPromptRevisionPass/.test(fs.readFileSync(path.join(ROOT, 'src/hooks/useLearningHeartbeat.ts'), 'utf8'))
-        && /HarnessOptimizationCard/.test(fs.readFileSync(path.join(ROOT, 'src/components/journal/Journal.tsx'), 'utf8')));
+        && /HarnessOptimizationCard/.test(fs.readFileSync(path.join(ROOT, 'src/components/journal/journalPage/AnalyticsPage.tsx'), 'utf8')));
 })();
 
 // ─── Meta-RAM: MARKET_SCHEMA + OFFLOAD + the 3-step map-reduce ─────────────
