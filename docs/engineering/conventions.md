@@ -43,7 +43,8 @@ App code lives under `src/`. `shared/` stays at the repository root because the 
 ## Persistence
 
 - Preferences (`@capacitor/preferences`, localStorage fallback) for settings and keys.
-- SQLite via Capacitor on native; IndexedDB on web, through `SqliteService`.
+- Profiles go through `dbService`: files on the desktop, SQLite on phones, IndexedDB on the web
+  (`src/services/infrastructure/profileStore/`).
 - Back up before a major data operation (`BackupService`).
 - The desktop stores chats and the notebook in files under `userData`, not in the 5 MiB web quota.
   Do not add a new large store to Preferences.

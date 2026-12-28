@@ -1420,7 +1420,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('insight store: algorithmic memory neither creates nor assigns it',
         !/insightKnowledgeBase\s*=/.test(read('src/services/learning/AlgorithmicMemoryService.ts')));
     ok('insight store: the SQLite layer no longer carries the column',
-        !/insightKnowledgeBase/.test(read('src/services/infrastructure/SqliteService.ts')));
+        !/insightKnowledgeBase/.test(read('src/services/infrastructure/profileStore/sqlite/tables.ts')));
     ok('insight store: the boot migration exists and clears the frozen fields',
         /migrateProfileInsights/.test(read('src/services/learning/insights/migrateInsights.ts'))
         && /insightKnowledgeBase:\s*undefined/.test(read('src/services/learning/insights/migrateInsights.ts')));
@@ -6974,7 +6974,7 @@ const checkDesktopProfileStore = async () => {
     });
     await dbs.initDatabase();
     ok('profile store: the DESKTOP backend is selected, not IndexedDB or SQLite',
-        dbs.isUsingSqlite() === false && dbs.getStorageInfo && (await dbs.getStorageInfo()).storageType === 'files',
+        (await dbs.getStorageInfo()).storageType === 'files',
         JSON.stringify(await dbs.getStorageInfo()));
 
     await dbs.saveUserProfile('Store User', { finalTradeSummary: null, settings: { activeFrameworks: [] } });
