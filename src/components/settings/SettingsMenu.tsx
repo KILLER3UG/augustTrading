@@ -126,9 +126,6 @@ interface SettingsMenuProps {
     onAddCustomProvider?: (provider: { id?: string; name: string; baseUrl: string; apiKey: string; apiFormat: ApiFormat; models?: string[]; selectedModel?: string; modelOverrides?: Record<string, ModelOverride>; retryPolicy?: ProviderRetryPolicy; providerPreset?: string }) => Promise<void>;
     onRemoveProvider?: (id: string) => Promise<void>;
     onToggleProviderConfig?: (id: string) => Promise<void>;
-    onAddModel?: (providerId: string, modelId: string) => Promise<void>;
-    onRemoveModel?: (providerId: string, modelId: string) => Promise<void>;
-    onUpdateModel?: (providerId: string, oldModelId: string, newModelId: string) => Promise<void>;
 }
 
 // The page: a menu with groups on the left, a title, and cards with one setting per row. The helpers for rows and cards
@@ -745,9 +742,6 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                         onAddCustomProvider: props.onAddCustomProvider,
                                         onRemoveProvider: props.onRemoveProvider,
                                         onToggleProviderConfig: props.onToggleProviderConfig,
-                                        onAddModel: props.onAddModel,
-                                        onRemoveModel: props.onRemoveModel,
-                                        onUpdateModel: props.onUpdateModel,
                                         setIsDirty,
                                     }} />
                                 </Suspense>

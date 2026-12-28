@@ -1,24 +1,19 @@
 // Settings > AI setup: the providers with their keys, addresses and models. Which model is used is chosen only in the
 // composer.
 import React from 'react';
-import ProviderManager from '../ProviderManager';
+import ProviderManager, { type ProviderManagerProps } from '../ProviderManager';
 import { SettingsPageHeader } from './shared';
-import type { ApiFormat, ModelOverride, ProviderConfig, ProviderRetryPolicy } from '../../../types/provider';
+import type { ProviderConfig } from '../../../types/provider';
 import type { SettingsTabProps } from './types';
 
 export interface ModelsTabProps extends SettingsTabProps {
-    /** Ready = enabled + API key — derived in SettingsMenu from providerConfigs. */
+    /** Turned on and with a key. */
     readyConfigProviders: ProviderConfig[];
-    // Dynamic Providers
-    onUpdateProvider?: (id: string, updates: Partial<Omit<ProviderConfig, 'id' | 'isBuiltIn'>>) => Promise<void>;
-    onAddCustomProvider?: (provider: { id?: string; name: string; baseUrl: string; apiKey: string; apiFormat: ApiFormat; models?: string[]; selectedModel?: string; modelOverrides?: Record<string, ModelOverride>; retryPolicy?: ProviderRetryPolicy; providerPreset?: string }) => Promise<void>;
+    onUpdateProvider?: ProviderManagerProps['onUpdateProvider'];
+    onAddCustomProvider?: ProviderManagerProps['onAddCustomProvider'];
     onRemoveProvider?: (id: string) => Promise<void>;
     onToggleProviderConfig?: (id: string) => Promise<void>;
-    onAddModel?: (providerId: string, modelId: string) => Promise<void>;
-    onRemoveModel?: (providerId: string, modelId: string) => Promise<void>;
-    onUpdateModel?: (providerId: string, oldModelId: string, newModelId: string) => Promise<void>;
-    /** Parent's staged-draft flag — ProviderManager reports dirtiness into it,
-     *  and the dialog's confirm-close reads it. */
+    /** For the question about unsaved changes when Settings closes. */
     setIsDirty: (isDirty: boolean) => void;
 }
 
@@ -31,9 +26,6 @@ const ModelsTab: React.FC<{ tab: ModelsTabProps }> = ({ tab: props }) => {
         onAddCustomProvider,
         onRemoveProvider,
         onToggleProviderConfig,
-        onAddModel,
-        onRemoveModel,
-        onUpdateModel,
         setIsDirty,
     } = props;
 
@@ -60,9 +52,6 @@ const ModelsTab: React.FC<{ tab: ModelsTabProps }> = ({ tab: props }) => {
                     onAddCustomProvider={onAddCustomProvider}
                     onRemoveProvider={onRemoveProvider}
                     onToggleProvider={onToggleProviderConfig}
-                    onAddModel={onAddModel}
-                    onRemoveModel={onRemoveModel}
-                    onUpdateModel={onUpdateModel}
                     onDirtyChange={setIsDirty}
                 />
             ) : (

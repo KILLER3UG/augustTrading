@@ -6,7 +6,6 @@
   "src/components/journal/TrackedPostMortem.tsx": 534,
   "src/components/journal/TradeLog.tsx": 853,
   "src/components/learn/MemoryFilesManager.tsx": 723,
-  "src/components/settings/ProviderManager.tsx": 1546,
   "src/components/settings/SettingsMenu.tsx": 916,
   "src/components/shared/ModelMenu.tsx": 592,
   "src/components/skills/SkillLibrary.tsx": 852,
