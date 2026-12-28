@@ -18,7 +18,6 @@
   "src/services/infrastructure/SessionService.ts": 499,
   "src/services/infrastructure/SqliteService.ts": 677,
   "src/services/infrastructure/dbService.ts": 547,
-  "src/services/providers/GenericAnalysisService.ts": 973,
   "src/services/providers/contextCompact.ts": 777,
   "src/services/providers/modelCatalogCore.ts": 807,
   "src/services/selfMod/harnessOptimization.ts": 874,

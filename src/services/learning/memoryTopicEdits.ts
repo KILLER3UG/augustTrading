@@ -3,7 +3,7 @@
  * until the trader approves it.
  */
 
-import { getQuickResponse } from '../providers/GenericAnalysisService';
+import { askModel } from '../providers/chatAnswer';
 import type { ProviderConfig } from '../../types/provider';
 import type { MemoryFile } from '../../types';
 import { getMemoryFiles } from './notebook/notebookState';
@@ -51,10 +51,9 @@ export const proposeTopicEdit = async (
 
     let reply: string;
     try {
-        reply = await getQuickResponse(
+        reply = await askModel(
             config,
             `CURRENT FILE (${file.name}):\n\n${file.content}\n\nTRADER'S INSTRUCTION:\n${ask}`,
-            [],
             EDIT_SYSTEM,
         );
     } catch (err) {

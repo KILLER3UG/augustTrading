@@ -2,7 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import type { ConfirmOptions } from '../components/shared/ConfirmDialog';
 import { syncPatternMemory } from '../services/learning/notebook/patternMemoryNote';
 import * as MemoryService from '../services/learning/MemoryService';
-import { generateFinalSummary } from '../services/providers/GenericAnalysisService';
+import { generateFinalSummary } from '../services/providers/tradeSummaries';
 import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
 import { recordIntentionalTradeCount } from '../services/validation/DataIntegrityService';
 import type { LoggedTrade, TradeOutcome, TradeSummary } from '../types';

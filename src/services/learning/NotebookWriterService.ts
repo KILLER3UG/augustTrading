@@ -5,7 +5,7 @@
 
 import { ProviderConfig } from '../../types/provider';
 import { getPrompt } from '../infrastructure/PromptOverrideService';
-import { getQuickResponse } from '../providers/GenericAnalysisService';
+import { askModel } from '../providers/chatAnswer';
 import { extractAndParseJson } from '../../utils/jsonUtils';
 import { ModelNote } from './notebook/modelNotes';
 import { getMemoryFilesIndex } from './notebook/notebookMap';
@@ -47,7 +47,7 @@ CURRENT NOTEBOOK (folders + files + excerpts — read before deciding):
 ${getMemoryFilesIndex()}`;
     const userMessage = `USER REQUEST:\n${request}${context ? `\n\nCONTEXT (the user's most recent analysis in this conversation):\n${context}` : ''}`;
 
-    const raw = await getQuickResponse(config, userMessage, [], system);
+    const raw = await askModel(config, userMessage, system);
     const parsed = extractAndParseJson(raw) as Partial<ModelNote> | null;
     if (!parsed || typeof parsed !== 'object') return null;
     if (parsed.decision === 'skip') return null;

@@ -1,54 +1,14 @@
 import { TradeAnalysis } from '../types';
 import { parseTradeAnalysis } from '../schemas/tradeAnalysis';
 import { plannedRiskReward } from './riskReward';
-import { clipNote } from './harnessMarks';
 import { probabilityToConfidence } from './confidenceLadder';
 import { parsePrice } from './parsePrice';
-import { isRecord } from './isRecord';
 export { parsePrice };
 
 export { cleanPriceField } from './sanitizers';
 
-/** Rows without header names read as a list of names and values. */
-
 /** Turns what the AI model wrote into a valid analysis. It never fails: unreadable input gives safe defaults. */
 export const sanitizeTradeAnalysis = (raw: unknown): TradeAnalysis => parseTradeAnalysis(raw);
-
-/** The analysis as a trade plan in markdown, for when the model's own text is missing or unreadable. */
-
-/**
- * The sections below the plan that August adds: setup quality, record, checks, similar trades and age of the data. A
- * section without data is left out.
- */
-
-/** Turns a raw plan in JSON into readable lines. */
-export const formatAnalysisForDisplay = (analysis: unknown): string => {
-    if (!isRecord(analysis)) return '';
-    const parts: string[] = [];
-    if (analysis.coinName) parts.push(`**Coin:** ${analysis.coinName}`);
-    if (analysis.direction) parts.push(`**Direction:** ${analysis.direction}`);
-    const entries = Array.isArray(analysis.entryPoints)
-        ? analysis.entryPoints.map((e: unknown) => isRecord(e) ? e.price : undefined).filter(Boolean).join(', ')
-        : '';
-    if (entries) parts.push(`**Entry:** ${entries}`);
-    if (analysis.stopLoss) parts.push(`**Stop Loss:** ${analysis.stopLoss}`);
-    const tps = Array.isArray(analysis.takeProfit)
-        ? analysis.takeProfit.map((t: unknown) => isRecord(t) ? t.price : undefined).filter(Boolean).join(', ')
-        : '';
-    if (tps) parts.push(`**Take Profit:** ${tps}`);
-    if (typeof analysis.probability === 'number' && !isNaN(analysis.probability)) {
-        parts.push(`**Probability:** ${analysis.probability}%`);
-    }
-    if (analysis.confidence) parts.push(`**Confidence:** ${analysis.confidence}`);
-    if (analysis.strategy) parts.push(`**Strategy:** ${analysis.strategy}`);
-    const keyLevels = analysis.keyLevels;
-    if (isRecord(keyLevels)) {
-        const sup = Array.isArray(keyLevels.support) ? keyLevels.support.join(', ') : '';
-        const res = Array.isArray(keyLevels.resistance) ? keyLevels.resistance.join(', ') : '';
-        if (sup || res) parts.push(`**Key Levels:** Support ${sup || '—'} | Resistance ${res || '—'}`);
-    }
-    return parts.join('\n');
-};
 
 export const signalDirectionLabel = (direction?: string, confidence?: string): string => {
     if (confidence === 'Avoid' || direction === 'Neutral' || direction === 'Avoid') return 'No trade';
@@ -170,21 +130,6 @@ export const recalculateAnalysisMetrics = (analysis: TradeAnalysis, leverage: nu
     }
 
     return newAnalysis;
-};
-
-const CHARS_PER_TOKEN = 4;
-
-export const truncateTextToTokens = (text: string, maxTokens: number = 4000): string => {
-    if (!text) return "";
-    const maxChars = maxTokens * CHARS_PER_TOKEN;
-
-    if (text.length <= maxChars) return text;
-
-    console.warn(`Text exceeded ${maxTokens} tokens. Truncating to ${maxChars} chars...`);
-    // The note says how much is missing. The app reads it back to show it.
-    return text.slice(0, maxChars) + '\n' + clipNote({
-        source: 'context memory', kept: maxChars, total: text.length,
-    });
 };
 
 /** Lowers the probability to what the checks allow, and to what the risk/reward ratio allows. It never raises it. */

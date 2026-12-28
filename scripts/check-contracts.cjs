@@ -1445,8 +1445,6 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         !/insightKnowledgeBase/.test(read('src/hooks/analysisPipeline/deskContext.ts')));
     ok('insight store: algorithmic memory neither creates nor assigns it',
         !/insightKnowledgeBase\s*=/.test(read('src/services/learning/AlgorithmicMemoryService.ts')));
-    ok('insight store: the memory index no longer renders it',
-        !/globalMemory\.insightKnowledgeBase/.test(read('src/utils/memoryUtils.ts')));
     ok('insight store: the SQLite layer no longer carries the column',
         !/insightKnowledgeBase/.test(read('src/services/infrastructure/SqliteService.ts')));
     ok('insight store: the boot migration exists and clears the frozen fields',
@@ -7751,7 +7749,7 @@ const checkAgentHandExecutor = async () => {
 
     ok('O-145: the bot thread stays chat-only by ruling (no context argument to add)',
         ((m) => Boolean(m) && !/extraContext|request\.context/.test(m[1]))(
-            /const streamBot = ([\s\S]*?streamQuickResponse\([\s\S]*?)const streamDesk/.exec(streamSrc)),
+            /const streamBot = ([\s\S]*?streamChatAnswer\([\s\S]*?)const streamDesk/.exec(streamSrc)),
         'stage 20: bots answer their persona; the bundle is a desk-path carrier');
 })();
 

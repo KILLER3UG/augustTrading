@@ -168,7 +168,7 @@ model-shaped claim deleted the trader's own answers once — do not reintroduce 
 There are no hardcoded provider/model constants. Providers are configured at runtime
 (Settings → AI setup), stored in Preferences (`provider_configs_v1`, encrypted at rest on desktop),
 and every AI call goes through `GenericProviderService` (chat_completions / messages / responses /
-google; retry and timeout built in) or `GenericAnalysisService` (analysis, vision, memory).
+google; retry and timeout built in). `chatAnswer.ts` and `tradeSummaries.ts` build on it.
 
 - `ProviderConfig.id` is a string; `AIProvider` is only a legacy const of built-in ids.
 - Resolve providers through `utils/providerUtils.ts` and `ProviderConfigService.getReadyProviders`.

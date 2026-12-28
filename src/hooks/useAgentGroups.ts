@@ -10,7 +10,7 @@ import { useCallback, useRef, useState } from 'react';
 import { MessageRole } from '../types/enums';
 import { Message } from '../types/message';
 import { ProviderConfig } from '../types/provider';
-import { streamQuickResponse } from '../services/providers/GenericAnalysisService';
+import { streamChatAnswer } from '../services/providers/chatAnswer';
 import { fetchMarketPrompt } from '../services/analysis/hybridPacket/roomPrompt';
 import { AgentBot, findBotById } from '../services/agents/agentRoster';
 import { readBotSystemMarkdown, readBotMemoryMarkdown } from '../services/bots/BotMemoryService';
@@ -184,23 +184,24 @@ export const useAgentGroups = ({
                     let lastFlush = 0;
                     const replyStartedAt = Date.now();
                     try {
-                        const responseText = await streamQuickResponse(
+                        const responseText = await streamChatAnswer(
                             config,
                             renderRoomTurn(bot.name, unseen),
                             [],
                             system,
-                            abort.signal,
-                            undefined,
-                            delta => {
-                                visible += delta;
-                                // A pure "(pass)" must never render — hold
-                                // the bubble empty while it could still be.
-                                if (couldStillBePass(visible)) return;
-                                const now = Date.now();
-                                if (now - lastFlush > 120) {
-                                    lastFlush = now;
-                                    patchMessage(replyId, { text: visible });
-                                }
+                            {
+                                signal: abort.signal,
+                                onText: delta => {
+                                    visible += delta;
+                                    // A pure "(pass)" must never render — hold
+                                    // the bubble empty while it could still be.
+                                    if (couldStillBePass(visible)) return;
+                                    const now = Date.now();
+                                    if (now - lastFlush > 120) {
+                                        lastFlush = now;
+                                        patchMessage(replyId, { text: visible });
+                                    }
+                                },
                             },
                         );
                         if (runNonce.current !== nonce) {

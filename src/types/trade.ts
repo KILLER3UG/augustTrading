@@ -307,15 +307,6 @@ export interface PaperTradeRecord {
   thesis?: string;
 }
 
-export interface StrategySearchResult {
-  name: string;
-  description: string;
-  rationale?: string;
-  backtestData?: string;
-  pitfalls?: string;
-  implementationSteps?: string[];
-}
-
 /** Tags the trader picks when writing a trade down, all optional. */
 export interface CaptureJournalTags {
   mistakeTags?: LoggedTrade['mistakeTags'];

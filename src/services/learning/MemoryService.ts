@@ -1,7 +1,7 @@
 import { GlobalMemory, LoggedTrade, ProviderConfig } from '../../types';
 import { generateAlgorithmicTradeSummary } from '../ui/AlgorithmicSummaryService';
 import { updateGlobalMemoryAlgorithmically } from './AlgorithmicMemoryService';
-import { summarizeTrade as genericSummarizeTrade } from '../providers/GenericAnalysisService';
+import { summarizeTrade as summarizeWithModel } from '../providers/tradeSummaries';
 
 export const updateGlobalMemory = async (
     recentTrades: LoggedTrade[],
@@ -27,7 +27,7 @@ export const summarizeTrade = async (
 
     const insightConfig: ProviderConfig = { ...config, selectedModel };
     try {
-        return await genericSummarizeTrade(insightConfig, trade);
+        return await summarizeWithModel(insightConfig, trade);
     } catch (error) {
         console.error(`[MemoryService] AI insight failed for ${insightConfig.name}, falling back to algorithmic:`, error);
         return generateAlgorithmicTradeSummary(trade);
