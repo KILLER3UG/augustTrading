@@ -250,6 +250,25 @@ describe('emergency — a single turn over the ceiling trims its OWN oldest resu
     });
 });
 
+describe('dropping older turns does not open the current one', () => {
+    it('shortens the lookups of the current turn before any of them is dropped whole', () => {
+        const messages: ChatMessage[] = [
+            { role: 'system', content: 'sys' },
+            ...Array.from({ length: 6 }, (_, i) => olderTurn(`old${i}`, 100)).flat(),
+            { role: 'user', content: 'the current question' },
+            ...Array.from({ length: 8 }, (_, i) => [
+                toolCallMsg([`now${i}`], ['get_regime']), toolResultMsg(`now${i}`, 'get_regime', 2_000),
+            ]).flat(),
+        ];
+        const all = estimateMessagesTokens(messages);
+        const { messages: sent, stillOver, actions } = compactMessages({ messages, ceilingTokens: Math.round(all * 0.6) });
+        assert.equal(stillOver, 0);
+        const results = sent.filter(m => m.role === 'tool' && m.tool_call_id?.startsWith('now'));
+        assert.equal(results.length, 8, 'every lookup of the current question is still there');
+        assert.ok(actions.some(a => a.kind === 'tool-payload'));
+    });
+});
+
 describe('activeTurnStartIndex', () => {
     it('starts at the newest TRADER message, skipping harness-authored user turns', () => {
         const messages: ChatMessage[] = [
