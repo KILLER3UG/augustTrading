@@ -651,7 +651,7 @@ where the spec and the code disagreed):
   notebook material only. Off still strips BOTH: the seat prompt's block by its
   own gate, and the slice by the `memoryEnabled` gate it keeps.
   Its ONE writer is the `Global memory` toggle in the notebook manager
-  (`src/components/learn/MemoryFilesManager.tsx › MemoryFilesManager`), on the Memory surface — Settings → Memory shows
+  (`src/components/learn/notebook/MemoryBehaviorCard.tsx › MemoryBehaviorCard`), on the Memory surface — Settings → Memory shows
   the LIST, not the switch, which is why a probe that looks for it there finds
   nothing. It is a per-profile setting
   (`src/hooks/useProfilePersistence.ts › useProfilePersistence` writes `settings.isGlobalMemoryEnabled`,
