@@ -23,6 +23,9 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 ### Fixes
 
 - **Liquidation price:** the trade maths and the trade card now count the maintenance margin, like the paper account. At 100x they put it 1% away instead of 0.5%.
+- **Naked POCs:** a level that price already traded through on a later day no longer counts as unvisited.
+- **Last month's high and low:** late in a month they missed the first days of the previous month. The whole month counts now.
+- **Drawing the key levels:** asking the AI to draw them put nothing on the chart. They are drawn now.
 - **Yesterday's volume profile:** the AI's read compared yesterday's last price with the value area and called it the price now. It uses the newest candle.
 - **Indicators read by the AI:** seventeen studies that gave wrong or non-standard values now follow the usual formulas, such as historical volatility, Connors RSI, Mass Index and ZigZag.
 - **Levels on cheap coins:** Fibonacci levels the AI reads keep enough decimals on coins under $10. The detector results tool gives readable counts and percentages.

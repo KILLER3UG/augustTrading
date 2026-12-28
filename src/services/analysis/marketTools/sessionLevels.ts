@@ -22,20 +22,26 @@ interface SessionLevelsPayload {
     windows_used: string[];
 }
 
+/** Touches of a level are counted over these days. */
+const RECENT_DAYS = 35;
+
 /** `get_key_levels` adds these to its own levels. */
 export const buildSessionLevels = async (
     symbolInput: string,
     asofMs: number = Date.now(),
 ): Promise<SessionLevelsPayload> => {
-    // 35 days hold all of last month, except for the first days of a long one.
-    const candles = await fetchRange(normalizeSymbol(symbolInput), '1h', utcDayStart(asofMs) - 35 * UTC_DAY_MS, asofMs);
+    const ranges = previousPeriods(asofMs);
+    const recentStart = utcDayStart(asofMs) - RECENT_DAYS * UTC_DAY_MS;
+    // Late in a month, the previous month began before the recent days.
+    const all = await fetchRange(normalizeSymbol(symbolInput), '1h', Math.min(recentStart, ranges.prev_month.startMs), asofMs);
+    const candles = all.filter(c => c.time >= recentStart);
     const last = candles.at(-1)?.close;
     if (last === undefined) return { reference: 0, atr: null, rows: [], windows_used: [] };
     const atr = atr14(candles.slice(-100)) || null;
     const tolerance = atr && atr > 0 ? 0.15 * atr : last * 0.0015;
-    const periods = Object.values(previousPeriods(asofMs)).map(range => ({
+    const periods = Object.values(ranges).map(range => ({
         range,
-        candles: candles.filter(c => c.time >= range.startMs && c.time < range.endMs),
+        candles: all.filter(c => c.time >= range.startMs && c.time < range.endMs),
     }));
     // Of levels close together the first stays, so a session's high keeps its name when a round number is next to it.
     const rows = dedupeLevels([
