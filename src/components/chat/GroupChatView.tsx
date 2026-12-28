@@ -4,26 +4,15 @@
  */
 
 import React from 'react';
-import { Settings, Trash2, Square, Copy, Check, Activity as ActivityIcon, ChevronDown, Loader2, MessageSquare, Minus } from '../shared/Icons';
-import { BotAvatar } from './BotAvatar';
-import type { AgentBot, AgentGroup } from '../../services/agents/agentRoster';
-import { findBotById, groupDisplayName } from '../../services/agents/agentRoster';
 import type { GroupActivityEntry } from '../../hooks/useAgentGroups';
-import { GroupThread, splitGroupThreads, threadForGroup } from '../../utils/agentThreads';
-import { Message } from '../../types/message';
-import MarkdownContent from '../shared/MarkdownContent';
-import { formatModelDisplayName } from '../../utils/providerUtils';
-import { baseOf } from '../../utils/symbol';
-import { DONE, TONE } from '../../utils/runStatus';
-import { ageMinutes, floorAgoLabel } from '../../utils/relativeTime';
-import * as chatStore from '../../services/trade/chatStore';
-import { faceForName, type BotFaceSpec } from './BotFace';
-
-/** The bot's own colour, or one worked out from its name, so that it never changes. */
-const tintForBot = (bot: { name: string; avatar: AgentBot['avatar'] }): string => {
-    const spec: BotFaceSpec = bot.avatar.kind === 'face' ? bot.avatar.spec : faceForName(bot.name);
-    return spec.hue;
-};
+import { findBotById, groupDisplayName, type AgentBot, type AgentGroup } from '../../services/agents/agentRoster';
+import type { Message } from '../../types/message';
+import { splitGroupThreads, threadForGroup } from '../../utils/agentThreads';
+import { EmptyRoom } from './groupRoom/EmptyRoom';
+import { RoomActivity } from './groupRoom/RoomActivity';
+import { ROOM_COMPOSER_ID, RoomComposer } from './groupRoom/RoomComposer';
+import { RoomHeader } from './groupRoom/RoomHeader';
+import { ReplyComposer, RoomThread } from './groupRoom/RoomThread';
 
 export interface GroupChatViewProps {
     group: AgentGroup;
@@ -33,11 +22,8 @@ export interface GroupChatViewProps {
     workingBotId: string | null;
     isRunning: boolean;
     onSendThread: (prompt: string) => void;
-    /** Opens the team's full transcript. Left out when the group has no team. */
-    onOpenTeam?: () => void;
-    /** Open the group editor (roster membership). */
     onEditGroup?: () => void;
-    /** Delete the room (App confirms). */
+    /** Deletes the group. The app asks first. */
     onDeleteGroup?: () => void;
     /** Answers within a thread, to everyone. Members see what was said before in it. Left out, there is no reply button. */
     onReplyInThread?: (prompt: string) => void;
@@ -48,56 +34,34 @@ export interface GroupChatViewProps {
     onToggleHybrid?: () => void;
 }
 
-const relTime = (iso: string | number): string =>
-    floorAgoLabel(ageMinutes(typeof iso === 'number' ? iso : Date.parse(iso))) || 'now';
-
-const ACTIVITY_ICON: Record<GroupActivityEntry['kind'], React.ReactNode> = {
-    sent: <MessageSquare className="h-3 w-3" aria-hidden="true" />,
-    working: <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />,
-    replied: <Check className={`h-3 w-3 ${DONE.text}`} aria-hidden="true" />,
-    passed: <Minus className="h-3 w-3 text-zinc-500" aria-hidden="true" />,
-};
-
 const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
-    group,
-    bots,
-    messages,
-    activity,
-    workingBotId,
-    isRunning,
-    onSendThread,
-    onOpenTeam: _onOpenTeam,
-    onEditGroup,
-    onDeleteGroup,
-    onReplyInThread,
-    onCancelRun,
-    hybridEnabled = false,
-    onToggleHybrid,
+    group, bots, messages, activity, workingBotId, isRunning, onSendThread, onEditGroup, onDeleteGroup,
+    onReplyInThread, onCancelRun, hybridEnabled = false, onToggleHybrid,
 }) => {
     const [input, setInput] = React.useState('');
     const [replyDrafts, setReplyDrafts] = React.useState<Record<string, string>>({});
     const [openReplyId, setOpenReplyId] = React.useState<string | null>(null);
-    const [activityOpen, setActivityOpen] = React.useState(true);
-    const [copiedId, setCopiedId] = React.useState<string | null>(null);
+
     const members = React.useMemo(
         () => group.memberIds
             .map(id => findBotById(bots, id))
             .filter((b): b is AgentBot => Boolean(b)),
         [group.memberIds, bots],
     );
-    const slice = React.useMemo(
+    const roomMessages = React.useMemo(
         () => threadForGroup(messages, members.map(m => ({ providerId: m.providerId, modelId: m.modelId })), group.id)
             .filter(m => !m.hidden),
         [messages, members, group.id],
     );
-    const threads = React.useMemo(() => splitGroupThreads(slice), [slice]);
-    const scrollRef = React.useRef<HTMLDivElement | null>(null);
+    const threads = React.useMemo(() => splitGroupThreads(roomMessages), [roomMessages]);
+    const workingBot = members.find(m => m.id === workingBotId);
 
-    // Follow the newest thread while a run streams in.
+    // Stay at the newest message while the answers come in.
+    const scrollRef = React.useRef<HTMLDivElement | null>(null);
     React.useEffect(() => {
         const el = scrollRef.current;
         if (el) el.scrollTop = el.scrollHeight;
-    }, [threads.length, workingBotId, slice.length]);
+    }, [threads.length, workingBotId, roomMessages.length]);
 
     const send = (): void => {
         const text = input.trim();
@@ -106,343 +70,77 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
         onSendThread(text);
     };
 
-    // Sends a reply to everyone and closes its field. Safe against a double click.
+    const setDraft = (promptId: string, draft: string): void =>
+        setReplyDrafts(drafts => ({ ...drafts, [promptId]: draft }));
+
     const sendReply = (promptId: string): void => {
         const text = (replyDrafts[promptId] ?? '').trim();
         if (!text || isRunning || !onReplyInThread) return;
         onReplyInThread(text);
-        setReplyDrafts(d => ({ ...d, [promptId]: '' }));
+        setDraft(promptId, '');
         setOpenReplyId(null);
-    };
-
-    const memberByName = (name: string | undefined): AgentBot | undefined =>
-        name ? members.find(m => m.name.toLowerCase() === name.toLowerCase()) : undefined;
-
-    const copyReply = async (reply: Message): Promise<void> => {
-        try {
-            await navigator.clipboard.writeText(reply.text);
-            setCopiedId(reply.id);
-            window.setTimeout(() => setCopiedId(cur => (cur === reply.id ? null : cur)), 1600);
-        } catch { /* clipboard unavailable — silently ignore */ }
     };
 
     return (
         <div className="flex min-h-0 flex-1 flex-col bg-surface-page" data-testid="group-chat-view">
-            {/* Header — Back, stacked faces, title, hybrid toggle, actions */}
-            <div className="flex items-center gap-3 border-b border-hairline bg-surface-page px-4 py-2.5">
-                <span className="relative flex shrink-0">
-                    {members.slice(0, 2).map((m, i) => (
-                        <span key={m.id} className={i === 0 ? 'z-10' : '-ml-2.5'}>
-                            <BotAvatar bot={m} size={32} />
-                        </span>
-                    ))}
-                </span>
-                <div className="min-w-0 flex-1">
-                    <p className="truncate text-ui-lede font-semibold text-zinc-100" title={groupDisplayName(group, bots)}>
-                        {groupDisplayName(group, bots)}
-                    </p>
-                </div>
-                {onToggleHybrid && (
-                    <button
-                        type="button"
-                        role="switch"
-                        aria-checked={hybridEnabled}
-                        onClick={onToggleHybrid}
-                        data-testid="group-hybrid-toggle"
-                        title={hybridEnabled
-                            ? 'Hybrid Intelligence is ON — live market data is injected into every member'
-                            : 'Hybrid Intelligence is OFF — members answer from their own knowledge'}
-                        className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-xs font-bold first-letter:uppercase transition-colors ${
-                            hybridEnabled
-                                ? 'border-zinc-400/60 bg-zinc-800 text-zinc-100'
-                                : 'border-hairline text-zinc-500 hover:text-zinc-300'
-                        }`}
-                    >
-                        <ActivityIcon className="h-3 w-3" aria-hidden="true" />
-                        Hybrid
-                        <span className={`inline-block h-1.5 w-1.5 rounded-full ${hybridEnabled ? 'bg-zinc-200' : 'bg-zinc-600'}`} />
-                    </button>
-                )}
-                <span className="shrink-0 text-ui-dense text-zinc-500">{members.length} bots</span>
-                {onEditGroup && (
-                    <button
-                        type="button"
-                        onClick={onEditGroup}
-                        aria-label="Group settings"
-                        data-testid="group-edit"
-                        className="shrink-0 rounded-control p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-                    >
-                        <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                )}
-                {onDeleteGroup && (
-                    <button
-                        type="button"
-                        onClick={onDeleteGroup}
-                        aria-label="Delete group"
-                        data-testid="group-delete"
-                        className={`shrink-0 rounded-control p-1.5 text-zinc-500 hover:bg-zinc-800 ${TONE.negative.hoverSoftText}`}
-                    >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                )}
-            </div>
+            <RoomHeader
+                group={group}
+                bots={bots}
+                members={members}
+                hybridEnabled={hybridEnabled}
+                onToggleHybrid={onToggleHybrid}
+                onEditGroup={onEditGroup}
+                onDeleteGroup={onDeleteGroup}
+            />
+            <RoomActivity activity={activity} members={members} workingBot={workingBot} isRunning={isRunning} />
 
-            {/* What happened. Hidden while the room is empty. */}
-            {(activity.length > 0 || isRunning) && (
-            <div className="border-b border-hairline px-4 py-1.5" data-testid="group-activity">
-                <button
-                    type="button"
-                    onClick={() => setActivityOpen(v => !v)}
-                    aria-expanded={activityOpen}
-                    className="flex w-full items-center gap-2 py-1 text-left"
-                >
-                    <ChevronDown className={`h-3 w-3 text-zinc-500 transition-transform ${activityOpen ? '' : '-rotate-90'}`} />
-                    <span className="text-ui-dense font-semibold text-zinc-400">Activity</span>
-                    {isRunning && workingBotId && (
-                        <span className="text-ui-dense text-zinc-500">
-                            {members.find(m => m.id === workingBotId)?.name} is working…
-                        </span>
-                    )}
-                </button>
-                {activityOpen && (
-                    <ul className="max-h-32 space-y-0.5 overflow-y-auto pb-1">
-                        {activity.length === 0 ? (
-                            <li className="py-1 text-ui-dense text-zinc-600">
-                                Quiet room — send the first prompt below.
-                            </li>
-                        ) : (
-                            [...activity].reverse().map(entry => {
-                                const bot = memberByName(entry.botName);
-                                return (
-                                    <li key={entry.id} className="flex items-center gap-2 py-0.5 text-ui-dense">
-                                        <span
-                                            className={`w-3 shrink-0 text-center ${
-                                                entry.kind === 'replied' ? DONE.text : entry.kind === 'passed' ? 'text-zinc-500' : 'text-zinc-400'
-                                            }`}
-                                        >
-                                            {ACTIVITY_ICON[entry.kind]}
-                                        </span>
-                                        <span className="min-w-0 flex-1 truncate text-zinc-400" title={entry.kind === 'sent' ? 'You sent a message' : entry.kind === 'working' ? `${entry.botName} is working…` : entry.kind === 'replied' ? `${entry.botName} replied` : entry.kind === 'passed' ? `${entry.botName} passed${entry.detail ? ` (${entry.detail})` : ''}` : undefined}>
-                                            {entry.kind === 'sent' && 'You sent a message'}
-                                            {entry.kind === 'working' && `${entry.botName} is working…`}
-                                            {entry.kind === 'replied' && `${entry.botName} replied`}
-                                            {entry.kind === 'passed' && `${entry.botName} passed${entry.detail ? ` (${entry.detail})` : ''}`}
-                                            {bot && (
-                                                <span className="ml-1.5 inline-block align-middle">
-                                                    <BotAvatar bot={bot} size={14} />
-                                                </span>
-                                            )}
-                                        </span>
-                                        <span className="shrink-0 text-zinc-600">{relTime(entry.at)}</span>
-                                    </li>
-                                );
-                            })
-                        )}
-                    </ul>
-                )}
-            </div>
-            )}
-
-            {/* Threads */}
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
                 {threads.length === 0 ? (
-                    /* An empty room shows its members and some first questions. A click only fills the composer, it
-                       doesn't send. */
-                    <div className="flex h-full flex-col items-center justify-center px-6 py-10">
-                        <p className="mb-3 text-ui-xs font-bold first-letter:uppercase text-zinc-600">
-                            {members.length} bots · every member answers in turn
-                        </p>
-                        <h1 className="mb-2 text-center font-serif text-ui-display tracking-tight text-zinc-100 sm:text-ui-hero">
-                            Start a new thread
-                        </h1>
-                        <p className="mb-8 max-w-md text-center text-ui-sm leading-relaxed text-zinc-500">
-                            One prompt opens the floor. @name to direct one member, @everyone for all.
-                        </p>
-                        <div className="mb-8 flex max-w-xl flex-wrap justify-center gap-2" data-testid="group-members-strip">
-                            {members.map(m => (
-                                <div
-                                    key={m.id}
-                                    className="member-tint flex min-w-0 items-center gap-2.5 rounded-control border border-hairline py-2 pl-2 pr-3"
-                                    style={{ '--member-tint': tintForBot(m) } as React.CSSProperties}
-                                >
-                                    <BotAvatar bot={m} size={28} />
-                                    <span className="min-w-0">
-                                        <span className="block truncate text-ui-sm font-semibold text-zinc-200" title={m.name}>{m.name}</span>
-                                        <span className="block truncate text-ui-xs text-zinc-500" title={m.title || formatModelDisplayName(m.modelId)}>
-                                            {m.title || formatModelDisplayName(m.modelId)}
-                                        </span>
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                        <div className="flex flex-wrap justify-center gap-2">
-                            {(() => {
-                                const activeBase = baseOf(chatStore.getActiveSession()?.symbol || '') || 'BTC';
-                                return ['Introduce yourselves', `Check the current ${activeBase} setup`, 'What is the biggest risk right now?'];
-                            })().map(starter => (
-                                <button
-                                    key={starter}
-                                    type="button"
-                                    data-testid={`group-starter-${starter.slice(0, 8)}`}
-                                    onClick={() => {
-                                        setInput(starter);
-                                        document.getElementById('group-room-composer')?.focus();
-                                    }}
-                                    className="rounded-full border border-hairline bg-surface-panel px-3 py-1.5 text-ui-dense text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"
-                                >
-                                    {starter}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    <EmptyRoom
+                        members={members}
+                        onPickStarter={text => {
+                            setInput(text);
+                            document.getElementById(ROOM_COMPOSER_ID)?.focus();
+                        }}
+                    />
                 ) : (
                     <div className="space-y-8">
-                        {threads.map((thread: GroupThread, ti) => {
-                            const isLast = ti === threads.length - 1;
+                        {threads.map((thread, i) => {
+                            const promptId = thread.prompt.id;
                             return (
-                                <div key={thread.prompt.id} className="space-y-3">
-                                    {/* The trader's message */}
-                                    <div className="relative rounded-bubble border border-hairline bg-surface-panel/60 px-4 py-3">
-                                        <p className="mb-1 text-ui-sm">
-                                            <span className="font-bold text-zinc-100">You</span>
-                                            <span className="ml-2 text-zinc-500">{relTime(thread.prompt.createdAt)}</span>
-                                        </p>
-                                        <div className="text-ui-caption text-zinc-100 whitespace-pre-wrap break-words">{thread.prompt.text}</div>
-                                        {onReplyInThread && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setOpenReplyId(id => (id === thread.prompt.id ? null : thread.prompt.id))}
-                                                data-testid={`reply-link-${thread.prompt.id}`}
-                                                className="mt-1.5 block text-ui-dense text-zinc-500 transition-colors hover:text-zinc-200"
-                                            >
-                                                Reply in thread
-                                            </button>
-                                        )}
-                                    </div>
-                                    {/* The answers */}
-                                    {thread.replies.map(reply => {
-                                        const bot = members.find(m =>
-                                            Object.keys(reply.modelsUsed ?? {}).some(pid =>
-                                                pid === m.providerId && reply.modelsUsed?.[pid] === m.modelId,
-                                            ),
-                                        );
-                                        if (!bot) return null;
-                                        return (
-                                            <div key={reply.id} className="group relative flex items-start gap-2.5">
-                                                <BotAvatar bot={bot} size={28} working={reply.isStreaming} />
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="text-ui-sm font-semibold text-zinc-300">
-                                                        {bot.name}
-                                                        <span className="ml-2 font-normal text-zinc-600">{relTime(reply.createdAt)}</span>
-                                                    </p>
-                                                    <MarkdownContent
-                                                        content={reply.text}
-                                                        className="text-ui-caption leading-relaxed text-zinc-200 [&_strong]:text-zinc-50"
-                                                    />
-                                                    {reply.isStreaming && <span className="ml-1 animate-pulse text-zinc-500">▍</span>}
-                                                </div>
-                                                {!reply.isStreaming && reply.text && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => void copyReply(reply)}
-                                                        aria-label={`Copy ${bot.name}'s reply`}
-                                                        data-testid={`group-copy-${reply.id}`}
-                                                        className="absolute right-0 top-0 rounded-control p-1 text-zinc-600 opacity-0 transition-opacity hover:bg-zinc-800 hover:text-zinc-300 focus:opacity-100 group-hover:opacity-100"
-                                                    >
-                                                        {copiedId === reply.id ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-                                                    </button>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                    {/* Working line on the open thread + cancel */}
-                                    {isLast && isRunning && (
-                                        <div className="flex items-center gap-3">
-                                            {workingBotId && (
-                                                <p className="pl-1 text-ui-sm text-zinc-500" data-testid="group-thinking" role="status">
-                                                    {members.find(m => m.id === workingBotId)?.name} is thinking…
-                                                </p>
-                                            )}
-                                            {onCancelRun && (
-                                                <button
-                                                    type="button"
-                                                    onClick={onCancelRun}
-                                                    data-testid="group-cancel"
-                                                    className="flex items-center gap-1.5 rounded-control border border-hairline px-2.5 py-1 text-ui-dense font-semibold text-zinc-400 transition-colors hover:border-zinc-500 hover:text-zinc-100"
-                                                >
-                                                    <Square className="h-3 w-3" aria-hidden="true" />
-                                                    Stop
-                                                </button>
-                                            )}
-                                        </div>
+                                <RoomThread
+                                    key={promptId}
+                                    thread={thread}
+                                    members={members}
+                                    isRunning={isRunning && i === threads.length - 1}
+                                    workingBot={workingBot}
+                                    onCancelRun={onCancelRun}
+                                    onToggleReply={onReplyInThread
+                                        && (() => setOpenReplyId(id => (id === promptId ? null : promptId)))}
+                                    replyComposer={onReplyInThread && openReplyId === promptId && (
+                                        <ReplyComposer
+                                            promptId={promptId}
+                                            draft={replyDrafts[promptId] ?? ''}
+                                            onChange={draft => setDraft(promptId, draft)}
+                                            onSend={() => sendReply(promptId)}
+                                            isRunning={isRunning}
+                                        />
                                     )}
-                                    {/* Inline reply composer (reference: Reply in thread) */}
-                                    {onReplyInThread && openReplyId === thread.prompt.id && (
-                                        <div className="flex items-center gap-2 rounded-bubble border border-hairline bg-surface-panel px-3 py-2" data-testid={`reply-composer-${thread.prompt.id}`}>
-                                            <input
-                                                type="text"
-                                                value={replyDrafts[thread.prompt.id] ?? ''}
-                                                onChange={e => setReplyDrafts(d => ({ ...d, [thread.prompt.id]: e.target.value }))}
-                                                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(thread.prompt.id); } }}
-                                                placeholder={`Reply in thread… (@name to direct)`}
-                                                aria-label="Reply in thread"
-                                                className="min-w-0 flex-1 bg-transparent text-ui-caption text-zinc-100 placeholder-zinc-600 outline-none"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => sendReply(thread.prompt.id)}
-                                                disabled={!(replyDrafts[thread.prompt.id] ?? '').trim() || isRunning}
-                                                data-testid={`reply-send-${thread.prompt.id}`}
-                                                className="shrink-0 rounded-control bg-zinc-200 px-3 py-1.5 text-ui-sm font-bold text-zinc-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-                                            >
-                                                Reply
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
+                                />
                             );
                         })}
                     </div>
                 )}
             </div>
 
-            {/* The composer. It is a Stop button while a round is running. */}
-            <div className="border-t border-hairline px-4 py-3">
-                <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-bubble border border-hairline bg-surface-panel px-4 py-3 transition-colors focus-within:border-zinc-500">
-                    <input
-                        type="text"
-                        id="group-room-composer"
-                        value={input}
-                        onChange={e => setInput(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-                        placeholder={`New thread in ${groupDisplayName(group, bots)}… (@name to direct, @everyone for all)`}
-                        data-testid="group-composer"
-                        aria-label="New group thread"
-                        className="min-w-0 flex-1 bg-transparent text-ui-base text-zinc-100 placeholder-zinc-600"
-                    />
-                    {isRunning && onCancelRun ? (
-                        <button
-                            type="button"
-                            onClick={onCancelRun}
-                            data-testid="composer-cancel"
-                            className="shrink-0 rounded-control border border-line px-3 py-1.5 text-ui-sm font-bold text-zinc-200 hover:border-zinc-400 hover:bg-zinc-800"
-                        >
-                            Stop
-                        </button>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={send}
-                            disabled={!input.trim()}
-                            data-testid="new-thread-button"
-                            className="shrink-0 rounded-control bg-zinc-200 px-3 py-1.5 text-ui-sm font-bold text-zinc-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            New Thread
-                        </button>
-                    )}
-                </div>
-            </div>
+            <RoomComposer
+                roomName={groupDisplayName(group, bots)}
+                input={input}
+                onChange={setInput}
+                onSend={send}
+                isRunning={isRunning}
+                onCancelRun={onCancelRun}
+            />
         </div>
     );
 };
