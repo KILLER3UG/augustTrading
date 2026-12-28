@@ -138,9 +138,10 @@ const computeIndicators = (klines: Kline[]): TechnicalIndicators => {
         },
         rsiTrend,
         macd: {
-            dif: round(lastMacd.MACD || 0, 2),
-            dea: round(lastMacd.signal || 0, 2),
-            histogram: round(lastMacd.histogram || 0, 2),
+            // MACD is in dollars. With two decimals it would read 0 on a coin at 0.012 and never count for the score.
+            dif: roundPrice(lastMacd.MACD),
+            dea: roundPrice(lastMacd.signal),
+            histogram: roundPrice(lastMacd.histogram),
             trend: macdTrend
         },
         ema: {

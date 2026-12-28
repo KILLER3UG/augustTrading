@@ -9,6 +9,7 @@ import type {
     TradeIndicatorSnapshot,
     TradeOutcomeAttribution,
 } from '../../types/paper';
+import { roundPrice } from '../analysis/technical/roundPrice';
 import { EXTREME_FUNDING_THRESHOLD } from './preTradeHooksCore';
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -377,7 +378,7 @@ export const formatEntryIndicatorsForMarketConditions = (
         ? `RSI14 ${snap.rsi14.toFixed(1)}${finite(snap.rsi6) ? ` / RSI6 ${snap.rsi6.toFixed(1)}` : ''}${snap.rsiTrend ? ` (${snap.rsiTrend})` : ''}`
         : undefined;
     const macd = snap.macdTrend
-        ? `${snap.macdTrend}${finite(snap.macdHist) ? ` (hist ${snap.macdHist > 0 ? '+' : ''}${snap.macdHist.toFixed(4)})` : ''}`
+        ? `${snap.macdTrend}${finite(snap.macdHist) ? ` (hist ${snap.macdHist > 0 ? '+' : ''}${roundPrice(snap.macdHist)})` : ''}`
         : undefined;
     const tfAlignment = snap.tfTrends && Object.keys(snap.tfTrends).length > 0
         ? Object.entries(snap.tfTrends).map(([tf, dir]) => `${tf}: ${dir}`).join(' · ')
