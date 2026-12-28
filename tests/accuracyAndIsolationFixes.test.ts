@@ -27,7 +27,7 @@ import {
 import {
     fetchDerivativesData, __futuresRateLimitTestHooks,
 } from '../src/services/analysis/MarketDataService';
-import { applySemanticFixups, createDefaultTradeAnalysis } from '../src/schemas/tradeAnalysis';
+import { probabilityToConfidence } from '../src/utils/confidenceLadder';
 import type { LoggedTrade } from '../src/types/trade';
 import { TradeOutcome } from '../src/types/enums';
 import { HARNESS_CONTRACT_PROMPT } from '../src/constants/prompts/harnessContract';
@@ -196,16 +196,10 @@ describe('A1 - unavailable measurements, never neutral fabrications', () => {
 });
 
 describe('A4 - one confidence ladder', () => {
-    it('applySemanticFixups uses the harness contract thresholds', () => {
-        const base = createDefaultTradeAnalysis();
-        const at = (probability: number) => applySemanticFixups({
-            ...base, probability, confidence: 'Medium', direction: 'Long',
-            strategy: 'x', entryPoints: [{ price: '100', description: 'test entry' }], stopLoss: '99',
-            takeProfit: [{ price: '102', percentage: '2', originalPercentage: '2' }],
-        } as Parameters<typeof applySemanticFixups>[0]);
-        assert.equal(at(72).confidence, 'High');
-        assert.equal(at(58).confidence, 'Medium');
-        assert.equal(at(45).confidence, 'Low');
+    it('the code uses the thresholds that the harness contract names', () => {
+        assert.equal(probabilityToConfidence(72), 'High');
+        assert.equal(probabilityToConfidence(58), 'Medium');
+        assert.equal(probabilityToConfidence(45), 'Low');
         assert.match(HARNESS_CONTRACT_PROMPT, /\*\*High\*\* ≥ 70/);
         assert.match(HARNESS_CONTRACT_PROMPT, /\*\*Medium\*\* 55–69/);
     });

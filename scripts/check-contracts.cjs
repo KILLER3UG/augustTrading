@@ -11,7 +11,6 @@
  *   3. src/utils/harnessMarks.ts      — the sentinel/clip dialect a model reads
  *   4. src/utils/memoryBudget.ts      — the pressure tiers that REFUSE growth
  *   5. src/services/providers/contextCompact.ts — tool pairs live or die together
- *   6. src/schemas/tradeAnalysis.ts   — lenient coercion at the AI boundary
  *   7. src/utils/skillFrontmatter.ts  — the import security scan + sibling path rules
  *   8. src/utils/memoryHints.ts       — the deterministic alias pre-read
  *   9. src/utils/memoryWriteFilters.ts — what may never become a memory
@@ -509,32 +508,6 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         { windowTokens: 200_000, ceilingTokens: 150_000, afterTokens: 0 });
     ok('skill carry-over: nothing is added when the body is still on the wire',
         presentCarry.messages.length === 1 && presentCarry.carried.length === 0);
-})();
-
-// ─── 6. tradeAnalysis coercion — the AI boundary is lenient but not blind ──
-(() => {
-    const { CoercedTradeAnalysisSchema } = loadModule('src/schemas/tradeAnalysis.ts');
-    const parsed = CoercedTradeAnalysisSchema.parse({
-        coinName: 'BTCUSDT',
-        direction: 'long',
-        confidence: 72,                 // number where a string is expected
-        grade: 'b',                     // wrong case
-        strategy: ' liquidity sweep ',
-        entryPoints: [{ price: '95000' }],   // numeric-as-string
-        stopLoss: { level: 94500 },          // nested object
-    });
-    ok('schema: numeric confidence coerces to a string', parsed.confidence === '72', `got ${JSON.stringify(parsed.confidence)}`);
-    ok('schema: grade is upper-cased into the enum', parsed.grade === 'B');
-    ok('schema: strategy keeps its text', typeof parsed.strategy === 'string' && parsed.strategy.length > 0);
-    ok('schema: string price entry point survives', parsed.entryPoints.length >= 1, `got ${parsed.entryPoints.length}`);
-    ok('schema: stopLoss object is extracted, never "[object Object]"',
-        typeof parsed.stopLoss === 'string' && !parsed.stopLoss.includes('[object'));
-    ok('schema: direction synonyms coerce (bull→Long)', CoercedTradeAnalysisSchema.parse({ direction: 'bullish' }).direction === 'Long');
-    ok('schema: an unknown direction reads Neutral, the documented lenient arm',
-        CoercedTradeAnalysisSchema.parse({ direction: 'SIDEWAYS' }).direction === 'Neutral');
-    let threw = false;
-    try { CoercedTradeAnalysisSchema.parse(undefined); } catch { threw = true; }
-    ok('schema: a missing payload FAILS CLOSED', threw);
 })();
 
 // ─── 8. memory hints — the deterministic pre-read, on every model ──────────

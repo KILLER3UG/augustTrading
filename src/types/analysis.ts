@@ -1,6 +1,5 @@
 // Trade analysis types
 
-import type { StrategyFamily } from './strategy';
 
 export interface MarketConditions {
   pattern: string;
@@ -9,7 +8,7 @@ export interface MarketConditions {
   rsi: string;
   macd: string;
   sentiment: string;
-  prices?: Record<string, string>; // New field for timeframe-specific prices
+  prices?: Record<string, string>; // Per timeframe
   // From the market snapshot at the decision. The journal row is the only place they are kept. Null means not measured;
   // older rows don't have them.
   atr?: string | null;
@@ -39,37 +38,6 @@ export interface PatternDetail {
 export interface KeyLevels {
   support: string[];
   resistance: string[];
-}
-
-// Devil's Advocate analysis - mandatory section for accuracy
-export interface DevilsAdvocateData {
-  bearCaseReasons: string[];       // 3 reasons why this trade could fail
-  failureScenarios: string[];      // Specific failure scenarios
-  crowdedTradeWarning: string | null;  // Funding rate / L/S ratio warning
-  riskScore: number;               // 0-100, higher = riskier
-}
-
-// The case for a long and for a short, before one is chosen
-
-/**
- * Definition of a single scenario (bullish or bearish)
- */
-export interface ScenarioDefinition {
-  trigger: string;           // e.g., "Break above 95500"
-  confirmation: string;      // e.g., "4H candle close above level with volume"
-  target: string;            // e.g., "97000"
-  invalidation: string;      // e.g., "Close below 94500"
-}
-
-/**
- * Complete dual scenario analysis from the AI debate
- */
-export interface DualScenarioAnalysis {
-  bullish: ScenarioDefinition;
-  bearish: ScenarioDefinition;
-  selectedScenario: 'bullish' | 'bearish' | 'neutral';
-  selectionReasoning: string;  // Why this scenario was chosen over the alternative
-  confidenceInSelection: number; // 0-100, how confident in the selection
 }
 
 /**
@@ -107,14 +75,14 @@ export interface ProposalGate {
 export interface TradeAnalysis {
   coinName?: string;
   direction: 'Long' | 'Short' | 'Neutral';
-  tradeType?: 'scalp' | 'swing';  // Auto-detected or manually overridden
-  tradeTypeManualOverride?: boolean;  // True if user manually set the trade type
+  tradeType?: 'scalp' | 'swing';
+  tradeTypeManualOverride?: boolean;  // The trader chose the type
   confidence: 'High' | 'Medium' | 'Low' | 'Avoid';
   probability: number;
-  grade?: 'A' | 'B' | 'C' | 'D' | 'F'; // Trade setup grade (A=80-95%, B=70-79%, C=55-69%, D=40-54%, F=<40%)
+  grade?: 'A' | 'B' | 'C' | 'D' | 'F';
   strategy: string;
-  /** The strategy's family, from the model or else from keywords in `strategy`. Missing when neither says anything. */
-  strategyFamily?: StrategyFamily;
+  /** Such as "breakout". Only older trades have one. */
+  strategyFamily?: string;
   activeStrategies: string[];
   entryPoints: EntryPoint[];
   stopLoss: string;
@@ -126,36 +94,33 @@ export interface TradeAnalysis {
    * model, because it never proposed this plan.
    */
   levelsCorrected?: boolean;
-  /** Human-readable repairs, one per mirrored/re-sorted level. */
+  /** What was moved, one line per level. */
   levelFixes?: string[];
   marketConditions: MarketConditions;
   historicalCorrelation: string;
-  createdAt?: string; // Timestamp for when the analysis was generated
+  createdAt?: string;
   rrRatio?: number;
-  detectedPatternFamily?: string; // New field for Market Classification Family
+  detectedPatternFamily?: string;
   /**
    * The playbook that found the setup, from `present_trade`. Rows without one don't count in the statistics per
    * playbook.
    */
   playbookId?: string;
-  detectedPatterns?: PatternDetail[]; // New: List of specific patterns
-  keyLevels?: KeyLevels; // New: Support and Resistance Zones
-  isUpdate?: boolean; // NEW: Flag to indicate if this is an updated setup
-  updateInterval?: string; // NEW: Time duration string (e.g. "2h 15m") since original setup
-  // Accuracy validation fields
-  devilsAdvocate?: DevilsAdvocateData; // Devil's advocate analysis
-  validationWarnings?: string[]; // Warnings from validation gate
-  originalConfidence?: 'High' | 'Medium' | 'Low' | 'Avoid'; // Original confidence before validation adjustments
+  detectedPatterns?: PatternDetail[];
+  keyLevels?: KeyLevels;
+  isUpdate?: boolean;
+  updateInterval?: string; // Since the first setup, such as "2h 15m"
+  validationWarnings?: string[];
+  originalConfidence?: 'High' | 'Medium' | 'Low' | 'Avoid'; // Before August lowered it
   /**
    * The answer couldn't be trusted: no analyst agreed, the levels had no source, or the plan couldn't be read.
    * `direction` is 'Neutral' then, but it isn't an opinion and must not be graded.
    */
   verdictReview?: {
     reason: 'uncited' | 'ungrounded' | 'incomplete-plan' | 'truncated-plan';
-    /** The moderator's directional call before it was overridden. */
+  /** The direction before it was overruled. */
     from?: 'Long' | 'Short';
   };
-  // Entry Timing Score (display only, calculated during validation)
   entryTimingScore?: {
     score: number;
     timingQuality: string;
@@ -164,8 +129,7 @@ export interface TradeAnalysis {
       reason: string;
     } | null;
   };
-  // Trade validity window - how long this setup remains valid from createdAt
-  validityDurationMinutes?: number; // e.g., 330 = 5h 30m valid from analysis time
+  validityDurationMinutes?: number; // From createdAt
   /** The chart's timeframe. A setup that isn't filled ends after 24 candles of it (`entryWindowEndsAt`). */
   chartInterval?: string;
   /**
@@ -173,10 +137,8 @@ export interface TradeAnalysis {
    * the stop or target is missing.
    */
   riskVeto?: string;
-  /** Set only on a plan that reached the journal through `present_trade`: the
-   *  scan that bounded it, or the honest record that no scan could. */
+  /** How the check judged a plan from `present_trade`. */
   gate?: ProposalGate;
-  // Gate Keeper result - two-stage scan data
   gateResult?: {
     passed: boolean;
     confidenceCap: number;
@@ -199,38 +161,19 @@ export interface TradeAnalysis {
     warnings: string[];
     insights: string[];
   };
-  // Dual Scenario Analysis - both bullish and bearish scenarios considered
-  dualScenarioAnalysis?: DualScenarioAnalysis;
-  // SL/TP Probability Estimation with Reasoning
-  levelProbabilities?: LevelProbabilities;
-  /**
-   * Snapshot of market data at the time of analysis.
-   * Type is HybridDataPacket (services/analysis/hybridPacket/types), but using 'unknown' to avoid strict circular dependency.
-   */
+  /** The market at that time, a HybridDataPacket. Types may not import services, so it is `unknown` here. */
   marketSnapshot?: unknown;
-  /**
-   * Evidence-bound claims (better-harness methodology): every key conclusion
-   * must cite its data sources and mark gaps explicitly instead of guessing.
-   */
+  /** What the plan claims, with the sources, or a note that there are none. */
   evidence?: EvidenceClaim[];
-  /** Structured Entry/SL/TP cites (source ids). Preferred over free-text evidence match. */
+  /** Where the entry, stop and targets come from. */
   levelCitations?: LevelCitation[];
-  /**
-   * Invalidation contract: the concrete conditions that falsify this setup.
-   * Formalizes the invalidation thesis the prompts already require, so the
-   * UI can show exactly what kills the trade (price level, time, structure).
-   */
+  /** What would prove the setup wrong. */
   invalidationCriteria?: InvalidationCriterion[];
   /**
    * What each analyst said (direction, levels, confidence) and how far they were apart. The app works this out, not a
    * model.
    */
   analystConsensus?: AnalystConsensus;
-  /**
-   * First-class recommendation contract derived from the verdict (action,
-   * risk boundary, invalidation, validity). App-computed for journal/watch.
-   */
-  recommendationContract?: RecommendationContract;
   positionSize?: {
     line: string;
     riskUsd: number;
@@ -243,10 +186,7 @@ export interface TradeAnalysis {
       fractionEffect: number;
     }>;
   };
-  /**
-   * Session-guard verdict at analysis time (Batch 2): the deterministic
-   * day-P&L / trade-count / streak state the moderator was told to weigh.
-   */
+  /** What the session guard said at that time. */
   sessionGuard?: {
     level: 'clear' | 'notice' | 'warning' | 'standdown';
     summary: string;
@@ -363,55 +303,4 @@ export interface ConsensusCitation {
   displayName: string;
   aligned: boolean;
   note: string;
-}
-
-/** Scoped action + falsification the journal and watch thread can enforce. */
-export interface RecommendationContract {
-  action: 'long' | 'short' | 'avoid' | 'wait';
-  /** Stop / size boundary in plain language. */
-  riskBoundary: string;
-  invalidation: InvalidationCriterion[];
-  validityMinutes?: number;
-  thesis: string;
-}
-
-/**
- * Reasoning breakdown for probability estimation
- * Provides transparency into how SL/TP probabilities were calculated
- */
-export interface ProbabilityReasoning {
-  indicatorBasis: string;        // e.g., "RSI oversold at 28, MACD bullish crossover"
-  volatilityFactor: string;      // e.g., "ATR 1.2% - normal volatility, no adjustment"
-  patternMemoryInfluence: string; // e.g., "Similar Family C setups: 72% hit TP1"
-  aiAdjustments: string;         // e.g., "Reduced TP2 probability due to major resistance"
-}
-
-/**
- * Individual probability estimation for a specific take-profit level
- */
-export interface TPProbability {
-  level: number;                 // e.g., 1 for TP1, 2 for TP2
-  probability: number;           // 0-100
-  reasoning: ProbabilityReasoning;
-}
-
-/**
- * Probability estimation for stop-loss and take-profit levels
- */
-export interface LevelProbabilities {
-  slProbability: number;         // 0-100, probability of hitting stop-loss
-  slReasoning: ProbabilityReasoning; // Explicit reasoning for SL
-  tpProbabilities: TPProbability[]; // Dynamic array supporting any number of TPs
-
-  // Legacy fields for backward compatibility
-  tp1Probability?: number;
-  tp2Probability?: number;
-  tp3Probability?: number;
-  reasoning?: {
-    sl: ProbabilityReasoning;
-    tp1: ProbabilityReasoning;
-    tp2?: ProbabilityReasoning;
-    tp3?: ProbabilityReasoning;
-  };
-  calculationMode?: 'AI' | 'Algo'; // 'AI' = LLM Reasoning, 'Algo' = Deterministic
 }

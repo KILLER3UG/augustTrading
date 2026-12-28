@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 
-import { applySemanticFixups, parseTradeAnalysis } from '../src/schemas/tradeAnalysis';
 import { evaluateProcessQuality } from '../src/services/learning/tradeRules/quadrant';
 import { runPassMiningSweep } from '../src/services/learning/passMining';
 import { TradeOutcome } from '../src/types/enums';
@@ -98,17 +97,6 @@ test('a price stored as a number reads as itself', () => {
 
 test('text with no price is refused, not guessed', () => {
     for (const text of ['', 'Market', '2%', '1.5R', '2x ATR below entry', '4h', 'TP1', '1.5xATR below entry', '1.5 x ATR', '1.5× ATR below entry', '1:3', 'R:R 1:3', 'EMA200', '100 EMA', 'Trail the 200 SMA', 'Below 1D 200 EMA', 'H4', '3-day low']) assert.ok(Number.isNaN(parsePrice(text)), `"${text}" read ${parsePrice(text)}`);
-});
-
-test('a plan with a worded entry zone keeps the levels the model gave', () => {
-    const plan = parseTradeAnalysis({
-        coinName: 'BTCUSDT', direction: 'Long', confidence: 'High', entryPoints: [{ price: '84200 - 84300 USDT' }],
-        stopLoss: '83000', takeProfit: [{ price: '88000' }],
-    } as never) as unknown as ReturnType<typeof applySemanticFixups>;
-    const analysis = ('data' in plan ? (plan as { data: typeof plan }).data : plan);
-    assert.equal(analysis.stopLoss, '83000');
-    assert.equal(analysis.takeProfit[0]?.price, '88000');
-    assert.notEqual(analysis.levelsCorrected, true);
 });
 
 test('an invalidation written as a sentence fires at its price, not at its timeframe', () => {
