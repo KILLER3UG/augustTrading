@@ -1,6 +1,6 @@
 /**
  * How to ask a provider for its models, and whether the answer is complete. Only a complete list may remove a stored
- * model. Rust has its own version in `august-runtime`, provider.rs.
+ * model. Rust has its own version in `august-runtime`, provider/discovery.rs.
  */
 
 import { isLocalBaseUrl } from '../../shared/providerAddress.cjs';
