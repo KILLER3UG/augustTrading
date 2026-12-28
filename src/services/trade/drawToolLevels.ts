@@ -88,8 +88,7 @@ export const drawToolLevelsFromCall = async (
     } catch {
         return { drawings: [], error: `${wanted} returned a non-JSON result; nothing to draw.`, tool: wanted };
     }
-    // `get_key_levels` has a form of its own; bring it into the usual one.
-    const set = mt.drawableLevelsFor(wanted, wanted === 'get_key_levels' ? { values: parsed } : parsed, items);
+    const set = mt.drawableLevelsFor(wanted, parsed, items);
     if (!set || (set.hlines.length === 0 && set.zones.length === 0 && (set.trends?.length ?? 0) === 0)) {
         const reason = parsed.data_quality?.reason ?? 'no drawable levels in the fresh result (nothing qualified)';
         return { drawings: [], error: `${wanted} produced nothing drawable — ${reason}. Nothing was drawn.`, tool: wanted };

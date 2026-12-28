@@ -141,8 +141,7 @@ const readNakedPocs = (
 ): { scanned: number; last: number; naked: Array<{ label: string; row: NakedRow }> } => {
     const pocs = sessionPocs(periods, candles, bins);
     const last = candles[candles.length - 1]?.close ?? 0;
-    const after = candles.filter(c => c.time >= (periods[0]?.endMs ?? 0));
-    const naked = nakedPocs(pocs, after, asofMs).map(({ label, poc }) => ({
+    const naked = nakedPocs(pocs, candles, asofMs).map(({ label, poc }) => ({
         label,
         row: {
             poc: roundPrice(poc),

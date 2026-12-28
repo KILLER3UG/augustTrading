@@ -271,13 +271,13 @@ interface NakedPoc extends SessionPoc {
 /** A POC is naked when no later candle touched it. The candles must reach from the end of each session to `asofMs`. */
 export const nakedPocs = (
     pocs: SessionPoc[],
-    candlesAfter: Kline[],
+    candles: Kline[],
     asofMs: number,
 ): NakedPoc[] => {
     return pocs
         .filter(p => p.endMs <= asofMs)
         .map(p => {
-            const visited = candlesAfter.some(
+            const visited = candles.some(
                 c => c.time >= p.endMs && c.low <= p.poc && c.high >= p.poc,
             );
             return { ...p, distanceAtr: null as number | null, visited };
