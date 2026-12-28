@@ -746,7 +746,7 @@ const installStorage = (entries = {}) => {
     };
 };
 
-// For scripts/check-contracts.cjs. Loading this file must not start a run.
+// For scripts/contracts/kit.cjs. Loading this file must not start a run.
 module.exports = {
     sampleSlots, mulberry32,
     // For scripts/learning-benchmark.cjs, so that all benchmarks use the same scoring, prompt and candles.
