@@ -59,7 +59,7 @@ const TradeView: React.FC<TradeViewProps> = ({
     bots = [], trades = [], onRunAnalysis, onAnalysisError, onStopRun, botThreadRows, onBotTurnCommit,
     onSoloTurnCommit, onSyncConversation, onParkConversationRows, conversationRows, activeConversationId,
     onNewChat, onNewGroup, getAnalysisMessage, decisionCards, renderGroupSurface, groups = [],
-    registerScrollToMessage, modeRequest, activeUsername, onTradeModeChange, onToggleWatch, onOpenWatchList,
+    registerScrollToMessage, activeUsername, onToggleWatch, onOpenWatchList,
     watchOpenCount = 0, pinnedMessageIds, onToggleUtilityRail, utilityRailOpen, leadingChrome,
 }) => {
     // Start on the chat's coin. Setting it in an effect would be too late: the chat panel's effects run first and
@@ -95,7 +95,7 @@ const TradeView: React.FC<TradeViewProps> = ({
         rightPanel.register({ id: DOCK_ID, label: 'Chart AI' });
     // Only `register` stays the same between renders. The object changes with every width.
     }, [rightPanel.register]);
-    const { mode, pickMode } = useTradeMode(modeRequest, activeUsername, onTradeModeChange);
+    const { mode, pickMode } = useTradeMode(activeUsername);
     const paperUser = activeUsername ?? getActiveUsername() ?? 'default';
     /** The levels a chat card is showing on the chart. Not saved. */
     const [chatLevels, setChatLevels] = useState<MessageLevelLines | null>(null);

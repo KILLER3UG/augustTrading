@@ -31,10 +31,10 @@ flowchart TD
     APP --> SO["SurfaceOutlet src/components/shell/SurfaceOutlet.tsx — the workspace switch: trade and agents are ONE page (chart + Chart AI dock)"]
     APP --> SG["SignalCard src/components/trade/SignalCard.tsx — the dock's decision card"]
     APP --> CG["ConversationGroups src/components/shell/ConversationGroups.tsx — the rail's conversation list"]
-    SR --> T["Analyze · trade-view · src/App.tsx"]
-    SR --> J["Journal · journal-view · src/App.tsx"]
-    SR --> C["Agents · the same workspace · src/App.tsx"]
-    SR --> K["Learning · learn-view · src/App.tsx"]
+    SR --> T["Analyze · trade-view · src/components/shell/app/MainPage.tsx"]
+    SR --> J["Journal · journal-view · src/components/shell/app/MainPage.tsx"]
+    SR --> C["Agents · the same workspace · src/components/shell/app/MainPage.tsx"]
+    SR --> K["Learning · learn-view · src/components/shell/app/MainPage.tsx"]
     K -.-> AP["NO Approvals tab (removed 2026-11-03) — the queues auto-apply; the memory corrections log is Settings → Memory"]
     NR["NavRail — DELETED (only the shell-chrome consts src/components/shell/shellChrome.tsx remain), NEVER rendered (see correction 5); its AccountRow export IS, src/components/shell/shellChrome.tsx; NAV_RAIL_AUTO_COLLAPSE_PX and NAV_RAIL_EXPANDED_PX are live too"]:::dead
     SM["SurfaceMenuList — DELETED 2026-11-03 with the old four-tab bar"]:::dead
@@ -100,7 +100,7 @@ audit defect, not an audit trail.
 
 **One entry, both homes.** `handleRunAnalysisFromChat` (`src/hooks/useRunAnalysisFromChat.ts` ›
 `useRunAnalysisFromChat`) is the only analysis wrapper: App passes it to the dock as `onRunAnalysis`
-(`src/App.tsx` › `App`), the one workspace both routes render. It was two, and `analysisTurn`
+(`src/components/shell/app/MainPage.tsx` › `MainPage`), the one workspace both routes render. It was two, and `analysisTurn`
 in `src/services/trade/` was deleted (2026-10-17) because a second writer keyed rows with ids no canonical
 row could match — that is what made the two homes disagree.
 
@@ -1260,7 +1260,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 6 | App → Header | content bar, rendered by `SurfaceOutlet src/components/shell/SurfaceOutlet.tsx › SurfaceOutlet` for the workspace routes |
 | 7 | App → lazy screens | each wrapped in `SurfaceSkeleton src/components/shell/SurfaceOutlet.tsx › SurfaceSkeleton` — TradeView, Journal, LearnView, StrategyStudio |
 | 8 | App → ShellRail | the one sidebar on every surface: the [Desk \| Chat] pill (the two desk modes' switch) + the collapse toggle, then New chat / Pinned / Recent over the account row with the one Settings gear — `ShellRail src/components/shell/ShellRail.tsx › ShellRail`, pill `LayoutSwitch src/components/shell/LayoutSwitch.tsx › LayoutPill` |
-| 9 | App → SurfaceOutlet props | the workspace switch: `trade` and `agents` are ONE page — `SurfaceOutlet src/components/shell/SurfaceOutlet.tsx › SurfaceOutlet`, props `src/App.tsx › App` |
+| 9 | App → SurfaceOutlet props | the workspace switch: `trade` and `agents` are ONE page — `SurfaceOutlet src/components/shell/SurfaceOutlet.tsx › SurfaceOutlet`, props `src/components/shell/app/MainPage.tsx › MainPage` |
 | 10 | TradeView → TradeChatPanel | the dock, inside Trade `TradeChatPanel src/components/trade/TradeView.tsx › TradeView` |
 | 11 | dock bot session → the bot's answer | a bot-bound session answers through `runSoloTurn src/services/trade/chatTurn/soloTurn.ts › runSoloTurn` with the roster persona |
 | 12 | bot branch → useBotMailbox | autonomous DMs: `runBotTurn src/hooks/useBotMailbox.ts › useBotMailbox` wakes the one thread |

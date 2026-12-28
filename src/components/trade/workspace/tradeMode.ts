@@ -34,29 +34,12 @@ const writeTradeMode = (m: TradeMode): void => {
     try { localStorage.setItem(tradeModeKey(), m); } catch { /* private mode */ }
 };
 
-export const useTradeMode = (
-    modeRequest: { mode: TradeMode; n: number } | undefined,
-    activeUsername: string | undefined,
-    onTradeModeChange: ((mode: TradeMode) => void) | undefined,
-): { mode: TradeMode; pickMode: (mode: TradeMode) => void } => {
+export const useTradeMode = (activeUsername: string | undefined): { mode: TradeMode; pickMode: (mode: TradeMode) => void } => {
     const [mode, setMode] = useState<TradeMode>(readTradeMode);
-    const applyMode = useCallback((m: TradeMode): void => {
+    const pickMode = useCallback((m: TradeMode): void => {
         setMode(m);
         writeTradeMode(m);
     }, []);
-    const pickMode = useCallback((m: TradeMode): void => {
-        applyMode(m);
-        onTradeModeChange?.(m);
-    }, [applyMode, onTradeModeChange]);
-    // App asks for a mode with a new number each time.
-    const lastModeReqNRef = useRef<number | undefined>(undefined);
-    useEffect(() => {
-        if (!modeRequest) { lastModeReqNRef.current = undefined; return; }
-        if (lastModeReqNRef.current === modeRequest.n) return;
-        lastModeReqNRef.current = modeRequest.n;
-        // Do not report it back, or App would ask again for ever.
-        applyMode(modeRequest.mode);
-    }, [modeRequest, applyMode]);
     // Each user has their own.
     const prevModeUserRef = useRef<string | undefined>(activeUsername);
     useEffect(() => {

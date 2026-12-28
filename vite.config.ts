@@ -686,6 +686,11 @@ export default defineConfig(() => {
             if (normalized.endsWith('/src/services/selfMod/harnessOptimization.ts')) return 'desk-engine';
             // What the engine reads of past learning. Otherwise it moves into the entry chunk.
             if (/\/src\/services\/learning\/(?:notebook|skills|insights|pastTrades|tradeRules|curatedMemory|memoryDream|recall|caseBook|deskReview|periodReviews)\//.test(normalized)) return 'desk-engine';
+            // The same for the two startup services that go with it.
+            if (/\/src\/services\/learning\/(?:GlobalLearningService|memoryOffload)\.ts$/.test(normalized)) return 'desk-engine';
+            // Used by the engine and by the schemas. In the schemas' chunk it makes the bundler join about twenty small
+            // startup files to the entry chunk, which then goes over its limit.
+            if (normalized.endsWith('/src/utils/isRecord.ts')) return 'desk-engine';
             // With chatSessions, which the engine already pulls in. Otherwise it moves into the entry chunk.
             if (normalized.endsWith('/src/services/trade/chatThread.ts')) return 'desk-engine';
             if (id.includes('node_modules/technicalindicators')) return 'vendor-crypto';

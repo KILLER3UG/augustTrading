@@ -150,7 +150,7 @@ A second implementation is how numbers drift apart. When you need one of these, 
 component body exists because an effect runs too late: a hook called later in the same render, or a
 callback that fires before the next effect pass, must already see the new value. Two rules make it
 safe: never write a ref from props mid-transition (derived from committed state or `sessionStorage`
-only), and two writers to one ref sometimes correct — `App.tsx`'s `activeUsernameRef` is written
+only), and two writers to one ref sometimes correct — `useProfileAndRooms`'s `activeUsernameRef` is written
 twice on purpose, each writer serving a different set of readers.
 
 **A conversation keeps every turn** (owner ruling, 2026-10-27). The 200-message trim, the dock's
