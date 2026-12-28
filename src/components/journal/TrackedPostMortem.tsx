@@ -56,18 +56,10 @@ const TrackedPostMortem: React.FC<TrackedPostMortemProps> = ({ trade, username, 
             <PathSection position={position} />
             <Sequence position={position} diagnosis={diagnosis} />
             <DiagnosisSection record={state} />
-
-            <div className="mt-8 border-t border-hairline pt-6" data-testid="tracked-linked-skills">
-                <h4 className="text-ui-sm font-semibold text-zinc-200">Skills citing this trade</h4>
-                <p className="mt-2 max-w-2xl text-ui-caption leading-relaxed text-zinc-500">
-                    No skill cites this trade yet. A tentative skill is minted only after three independent outcomes on the same
-                    setup — different trades, non-overlapping holding windows, and not the same setup on the same day.
-                </p>
-                <p className="mt-3 text-ui-2xs leading-relaxed text-zinc-600">
-                    The model writes the prose; the path, R, excursions and gaps beside it are measured by the app from closed 5m
-                    candles. A tentative skill is context, never an enforcement.
-                </p>
-            </div>
+            <p className="mt-6 text-ui-2xs leading-relaxed text-zinc-600">
+                The model writes the prose; the path, R, excursions and gaps beside it are measured by the app from closed 5m
+                candles.
+            </p>
         </section>
     );
 };
