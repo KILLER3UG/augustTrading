@@ -1,5 +1,5 @@
 // What the tabs in Settings get from SettingsMenu. Here is what more than one tab needs; each tab adds its own. The
-// names are the same as in SettingsMenuProps, or in SettingsMenu itself.
+// names are the same as in `SettingsMenuProps` or `KeptTabState`.
 import type { LoggedTrade } from '../../../types';
 import type { ProviderConfig } from '../../../types/provider';
 import type { LearnTab } from '../../learn/LearnView';

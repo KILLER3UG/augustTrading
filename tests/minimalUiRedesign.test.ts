@@ -175,10 +175,10 @@ describe('phase 4 — settings, journal, agent access', () => {
     });
 
     it('search jump and Back/Forward route through the controlled host', () => {
-        const menu = src('src/components/settings/SettingsMenu.tsx');
-        assert.equal((menu.match(/routeSettingsTab\(/g) ?? []).length, 4, 'nav click, search jump, Back and Forward');
-        assert.doesNotMatch(menu, /setInternalActiveTab\(hit\.tab\)|setInternalActiveTab\(history\.stack/);
-        assert.match(menu, /if \(props\.section !== undefined\) setInternalActiveTab\(props\.section\)/);
+        const navigation = src('src/components/settings/settingsMenu/useSettingsNavigation.ts');
+        assert.equal((navigation.match(/routeSettingsTab\(/g) ?? []).length, 2, 'a chosen page, and Back or Forward');
+        assert.match(src('src/components/settings/SettingsMenu.tsx'), /changeTab\(hit\.tab\)/, 'search jump');
+        assert.match(navigation, /if \(section !== undefined\) setInternalActiveTab\(section\)/);
     });
 
     it('only a known section is honoured by august:open-settings', () => {
