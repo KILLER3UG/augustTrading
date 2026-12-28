@@ -1,6 +1,4 @@
-//! A JavaScript value, with the text, number and whitespace rules that go with it.
-
-use std::cmp::Ordering;
+//! A JavaScript value, and the entries of an object.
 
 /// A JavaScript value: JSON plus `undefined` and non-finite numbers. Objects keep the order of
 /// their keys and have no repeats.
@@ -62,54 +60,6 @@ impl From<serde_json::Value> for JsValue {
                     .collect(),
             ),
         }
-    }
-}
-
-/// JavaScript's whitespace: what `\s` and `trim` match. Unlike `char::is_whitespace` it has U+FEFF
-/// and lacks U+0085.
-pub(super) fn is_js_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\u{0009}'
-            | '\u{000A}'
-            | '\u{000B}'
-            | '\u{000C}'
-            | '\u{000D}'
-            | '\u{0020}'
-            | '\u{00A0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200A}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202F}'
-            | '\u{205F}'
-            | '\u{3000}'
-            | '\u{FEFF}'
-    )
-}
-
-pub(super) fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_whitespace)
-}
-
-pub(super) fn js_trim_end(text: &str) -> &str {
-    text.trim_end_matches(is_js_whitespace)
-}
-
-/// Order by UTF-16 unit, which differs from Rust's order above U+FFFF. Used in place of
-/// `localeCompare`; see the top of this file.
-pub(super) fn utf16_cmp(a: &str, b: &str) -> Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
-}
-
-/// `Math.max(a, b)`: NaN wins over every other operand, unlike `f64::max`.
-pub(super) fn js_math_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a >= b {
-        a
-    } else {
-        b
     }
 }
 

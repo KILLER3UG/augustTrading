@@ -2,11 +2,11 @@ use std::collections::HashMap;
 
 use serde_json::json;
 
-use super::super::vault::DecryptedCredentials;
-use super::super::{ExchangeMode, ExchangeVenue};
+use super::{bitget, okx};
 use super::common::{validate_order_id, validate_symbol, verify_allowed_url};
 use super::okx::ContractSize;
-use super::{bitget, okx};
+use super::super::{ExchangeMode, ExchangeVenue};
+use super::super::vault::DecryptedCredentials;
 
 #[test]
 fn okx_symbol_round_trip() {

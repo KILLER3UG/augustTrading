@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::math::js_round;
+use crate::js::{js_number_to_string, js_round};
 use crate::paper_execution::round_price as paper_execution_round_price;
 
 use super::{PAPER_LIQUIDATION_SLIPPAGE_BPS, PAPER_STOP_SLIPPAGE_BPS};
@@ -11,9 +11,7 @@ use super::account::{
     PaperPosition, PaperSettledTrade,
 };
 use super::funding::{accrue_paper_funding, PaperFundingFrame};
-use super::numbers::{
-    finite_positive, finite_positive_opt, js_number_string, round2, round6, round_price, signed_usd,
-};
+use super::numbers::{finite_positive, finite_positive_opt, round2, round6, round_price, signed_usd};
 
 pub fn settle_position(
     position: &PaperPosition,
@@ -144,8 +142,8 @@ fn apply_exit(
             "{} {} · {} @ {} · net {}",
             label,
             position.symbol,
-            js_number_string(position.qty),
-            js_number_string(round_price(exit_price)),
+            js_number_to_string(position.qty),
+            js_number_to_string(round_price(exit_price)),
             signed_usd(settled.net_pnl_usd)
         ),
     });
@@ -210,8 +208,8 @@ fn apply_partial_tp(
         line: format!(
             "Paper TP {} · {} @ {} · net {} · partial",
             position.symbol,
-            js_number_string(round6(slice_qty)),
-            js_number_string(round_price(hit_tp)),
+            js_number_to_string(round6(slice_qty)),
+            js_number_to_string(round_price(hit_tp)),
             signed_usd(settled.net_pnl_usd)
         ),
     });
@@ -356,8 +354,8 @@ pub fn evaluate_paper_tick(account: &PaperAccount, tick: &PaperTick) -> PaperTic
                     "Paper {} {} · {} @ {} · LIMIT",
                     position.side.as_upper(),
                     position.symbol,
-                    js_number_string(qty),
-                    js_number_string(round_price(fill_price))
+                    js_number_to_string(qty),
+                    js_number_to_string(round_price(fill_price))
                 ),
             });
         }

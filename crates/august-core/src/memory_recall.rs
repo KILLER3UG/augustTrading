@@ -17,7 +17,6 @@
 //! - A date that JavaScript refuses becomes an empty text.
 
 mod failures;
-mod js_text;
 mod matching;
 mod memories;
 mod memory_md;

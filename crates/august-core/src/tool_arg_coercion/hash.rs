@@ -1,8 +1,8 @@
 //! One text for equal arguments, whatever the order of their keys.
 
-use crate::math::js_number_to_string;
+use crate::js::{js_number_to_string, utf16_cmp};
 
-use super::js_value::{utf16_cmp, JsValue};
+use super::js_value::JsValue;
 use super::json_write::js_json_stringify;
 
 fn normalize_for_hash(value: &JsValue) -> JsValue {

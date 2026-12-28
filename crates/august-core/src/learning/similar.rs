@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::math::js_round;
+use crate::js::js_round;
 
 use super::{CaseKind, CaseQuery, Direction, TradeCase};
 use super::regime::coin_of;

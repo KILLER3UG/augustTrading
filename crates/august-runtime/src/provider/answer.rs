@@ -1,6 +1,7 @@
 //! Reads a provider's answer: text, thinking, tool calls, token use, the stop reason, and error messages.
 
-use super::js_values::{js_truthy, truncate_utf16};
+use august_core::js::{js_truthy, utf16_slice_lossy};
+
 use super::*;
 
 /// The whole answer of a request that was not streamed.
@@ -245,7 +246,7 @@ fn parse_provider_error_body(raw: &str) -> String {
     } else {
         match serde_json::from_str(raw) {
             Ok(value) => value,
-            Err(_) => return truncate_utf16(&collapse_whitespace(raw), 300),
+            Err(_) => return utf16_slice_lossy(&collapse_whitespace(raw), 300),
         }
     };
     let message = parsed
@@ -260,7 +261,7 @@ fn parse_provider_error_body(raw: &str) -> String {
         .or_else(|| parsed.get("message"))
         .or_else(|| parsed.get("detail"));
     match message {
-        Some(Value::String(text)) => truncate_utf16(text.trim(), 300),
+        Some(Value::String(text)) => utf16_slice_lossy(text.trim(), 300),
         _ => String::new(),
     }
 }

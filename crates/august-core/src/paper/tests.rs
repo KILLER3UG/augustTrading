@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
-use super::FUNDING_INTERVAL_MS;
+use serde_json::Value;
+
 use super::account::{
     create_paper_account, isolated_liquidation_price, utc_funding_slots_between, PaperAccount,
     PaperExitReason, PaperPendingOrder, PaperPosition, PaperSide,
@@ -8,9 +9,9 @@ use super::account::{
 use super::config::{default_paper_risk_limits, normalize_paper_config, PaperConfigInput};
 use super::fill::{resolve_market_fill, BookLevel, FillSource, OrderBookDepth, PaperQuote};
 use super::funding::accrue_paper_funding;
+use super::FUNDING_INTERVAL_MS;
 use super::sizing::{resolve_paper_sizing, SizingInput, SizingOutcome};
 use super::tick::{evaluate_paper_tick, PaperTick};
-use serde_json::Value;
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../../tests/fixtures/paper_csv.json"))

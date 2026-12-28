@@ -2,8 +2,10 @@
 
 use serde::Deserialize;
 
+use crate::js::js_number_to_string;
+
 use super::account::{utc_funding_slots_between, PaperAccount};
-use super::numbers::{finite_positive_opt, js_number_string, round6, round_price, signed_usd};
+use super::numbers::{finite_positive_opt, round6, round_price, signed_usd};
 use super::tick::PaperEvent;
 
 /// One funding observation bucketed to its UTC 8h settlement slot.
@@ -96,7 +98,7 @@ pub fn accrue_paper_funding(
                     "Paper funding {} · {:.4}% @ {} · {}",
                     position.symbol,
                     slot_rate * 100.0,
-                    js_number_string(round_price(notional_mark)),
+                    js_number_to_string(round_price(notional_mark)),
                     signed_usd(slot_payment)
                 ),
             });

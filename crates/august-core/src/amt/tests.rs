@@ -1,11 +1,11 @@
 use crate::market::{build_volume_profile, Kline, VolumeProfileOptions};
 
+use super::*;
 use super::bar::*;
 use super::context::*;
 use super::entry::*;
 use super::series::*;
 use super::value_area::*;
-use super::*;
 
 const TF_30M: i64 = 1_800_000;
 const TF_15M: i64 = 900_000;

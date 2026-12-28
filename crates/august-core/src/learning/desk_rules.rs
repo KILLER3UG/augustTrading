@@ -1,9 +1,9 @@
 //! Desk rules: proposed as a shadow, then adopted or retired by the results that follow.
 
-use super::TradeCase;
 use super::intervals::{mean_r_bounds, wilson};
 use super::recall::fixed2;
 use super::situations::case_in_situation;
+use super::TradeCase;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeskRuleAction {

@@ -2,8 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::js::{js_max, js_min};
+
 use super::{PAPER_MAKER_FEE_BPS, PAPER_TAKER_FEE_BPS};
-use super::numbers::{js_max, js_min};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

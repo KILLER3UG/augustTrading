@@ -1,9 +1,12 @@
-use super::*;
-use crate::exchange::{ExchangeMode, ExchangeVenue};
-use serde_json::json;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+
+use serde_json::json;
+
+use crate::exchange::{ExchangeMode, ExchangeVenue};
+
+use super::*;
 
 pub(in crate::exchange) const STOP: &str = "POST STOP_MARKET";
 const TARGET: &str = "POST TAKE_PROFIT_MARKET";

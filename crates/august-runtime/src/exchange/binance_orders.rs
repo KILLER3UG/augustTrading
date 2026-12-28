@@ -17,10 +17,10 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::sync::Mutex;
 
+use super::{RealOrderDraft, RealOrderReceipt, RealOrderSide, RealOrderType, StopLossStatus};
 use super::binance_leftovers::{clear_after_close, refuse_if_leftovers};
 use super::clients::{fmt_num, parse_f64, validate_order_id, validate_symbol};
 use super::vault::{now_ms, random_hex, DecryptedCredentials};
-use super::{RealOrderDraft, RealOrderReceipt, RealOrderSide, RealOrderType, StopLossStatus};
 
 /// Why a Binance call failed, split by whether the request can have taken effect.
 #[derive(Debug, Clone)]

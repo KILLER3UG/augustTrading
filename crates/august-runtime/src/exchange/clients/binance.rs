@@ -4,13 +4,13 @@
 use reqwest::header::HeaderValue;
 use serde_json::Value;
 
-use super::super::binance_orders::{BinanceApi, BinanceFailure};
-use super::super::hmac::sign_hex;
-use super::super::vault::{now_ms, DecryptedCredentials};
+use super::common::{base_url_for, parse_f64, percent_encode_param, text, verify_allowed_url};
 use super::super::{
     ExchangeAccountSnapshot, ExchangeOpenOrder, ExchangePosition, ExchangeVenue,
 };
-use super::common::{base_url_for, parse_f64, percent_encode_param, text, verify_allowed_url};
+use super::super::binance_orders::{BinanceApi, BinanceFailure};
+use super::super::hmac::sign_hex;
+use super::super::vault::{now_ms, DecryptedCredentials};
 
 pub(super) struct BinanceHttp<'a> {
     pub client: &'a reqwest::Client,

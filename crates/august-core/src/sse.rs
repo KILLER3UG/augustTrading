@@ -9,6 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 
+use crate::js::{js_string, js_truthy, utf16_slice_lossy};
+
 /// The wire format a stream speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApiFormat {
@@ -671,7 +673,7 @@ fn error_from(json: &Value) -> Option<SseEvent> {
         .and_then(Value::as_u64)
         .and_then(|n| u16::try_from(n).ok());
     Some(SseEvent::Error {
-        message: truncate_utf16(&message, 400),
+        message: utf16_slice_lossy(&message, 400),
         status,
     })
 }
@@ -680,51 +682,12 @@ fn index_key(json: &Value, field: &str) -> f64 {
     json.get(field).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
-/// JavaScript truthiness for a JSON value.
-fn js_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().map(|f| f != 0.0 && !f.is_nan()).unwrap_or(false),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
-}
-
-/// JavaScript `String(value)` for a JSON value.
-fn js_string(value: &Value) -> String {
-    match value {
-        Value::Null => "null".to_string(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-        Value::String(s) => s.clone(),
-        Value::Array(items) => items
-            .iter()
-            .map(|item| {
-                if item.is_null() {
-                    String::new()
-                } else {
-                    js_string(item)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => "[object Object]".to_string(),
-    }
-}
-
 /// `String(part.type || '')`.
 fn js_type_name(value: Option<&Value>) -> String {
     value
         .filter(|v| js_truthy(v))
         .map(js_string)
         .unwrap_or_default()
-}
-
-/// JS `String(message).slice(0, 400)` cuts UTF-16 code units.
-fn truncate_utf16(value: &str, max_units: usize) -> String {
-    let units: Vec<u16> = value.encode_utf16().take(max_units).collect();
-    String::from_utf16_lossy(&units)
 }
 
 /// Merge reasoning fragments without dropping a populated alias or repeating

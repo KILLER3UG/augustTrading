@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use super::TradeCase;
 use super::similar::mean_of;
+use super::TradeCase;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SituationRow {

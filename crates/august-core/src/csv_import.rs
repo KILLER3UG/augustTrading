@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use serde::{Serialize, Serializer};
 
-use crate::math::js_round;
+use crate::js::{iso_from_epoch_ms, js_number_to_string, js_round};
 
 // ── vocabulary ─────────────────────────────────────────────────────────────
 
@@ -240,35 +240,6 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-fn civil_from_days(z: i64) -> (i64, i64, i64) {
-    let z = z + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (if m <= 2 { y + 1 } else { y }, m, d)
-}
-
-fn iso_from_ms(ms: i64) -> String {
-    let days = ms.div_euclid(86_400_000);
-    let rem = ms.rem_euclid(86_400_000);
-    let (y, m, d) = civil_from_days(days);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        y,
-        m,
-        d,
-        rem / 3_600_000,
-        (rem / 60_000) % 60,
-        (rem / 1_000) % 60,
-        rem % 1_000
-    )
-}
-
 fn has_zone(text: &str) -> bool {
     if text.ends_with('Z') || text.ends_with('z') {
         return true;
@@ -380,7 +351,7 @@ fn parse_timestamp(raw: &str) -> Option<String> {
         if !ms.is_finite() {
             return None;
         }
-        return Some(iso_from_ms(ms as i64));
+        return Some(iso_from_epoch_ms(ms.trunc()));
     }
     let with_t = if text.contains('T') {
         text.to_string()
@@ -394,7 +365,7 @@ fn parse_timestamp(raw: &str) -> Option<String> {
     };
     parse_iso_ms(&zoned)
         .or_else(|| parse_iso_ms(text))
-        .map(iso_from_ms)
+        .map(|ms| iso_from_epoch_ms(ms as f64))
 }
 
 // ── fingerprint ───────────────────────────────────────────────────────────
@@ -407,33 +378,6 @@ fn fnv1a(text: &str) -> String {
         hash = hash.wrapping_mul(0x0100_0193);
     }
     format!("{hash:08x}")
-}
-
-/// `String(n)` for the values that reach a fingerprint or a price label.
-fn js_number_string(n: f64) -> String {
-    if n.is_nan() {
-        return "NaN".to_string();
-    }
-    if n == f64::INFINITY {
-        return "Infinity".to_string();
-    }
-    if n == f64::NEG_INFINITY {
-        return "-Infinity".to_string();
-    }
-    if n == 0.0 {
-        return "0".to_string();
-    }
-    let abs = n.abs();
-    if !(1e-6..1e21).contains(&abs) {
-        let s = format!("{:e}", n);
-        if let Some((mantissa, exponent)) = s.split_once('e') {
-            if let Ok(exp) = exponent.parse::<i32>() {
-                let sign = if exp < 0 { '-' } else { '+' };
-                return format!("{}e{}{}", mantissa, sign, exp.abs());
-            }
-        }
-    }
-    format!("{}", n)
 }
 
 // ── CSV table ─────────────────────────────────────────────────────────────
@@ -756,9 +700,9 @@ fn build_row(format: CsvVenue, headers: &[String], cells: &[String]) -> BuiltRow
             symbol,
             direction_str(direction),
             timestamp,
-            js_number_string(net),
-            js_number_string(entry_price),
-            js_number_string(exit_price)
+            js_number_to_string(net),
+            js_number_to_string(entry_price),
+            js_number_to_string(exit_price)
         ))
     );
     let analysis = TradeAnalysis {
@@ -771,11 +715,11 @@ fn build_row(format: CsvVenue, headers: &[String], cells: &[String]) -> BuiltRow
         active_strategies: Vec::new(),
         entry_points: vec![PriceLevel {
             description: "Imported fill".to_string(),
-            price: js_number_string(entry_price),
+            price: js_number_to_string(entry_price),
         }],
         stop_loss: String::new(),
         take_profit: vec![TakeProfitLevel {
-            price: js_number_string(exit_price),
+            price: js_number_to_string(exit_price),
         }],
         market_conditions: MarketConditions {
             pattern: "imported fill".to_string(),

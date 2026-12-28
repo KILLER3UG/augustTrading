@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use august_core::policy::{is_local_base_url, normalize_provider_url};
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
 
+use august_core::policy::{is_local_base_url, normalize_provider_url};
 use crate::net::{GuardOptions, GuardedClient};
 
 use super::{

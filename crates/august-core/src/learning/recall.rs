@@ -1,6 +1,6 @@
 //! What the record of similar cases says to a model, and when it is bad enough to hold a call back.
 
-use crate::math::js_round;
+use crate::js::{iso_day, js_number_to_string, js_round};
 
 use super::{CaseKind, CaseQuery};
 use super::intervals::wilson_interval_95;
@@ -83,42 +83,8 @@ fn describe_situation(q: &CaseQuery) -> String {
     parts.join(", ")
 }
 
-/// `Number.prototype.toString` for the values this module prints: negative
-/// zero reads as `0`.
-fn js_num(x: f64) -> String {
-    if x == 0.0 {
-        "0".to_string()
-    } else {
-        format!("{x}")
-    }
-}
-
 fn signed(x: f64) -> String {
-    format!("{}{}", if x >= 0.0 { "+" } else { "" }, js_num(x))
-}
-
-/// Epoch milliseconds → the `YYYY-MM-DD` slice of `toISOString()`.
-pub(super) fn iso_date(epoch_ms: i64) -> String {
-    let days = epoch_ms.div_euclid(86_400_000);
-    // Howard Hinnant's civil_from_days.
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = if m <= 2 { y + 1 } else { y };
-    let year = if (0..=9999).contains(&year) {
-        format!("{year:04}")
-    } else if year > 9999 {
-        format!("+{year:06}")
-    } else {
-        format!("-{:06}", -year)
-    };
-    format!("{year}-{m:02}-{d:02}")
+    format!("{}{}", if x >= 0.0 { "+" } else { "" }, js_number_to_string(x))
 }
 
 fn base_line(q: &CaseQuery, s: &RecallSummary) -> String {
@@ -131,7 +97,7 @@ fn base_line(q: &CaseQuery, s: &RecallSummary) -> String {
         " Base rate: {}/{} ({}%) of all your graded {} calls went the called way.",
         base.worked,
         base.n,
-        js_num(pct),
+        js_number_to_string(pct),
         q.dir
     );
     if record_differs_from_base(
@@ -186,7 +152,7 @@ pub fn recall_block(q: &CaseQuery, s: &RecallSummary) -> String {
             };
             format!(
                 "- {} {} {} {}: {} — {}",
-                iso_date(c.at),
+                iso_day(c.at as f64),
                 c.kind,
                 c.coin,
                 c.dir,

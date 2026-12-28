@@ -3,9 +3,9 @@
 use crate::indicators::ema_series;
 use crate::market::Kline;
 
+use super::{high_of, low_of};
 use super::bar::{atr_at, true_ranges};
 use super::series::{aggregate_klines, HOUR_MS, WEEK_MS};
-use super::{high_of, low_of};
 
 pub const BTC_EMA_PERIOD: usize = 50;
 pub const BTC_SELLOFF_RETURN_PCT: f64 = -3.0;

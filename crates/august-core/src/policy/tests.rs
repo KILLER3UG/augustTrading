@@ -1,4 +1,5 @@
 use serde_json::{Map, Value};
+use serde_json::json;
 
 use super::claude::{
     anthropic_cached_system, anthropic_should_send_thinking, anthropic_thinking_fields,
@@ -21,7 +22,6 @@ use super::reasoning::{
     ChatContentPayload, ReasoningGateway,
 };
 use super::temperature::{effective_temperature, TemperatureInput};
-use serde_json::json;
 
 // ── SSRF / loopback cases from tests/waveBStateAndSecurity.test.ts ──────
 

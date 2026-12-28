@@ -1,6 +1,8 @@
 //! Which texts count as a number.
 
-use super::js_value::{js_trim, JsValue};
+use crate::js::js_trim;
+
+use super::js_value::JsValue;
 use super::json_read::parse_js_numeric_literal;
 
 /// `^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$` (case-insensitive).

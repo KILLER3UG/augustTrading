@@ -1,7 +1,8 @@
 //! Walks through the candles, takes each trigger as a trade and counts the results.
 
+use crate::js::js_round;
 use crate::market::{round_trip_cost_r, to_precision, Kline};
-use crate::math::{js_round, FEE_TAKER_BPS};
+use crate::math::FEE_TAKER_BPS;
 
 use super::setups::{evaluate_setup_at_prefix, Side};
 use super::types::{

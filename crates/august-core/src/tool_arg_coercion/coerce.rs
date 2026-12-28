@@ -1,6 +1,8 @@
 //! Repairs the arguments of one tool call: other names, numbers as text, wrong capitals.
 
-use super::js_value::{entry_get, entry_remove, entry_set, js_trim, JsValue};
+use crate::js::js_trim;
+
+use super::js_value::{entry_get, entry_remove, entry_set, JsValue};
 use super::numbers::parse_finite_numeric_string;
 
 /// The coerced bag plus the audit trail of every applied coercion.

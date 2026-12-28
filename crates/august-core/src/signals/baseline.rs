@@ -1,6 +1,6 @@
 //! The simple rule itself: what the same trade, or a plain momentum entry, would have made.
 
-use crate::math::js_round;
+use crate::js::js_round;
 
 use super::{
     BASELINE_HORIZON_BARS, BASELINE_REWARD_PCT, BASELINE_RULE, BASELINE_STOP_PCT, MIN_TAPE_BARS,

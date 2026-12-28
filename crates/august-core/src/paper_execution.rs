@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::math::{js_number_to_string, js_round};
+use crate::js::{js_number_to_string, js_round};
 
 // ── constants ──────────────────────────────────────────────────────────────
 

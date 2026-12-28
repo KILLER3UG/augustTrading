@@ -1,8 +1,9 @@
 //! Downloads a model into a local Ollama server.
 
-use super::js_values::truncate_utf16;
-use super::stream::Utf8StreamDecoder;
+use august_core::js::utf16_slice_lossy;
+
 use super::*;
+use super::stream::Utf8StreamDecoder;
 
 /// One Ollama model pull.
 #[derive(Debug, Clone)]
@@ -133,7 +134,7 @@ async fn pull_inner(
             _ = cancel.cancelled() => return PullOutcome::cancelled(),
             result = response.text() => result.unwrap_or_default(),
         };
-        let text = truncate_utf16(&text, 300);
+        let text = utf16_slice_lossy(&text, 300);
         return PullOutcome {
             ok: false,
             status: Some(status),
@@ -174,7 +175,7 @@ async fn pull_inner(
                 continue;
             };
             if let Some(error) = event.get("error").and_then(Value::as_str) {
-                return PullOutcome::failure(&truncate_utf16(error, 300));
+                return PullOutcome::failure(&utf16_slice_lossy(error, 300));
             }
             let status = event
                 .get("status")
