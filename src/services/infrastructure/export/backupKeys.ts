@@ -148,6 +148,15 @@ const RESTORABLE_PREFERENCE_KEYS: ReadonlySet<string> = new Set<string>([
 ]);
 
 const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
+    // What August remembers of the trader, how each skill stands, what the trader refused, and suggestions that wait.
+    'curated_memory_v1_',
+    'curated_memory_migrated_v1_',
+    'skill_meta_v1_',
+    'rejected_fingerprints_v1_',
+    'memory_amendments_v1:',
+    'harness_optimization_v1_',
+    // Whether August may work in the background.
+    'autonomy_settings_v1_',
     // What August learned, per trader.
     'memory_files_v1_',
     'memory_files_v2_',

@@ -51,11 +51,19 @@ const restoreProviders = async (key: string, backup: unknown[], report: ImportPr
     report.providersRequiringKeyReentry = reentry;
 };
 
+/** August keeps this choice in memory, where a restored "Paused" would go unnoticed until the next start. */
+const restoreAutonomy = async (key: string, value: unknown): Promise<void> => {
+    await restoreValue(key, value);
+    const { reloadAutonomy } = await import('../../trade/autonomySettings');
+    await reloadAutonomy();
+};
+
 const restoreKey = async (key: string, value: unknown, report: ImportPreferencesReport): Promise<void> => {
     if (key.startsWith(`${CASE_ARCHIVE_KEY_PREFIX}:`)) return restoreArchive(key, value);
     if (key === PREF_KEYS.PROVIDER_CONFIGS && Array.isArray(value)) return restoreProviders(key, value, report);
     if (key.startsWith(CHATS)) return restoreValue(key, await mergeChatSessionsWithLive(key, value));
     if (key.startsWith('mcp_servers_v1_')) return restoreValue(key, withoutLocalPrograms(value));
+    if (key.startsWith('autonomy_settings_v1_')) return restoreAutonomy(key, value);
     return restoreValue(key, value);
 };
 
