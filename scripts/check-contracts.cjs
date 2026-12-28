@@ -5775,7 +5775,7 @@ const runCaptureChecks = async () => {
     // copy. The remaining unmigrated consumers are INVENTORIED in the audit
     // appendix; this check fails if the audit stops naming one of them, so the
     // inventory cannot quietly go stale.
-    for (const f of ['src/services/trade/setupScan.ts', 'src/services/trade/regime.ts', 'src/utils/smcStructure.ts']) {
+    for (const f of ['src/services/trade/setupScan.ts', 'src/services/trade/regime.ts', 'src/services/market/structure/candles.ts']) {
         const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
         ok(`indicators: ${path.basename(f)} imports chartIndicators (no private series)`,
             /from '.*chartIndicators'/.test(src));
@@ -6289,11 +6289,11 @@ const runCaptureChecks = async () => {
     // recent strict k=2 swing in the same 20 bars, confirmed by two bars after
     // it. Measured at the switch on 300 random 15m windows: 246 reads moved to
     // an earlier, confirmed swing; 1 window in 300 now has no swing high.
-    // (O-168 Option B, owner ruling: smcStructure › equalLevelExtremes is a
+    // (O-168 Option B, owner ruling: equalLevels › equalLevelExtremes is a
     // separately named half-strict liquidity-pool study so adjacent equal-wick
     // resistance walls remain visible instead of losing 27% of pools.)
     const sw = loadModule('src/services/market/swingStructureCore.ts');
-    const smc = loadModule('src/utils/smcStructure.ts');
+    const smc = loadModule('src/services/market/structure/equalLevels.ts');
     const ncs = loadModule('src/services/analysis/NumericChartService.ts');
     const levels = ncs.generateNumericChartData(tape, '1h').keyLevels;
     const recent = sw.findSwings(tape, 2).filter(s => s.index >= tape.length - 20);

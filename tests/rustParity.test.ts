@@ -386,7 +386,7 @@ test('rust parity: signals.json', () => {
 // ─── smc_structure.json (crates/august-core/src/smc.rs) ───────────────────
 
 test('rust parity: smc_structure.json', async () => {
-    const smc = await import('../src/utils/smcStructure');
+    const smc = { ...await import('../src/services/market/structure/structureRead'), ...await import('../src/services/market/structure/candles') };
     const swing = await import('../src/services/market/swingStructureCore');
     const { smcExpected } = await import('./helpers/smcExpected');
     for (const c of cases('smc_structure.json')) {

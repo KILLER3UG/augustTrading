@@ -1,7 +1,7 @@
 /** Writes the packet as the text an AI model reads. */
 import { DATA_UNAVAILABLE_PREFIX } from '../../../utils/harnessMarks';
 import { formatHtfPhaseBlock } from '../../../utils/htfPhase';
-import { formatMtfPremiumDiscountLine } from '../../../utils/smcStructure';
+import { formatMtfPremiumDiscountLine } from '../../market/structure/rangePosition';
 import { generateChartPromptInjection } from '../NumericChartService';
 import { positioningSection, sessionSection, volumeSection } from './flowSections';
 import { fmtChange, fmtMillions, mdTable } from './markdown';

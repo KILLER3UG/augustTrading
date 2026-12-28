@@ -1,10 +1,10 @@
 /**
  * Zones of support and resistance: places where the price turned more than once, rated by how often and how recently.
- * Also the current range, from `utils/smcStructure.computePremiumDiscount`, with its width in ATR.
+ * Also the current range, from `computePremiumDiscount`, with its width in ATR.
  */
 
 import type { Kline } from '../../types/message';
-import { computePremiumDiscount } from '../../utils/smcStructure';
+import { computePremiumDiscount } from './structure/rangePosition';
 import { findSwings } from './swingStructureCore';
 
 interface SrZone {

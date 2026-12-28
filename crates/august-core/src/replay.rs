@@ -10,7 +10,7 @@
 //! 5. Every trade pays the taker fees of both sides.
 //!
 //! The detectors below are the parts of `playbooksCore`, `regimeCore`, `swingStructureCore`,
-//! `wyckoffCore`, `orderFlowCore`, `vwapCore`, `zonesCore` and `smcStructure` that decide a
+//! `wyckoffCore`, `orderFlowCore`, `vwapCore`, `zonesCore` and `structure/` that decide a
 //! trigger. Texts and zones for the screen are left out.
 
 use crate::market::{current_atr, round_trip_cost_r, to_precision, Kline};
@@ -1390,7 +1390,7 @@ fn read_sr_zones(candles: &[Kline], atr: f64) -> Option<Vec<SrZone>> {
     Some(zones.into_iter().take(max_zones).map(|(_, z)| z).collect())
 }
 
-/// `smcStructure.atr14`: Wilder ATR over completed candles, 0 during warm-up.
+/// `atr14`: Wilder ATR over completed candles, 0 during warm-up.
 pub(crate) fn atr14(klines: &[Kline]) -> f64 {
     let ks = &klines[..klines.len().saturating_sub(1)];
     if ks.len() <= 14 {

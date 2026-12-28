@@ -13,7 +13,7 @@ import type { StructureRead } from './swingStructureCore';
 import type { VolumeProfileRead } from './volumeProfileCore';
 import type { VwapPositionRead, VwapRead } from './vwapCore';
 import type { WyckoffRead } from './wyckoffCore';
-import type { SweepReversal } from '../../utils/smcStructure';
+import type { SweepReversal } from './structure/sweepReversals';
 
 export interface PlaybookContext {
     candles: Kline[];

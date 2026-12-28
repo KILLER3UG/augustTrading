@@ -1,7 +1,7 @@
 /** The packet's text on trend, indicators and price levels. */
 import { HARNESS_TIMEFRAMES, type HarnessTimeframe } from '../../../constants/harnessDataContract';
 import { fmtPricePlain } from '../../../utils/formatters';
-import { formatSmcStructureBlock } from '../../../utils/smcStructure';
+import { formatSmcStructureBlock } from '../../market/structure/structureRead';
 import type { TechnicalIndicators } from '../TechnicalAnalysisService';
 import { fmtShare, mdTable, words, type Cell } from './markdown';
 import type { HybridDataPacket } from './types';

@@ -20,15 +20,16 @@
  */
 
 import {
-    normalizeSymbol, fetchFuturesOHLCV, fetchFuturesOHLCVFromTime,
-    fetchOpenInterest, fetchOpenInterestHistory, fetchFundingRateHistory,
-    fetchMarkIndex, fetchTakerBuySellRatio, fetchTopTraderRatio,
+    normalizeSymbol, fetchFuturesOHLCV, fetchFuturesOHLCVFromTime, fetchOpenInterest, fetchOpenInterestHistory,
+    fetchFundingRateHistory, fetchMarkIndex, fetchTakerBuySellRatio, fetchTopTraderRatio,
     fetchLongShortRatio, fetchRecentLiquidations, verifySymbolAgainstUniverse,
     fetchFundingInfo, fetchSpotOHLCV,
 } from './MarketDataService';
 import { intervalMsOf } from '../../utils/chartIntervals';
 import { baseOf } from '../../utils/symbol';
-import { atr14, detectEqualLevels, detectSweepReversals } from '../../utils/smcStructure';
+import { atr14 } from '../market/structure/candles';
+import { detectEqualLevels } from '../market/structure/equalLevels';
+import { detectSweepReversals } from '../market/structure/sweepReversals';
 import type { Kline } from '../../types/message';
 import { initialBalance, openType, dayType, failedIbExtension, poorEdges, vaRotationSetup } from '../market/auctionCore';
 import { fundingState, liquidationRisk, oiPriceState, positioningState } from '../market/derivativesCore';
@@ -38,9 +39,8 @@ import { dedupeLevels, priorPeriodLevels, roundNumberRows, sessionLevelRows } fr
 import { deltaSeries, cvdDivergence, flowEvents, spotPerpCvdDivergence, vpin } from '../market/orderFlowCore';
 import { regimeRead } from '../market/regimeCore';
 import {
-    barbwire, bbKcSqueeze, climaxBar, ema20GapStreak, expectedMove1Sigma,
-    hurstExponent, nr7, reversalOverlapTrap, strongestTrendScan,
-    trendScanTStat, varianceRatio, yangZhangVol,
+    barbwire, bbKcSqueeze, climaxBar, ema20GapStreak, expectedMove1Sigma, hurstExponent, nr7,
+    reversalOverlapTrap, strongestTrendScan, trendScanTStat, varianceRatio, yangZhangVol,
 } from '../market/volRegimeCore';
 import { scanPlaybooks, type PlaybookContext, type PlaybookMatch } from '../market/playbooksCore';
 import { previousPeriods, sessionWindowsForDay, utcDayStart, utcWeekStart, UTC_DAY_MS } from '../market/sessionConvention';
@@ -1583,7 +1583,7 @@ export const runImbalancesTool = async (
     asofMs: number = Date.now(),
 ): Promise<string> => {
     const symbol = normalizeSymbol(symbolInput);
-    const notes: string[] = ['venue: binance-usdtm-futures', 'FVG detection reuses utils/smcStructure.detectFvg (the one detector)'];
+    const notes: string[] = ['venue: binance-usdtm-futures', 'FVG detection reuses structure/fairValueGaps.detectFvg (the one detector)'];
     try {
         const candles = await fetchRecent(symbol, tf, 120, asofMs);
         const atr = atr14(candles);

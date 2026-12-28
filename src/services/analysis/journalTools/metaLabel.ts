@@ -7,7 +7,7 @@ import { roundTripCostR, breakEvenWinRate } from '../../../utils/netRiskReward';
 import { readRiskState } from '../../market/riskStateCore';
 import { metaLabel } from '../../market/metaLabelCore';
 import { regimeRead } from '../../market/regimeCore';
-import { atr14 } from '../../../utils/smcStructure';
+import { atr14 } from '../../market/structure/candles';
 import type { Kline } from '../../../types/message';
 import { MIN_RATE_SAMPLE, journalEnvelope } from './envelope';
 

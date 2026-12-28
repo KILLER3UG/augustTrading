@@ -37,7 +37,8 @@ import { selectPreTurnMemories } from '../src/services/learning/turnRecall/recal
 import * as oe from '../src/services/backtesting/outcomeEngine';
 import * as cw from '../src/utils/contextWindow';
 import * as tac from '../src/services/analysis/toolArgCoercionCore';
-import * as smc from '../src/utils/smcStructure';
+import * as candleReads from '../src/services/market/structure/candles';
+import * as structureRead from '../src/services/market/structure/structureRead';
 import * as swing from '../src/services/market/swingStructureCore';
 import { smcExpected } from '../tests/helpers/smcExpected';
 
@@ -218,7 +219,7 @@ const mirrored = (k: any): any => ({ ...k, open: +(200 - k.open).toFixed(4), hig
 write('smc_structure.json', [1, 2, 5, -5, 13, 33, 47, 252].map(seed => {
     const candles = seededTape(Math.abs(seed), 130).map(k => ({ ...k, time: k.time * 12 })).map(k => (seed < 0 ? mirrored(k) : k));
     const currentPrice = candles.at(-1).close;
-    return { name: `tape${seed < 0 ? '-mirrored' : ''}-${Math.abs(seed)}`, input: { candles, currentPrice }, expected: smcExpected(smc, swing, candles, currentPrice) };
+    return { name: `tape${seed < 0 ? '-mirrored' : ''}-${Math.abs(seed)}`, input: { candles, currentPrice }, expected: smcExpected({ ...structureRead, ...candleReads }, swing, candles, currentPrice) };
 }));
 
 // ─── paper & CSV ─────────────────────────────────────────────────────────
