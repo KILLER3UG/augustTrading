@@ -8,7 +8,8 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ProviderConfig } from '../../types/provider';
 import { formatModelDisplayName, isProviderReady, resolveProviderModelLabel } from '../../utils/providerUtils';
 import { ChevronDownIcon } from './Icons';
-import ModelMenu, { type ModelMenuAnchor } from './ModelMenu';
+import ModelMenu from './ModelMenu';
+import type { ModelMenuAnchor } from './modelMenu/menuPosition';
 
 type ModelPickerMode = 'provider-model' | 'model-only';
 

@@ -15,7 +15,7 @@ installWindowShim({ localStorage: storageShim, animationFrame: true });
 installDocumentShim();
 
 import { planProviderRefresh, refreshCovers } from '../src/hooks/useModelCatalogRefresh';
-import { providerKindLabel } from '../src/components/shared/ModelMenu';
+import { providerKindLabel } from '../src/components/shared/modelMenu/modelRows';
 import { refreshStatusText } from '../src/utils/modelRefreshStatus';
 import { computeChatModelFallback, resolveChatModelSelection, seatConfig } from '../src/utils/providerUtils';
 import { modelListUrls } from '../src/utils/modelListRequest';

@@ -8782,7 +8782,8 @@ const checkPass4Fixes = () => {
     ok('pass5: the jump control sits in a reserved gutter, not over the scroller',
         /absolute bottom-1/.test(fab)
         && /flex min-h-0 flex-1 flex-col pb-10/.test(panel));
-    const menu = read('src/components/shared/ModelMenu.tsx');
+    const menu = ['MenuHeader', 'EffortSlider', 'ModelRowButton']
+        .map((p) => read(`src/components/shared/modelMenu/${p}.tsx`)).join('\n');
     ok('pass4: the reference selector keeps the pinned search, slider and star contracts',
         /data-testid="model-picker-search"/.test(menu)
         && /data-testid="effort-slider"/.test(menu)
